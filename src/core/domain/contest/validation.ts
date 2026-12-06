@@ -436,9 +436,9 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   ) return false;
   return (
     (status === 'not-held' && !hasAssessment && !hasSnapshot && value.problemSettingStatus !== 'ready' &&
-      value.riskAssessment === null && value.experienceImpact === null && value.externalImpact !== null) ||
+      value.riskAssessment === null && value.experienceImpact === null) ||
     ((status === 'completed' || status === 'degraded') && hasAssessment && hasSnapshot &&
-      value.problemSettingStatus === 'ready' && value.externalImpact !== null)
+      value.problemSettingStatus === 'ready')
   );
 };
 
