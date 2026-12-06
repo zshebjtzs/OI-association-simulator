@@ -79,6 +79,7 @@ export interface MonthlyReport {
   readonly month: number;
   readonly completedTaskIds: readonly string[];
   readonly businessFailedTaskIds: readonly string[];
+  readonly taskResults: readonly TaskExecutionRecord[];
   readonly summary: string;
 }
 
