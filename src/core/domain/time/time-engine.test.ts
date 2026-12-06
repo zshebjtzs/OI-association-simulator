@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../new-game';
 import { advanceMonth, resolveMonthlyDecision, retryPausedResolution } from './engine';
+import type { TaskExecutor } from './engine';
 import { replaceFutureSchedule } from './schedule';
 import type { GameState } from '../game-state';
-import type { ScheduledTaskInput, TaskExecutor } from './types';
+import type { ScheduledTaskInput } from './types';
 import { getCoreOiCalendar, getSeasonIdentity } from './types';
 import { createSaveFile, deserializeSaveFile, serializeSaveFile } from '../../persistence/save-file';
 
@@ -101,8 +102,11 @@ describe('monthly time engine', () => {
     if (!result.ok) return;
 
     expect(seenDependencyStatuses).toEqual(['business-failed']);
-    expect(result.value.timeline.monthlyReports[0].businessFailedTaskIds).toEqual(['failed-preparation']);
-    expect(result.value.timeline.monthlyReports[0].completedTaskIds).toEqual(['competition']);
+    const report = result.value.timeline.monthlyReports[0];
+    expect(report).toBeDefined();
+    if (!report) return;
+    expect(report.businessFailedTaskIds).toEqual(['failed-preparation']);
+    expect(report.completedTaskIds).toEqual(['competition']);
   });
 
   it('pauses for a player decision and resumes the same resolution after save/load', () => {
@@ -251,7 +255,10 @@ describe('monthly time engine', () => {
     if (!result.ok) return;
 
     expect(result.value.time).toEqual({ year: 2028, month: 9 });
-    expect(result.value.timeline.monthlyReports[0].id).toBe('report-2028-08');
+    const report = result.value.timeline.monthlyReports[0];
+    expect(report).toBeDefined();
+    if (!report) return;
+    expect(report.id).toBe('report-2028-08');
     expect(result.value.timeline.seasonArchives).toEqual([{
       id: '2027-2028',
       startYear: 2027,
