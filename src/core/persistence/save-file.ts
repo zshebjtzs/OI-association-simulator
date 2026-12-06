@@ -1,6 +1,8 @@
 import { err, ok, type Result } from '../shared/result';
 import type { GameState } from '../domain/game-state';
 import { isValidGameTime } from '../domain/shared/game-time';
+import type { GameTime } from '../domain/shared/game-time';
+import type { TimeEngineState } from '../domain/time/types';
 import { isValidRngState } from '../domain/shared/rng';
 import { createInitialCompetitionState } from '../domain/competition/problem-setting/types';
 import { isValidCompetitionState } from '../domain/competition/problem-setting/validation';
@@ -72,11 +74,13 @@ const isValidGameStateV2 = (value: unknown): boolean => {
     return false;
   }
 
-  const resolution = value.timeline.resolution;
+  const timeline = value.timeline as TimeEngineState;
+  const gameTime = value.time as GameTime;
+  const resolution = timeline.resolution;
   return (
     resolution === null ||
-    (resolution.targetTime.year === value.time.year &&
-      resolution.targetTime.month === value.time.month)
+    (resolution.targetTime.year === gameTime.year &&
+      resolution.targetTime.month === gameTime.month)
   );
 };
 
@@ -92,11 +96,13 @@ export const isValidGameState = (value: unknown): value is GameState => {
     return false;
   }
 
-  const resolution = value.timeline.resolution;
+  const timeline = value.timeline as TimeEngineState;
+  const gameTime = value.time as GameTime;
+  const resolution = timeline.resolution;
   return (
     resolution === null ||
-    (resolution.targetTime.year === value.time.year &&
-      resolution.targetTime.month === value.time.month)
+    (resolution.targetTime.year === gameTime.year &&
+      resolution.targetTime.month === gameTime.month)
   );
 };
 
