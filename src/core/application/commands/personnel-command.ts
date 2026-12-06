@@ -54,7 +54,7 @@ export const executePersonnelCommand = (
     }
     const result = setPersonnelServiceCapacity(state, { personnelId: input.personnelId, capacityUnits: input.capacityUnits }, input.occurredAt);
     if (result.ok && (hasPersonnelResourceSupplyShortfall(result.value.resources, result.value.organization, result.value.contests, result.value.time) ||
-        hasPersonnelStaffingShortfall(result.value.contests, result.value.organization, result.value.time))) {
+        hasPersonnelStaffingShortfall(result.value.contests, result.value.organization))) {
       return err({ code: 'resource-commitment-exceeded', message: 'Personnel service capacity cannot be reduced below existing personnel resource reservations or contest staffing.' });
     }
     return result;
