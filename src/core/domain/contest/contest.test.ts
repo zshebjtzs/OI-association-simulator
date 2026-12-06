@@ -14,9 +14,10 @@ import {
 } from '../competition/problem-setting/engine';
 import type { ProblemSettingRules } from '../competition/problem-setting/types';
 import { noipContestDefinition } from '../../../data/competitions/noip';
-import { createSaveFile, deserializeSaveFile, serializeSaveFile } from '../../persistence/save-file';
+import { createSaveFile, deserializeSaveFile, isValidGameState, serializeSaveFile } from '../../persistence/save-file';
 import { executeContestInstance } from './engine';
-import { isValidContestDefinition } from './validation';
+import { isValidContestDefinition, isValidContestState } from './validation';
+import { isValidResourceState } from '../resources/validation';
 import { calculateCashBalance } from '../finance/ledger';
 
 const rules: ProblemSettingRules = {
@@ -299,6 +300,9 @@ describe('contest lifecycle', () => {
     expect(result.resources.reservations[0]?.status).toBe('released');
     expect(result.organization.experienceHistory).toHaveLength(0);
     expect(result.organization.cooperationOpportunities).toHaveLength(0);
+    expect(isValidContestState(result.contests)).toBe(true);
+    expect(isValidResourceState(result.resources, result.contests)).toBe(true);
+    expect(isValidGameState(result)).toBe(true);
     expect(createSaveFile(result, '2026-12-06T01:07:00.000Z').ok).toBe(true);
   });
 
