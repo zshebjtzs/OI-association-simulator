@@ -451,7 +451,7 @@ const isValidGameStateV10 = (value: unknown): boolean => {
 
 const upgradeV11GameState = (value: Record<string, unknown>): Record<string, unknown> => ({
   ...value,
-  resources: createInitialResourcesState(),
+  resources: { pools: [], reservations: [] },
 });
 
 const upgradeV12GameState = (value: Record<string, unknown>): Record<string, unknown> => {
