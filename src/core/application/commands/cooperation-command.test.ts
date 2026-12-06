@@ -132,10 +132,12 @@ describe('cooperation opportunity commands', () => {
     if (!serialized.ok) return;
     expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
 
+    const { finance, ...legacyGameState } = state;
+    void finance;
     const { partnerships, ...legacyOrganization } = state.organization;
     void partnerships;
     const legacyState = {
-      ...state,
+      ...legacyGameState,
       organization: {
         ...legacyOrganization,
         personnel: state.organization.personnel,
@@ -167,10 +169,12 @@ describe('cooperation opportunity commands', () => {
     const pursued = decide(state, 'pursue');
     expect(pursued.ok).toBe(true);
     if (!pursued.ok) return;
+    const { finance, ...legacyGameState } = pursued.value;
+    void finance;
     const { partnerships, ...legacyOrganization } = pursued.value.organization;
     void partnerships;
     const legacyState = {
-      ...pursued.value,
+      ...legacyGameState,
       organization: {
         ...legacyOrganization,
         cooperationOpportunities: legacyOrganization.cooperationOpportunities.map((item) => {

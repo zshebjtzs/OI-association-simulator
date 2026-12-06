@@ -181,8 +181,10 @@ describe('versioned save file', () => {
 
   it('migrates version four saves with an empty experience ledger', () => {
     const state = createState();
+    const { finance, ...legacyGameState } = state;
+    void finance;
     const legacyState = {
-      ...state,
+      ...legacyGameState,
       organization: { personnel: state.organization.personnel },
       contests: { instances: [], reports: [] },
     };
@@ -203,8 +205,10 @@ describe('versioned save file', () => {
 
   it('migrates version five saves by adding empty experience applicability metadata', () => {
     const state = createState();
+    const { finance, ...legacyGameState } = state;
+    void finance;
     const legacyState = {
-      ...state,
+      ...legacyGameState,
       organization: { personnel: state.organization.personnel, experienceUnits: 0, experienceHistory: [] },
       contests: { instances: [], reports: [] },
     };
@@ -248,8 +252,10 @@ describe('versioned save file', () => {
       void resolvedAt;
       return legacyItem;
     });
+    const { finance, ...legacyGameState } = state;
+    void finance;
     const legacyState = {
-      ...state,
+      ...legacyGameState,
       organization: {
         ...legacyOrganization,
         cooperationOpportunities: legacyOpportunities,
@@ -269,8 +275,10 @@ describe('versioned save file', () => {
 
   it('migrates version six saves without inventing historical external influence', () => {
     const state = createState();
+    const { finance, ...legacyGameState } = state;
+    void finance;
     const legacyState = {
-      ...state,
+      ...legacyGameState,
       organization: { personnel: state.organization.personnel, experienceUnits: 0, experienceHistory: [] },
       contests: { instances: [], reports: [] },
     };
