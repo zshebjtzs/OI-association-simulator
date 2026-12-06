@@ -258,6 +258,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
     !isGameTime(value.performance.completedAt) ||
     !isDenseArray(value.performance.issueCodes) ||
     !value.performance.issueCodes.every(isNonEmptyString) ||
+    new Set(value.performance.issueCodes).size !== value.performance.issueCodes.length ||
     (value.qualityAssessment !== null && !isQualityAssessment(value.qualityAssessment)) ||
     !isDenseArray(value.longTermImpacts) ||
     !value.longTermImpacts.every((impact: unknown) =>
@@ -270,6 +271,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
       Number.isFinite(impact.value),
     ) ||
     !isDenseArray(value.notes) ||
+    value.notes.length === 0 ||
     !value.notes.every((note: unknown) =>
       isRecord(note) &&
       hasExactKeys(note, ['kind', 'text']) &&
