@@ -7,13 +7,12 @@ import { isValidRngState } from '../domain/shared/rng';
 import { createInitialCompetitionState } from '../domain/competition/problem-setting/types';
 import { isValidCompetitionState } from '../domain/competition/problem-setting/validation';
 import { createInitialContestState } from '../domain/contest/types';
-import { isValidContestState } from '../domain/contest/validation';
-import { createInitialOrganizationState } from '../domain/organization/types';
-import { isValidOrganizationState } from '../domain/organization/validation';
+import { isValidContestState, isValidContestStateV4 } from '../domain/contest/validation';
+import { isValidOrganizationState, isValidOrganizationStateV4 } from '../domain/organization/validation';
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 4;
+export const CURRENT_SAVE_SCHEMA_VERSION = 5;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -266,7 +265,7 @@ const isValidGameStateV3 = (value: unknown): boolean => {
     !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'rng']) ||
     !hasValidCoreFields(value) ||
     !isValidTimeEngineState(value.timeline) ||
-    !isValidOrganizationState(value.organization) ||
+    !isValidOrganizationStateV4(value.organization) ||
     !isValidCompetitionState(value.competition)
   ) {
     return false;
@@ -280,6 +279,40 @@ const isValidGameStateV3 = (value: unknown): boolean => {
       resolution.targetTime.month === gameState.time.month);
 
   return timelineMatchesGameTime && hasConsistentProblemSettingTasks(gameState);
+};
+
+const isValidGameStateV4 = (value: unknown): boolean => {
+  if (
+    !isPlainRecord(value) ||
+    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+    !hasValidCoreFields(value) ||
+    !isValidTimeEngineState(value.timeline) ||
+    !isValidOrganizationStateV4(value.organization) ||
+    !isValidCompetitionState(value.competition) ||
+    !isValidContestStateV4(value.contests)
+  ) return false;
+  const gameState = value as unknown as GameState;
+  const resolution = gameState.timeline.resolution;
+  const timelineMatchesGameTime = resolution === null ||
+    (resolution.targetTime.year === gameState.time.year && resolution.targetTime.month === gameState.time.month);
+  return timelineMatchesGameTime &&
+    hasConsistentProblemSettingTasks(gameState) &&
+    hasConsistentContestTasks(gameState);
+};
+
+const hasConsistentOrganizationExperience = (gameState: GameState): boolean => {
+  const history = gameState.organization.experienceHistory;
+  const reportsWithExperience = gameState.contests.reports.filter((report) => report.experienceImpact !== null);
+  if (history.length !== reportsWithExperience.length) return false;
+  return history.every((record) => {
+    const instance = gameState.contests.instances.find((item) => item.id === record.contestInstanceId);
+    const report = gameState.contests.reports.find((item) => item.id === record.reportId);
+    return instance !== undefined && report !== undefined &&
+      instance.resultReportId === report.id && report.contestInstanceId === instance.id &&
+      report.experienceImpact !== null && report.experienceImpact.units === record.units &&
+      report.performance.status === record.outcome &&
+      record.id === `contest-experience:${instance.id}`;
+  });
 };
 
 export const isValidGameState = (value: unknown): value is GameState => {
@@ -304,7 +337,8 @@ export const isValidGameState = (value: unknown): value is GameState => {
 
   return timelineMatchesGameTime &&
     hasConsistentProblemSettingTasks(gameState) &&
-    hasConsistentContestTasks(gameState);
+    hasConsistentContestTasks(gameState) &&
+    hasConsistentOrganizationExperience(gameState);
 };
 
 const isValidSaveEnvelope = (value: unknown, version: number): value is Record<string, unknown> =>
@@ -335,6 +369,12 @@ const isValidSaveFileV3 = (value: unknown): value is {
   readonly savedAt: string;
   readonly gameState: Omit<GameState, 'contests'>;
 } => isValidSaveEnvelope(value, 3) && isValidGameStateV3(value.gameState);
+
+const isValidSaveFileV4 = (value: unknown): value is {
+  readonly schemaVersion: 4;
+  readonly savedAt: string;
+  readonly gameState: Record<string, unknown>;
+} => isValidSaveEnvelope(value, 4) && isValidGameStateV4((value as { gameState: unknown }).gameState);
 
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
@@ -390,7 +430,7 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
       savedAt: current.savedAt,
       gameState: {
         ...current.gameState,
-        organization: createInitialOrganizationState(),
+        organization: { personnel: [] },
         competition: createInitialCompetitionState(),
       },
     };
@@ -402,11 +442,51 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
     }
 
     current = {
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      schemaVersion: 4,
       savedAt: current.savedAt,
       gameState: {
         ...current.gameState,
         contests: createInitialContestState(),
+      },
+    };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 4) {
+    if (!isValidSaveFileV4(current)) {
+      return err({ code: 'invalid-save', message: 'Version 4 save data does not match its schema.' });
+    }
+    const legacyState = current.gameState as GameState;
+    const legacyContests = legacyState.contests;
+    current = {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: current.savedAt,
+      gameState: {
+        ...legacyState,
+        organization: {
+          personnel: legacyState.organization.personnel,
+          experienceUnits: 0,
+          experienceHistory: [],
+        },
+        contests: {
+          instances: legacyContests.instances.map((instance) => ({
+            ...instance,
+            definitionSnapshot: {
+              ...instance.definitionSnapshot,
+              riskRules: {
+                probabilityBySeverity: { low: 0.08, medium: 0.2, high: 0.4 },
+                verifiedMultiplier: 0.65, skippedMultiplier: 1,
+                impactBySeverity: { low: 1, medium: 3, high: 6 },
+              },
+              experienceRules: {
+                baseUnits: 4, scale: 3, scaleWeight: 2, complexityWeight: 3,
+                qualityWeight: 5, completedMultiplier: 1, degradedMultiplier: 0.75,
+              },
+            },
+          })),
+          reports: legacyContests.reports.map((report) => ({
+            ...report, riskAssessment: null, experienceImpact: null,
+          })),
+        },
       },
     };
   }
