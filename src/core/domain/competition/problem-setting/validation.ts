@@ -1,8 +1,11 @@
 import { isValidGameTime } from '../../shared/game-time';
+import type { GameTime } from '../../shared/game-time';
 import type {
   CompetitionState,
   DefectSeverity,
   DefectType,
+  ProblemSetDefect,
+  ProblemSetResult,
   ProblemSettingProject,
   ProblemSettingRules,
 } from './types';
@@ -21,6 +24,9 @@ const isDenseArray = (value: unknown): value is unknown[] =>
   Reflect.ownKeys(value).length === value.length + 1 &&
   Object.keys(value).length === value.length &&
   Array.from({ length: value.length }, (_, index) => Object.hasOwn(value, index)).every(Boolean);
+
+const isStringArray = (value: unknown): value is readonly string[] =>
+  isDenseArray(value) && value.every((item) => typeof item === 'string' && item.trim().length > 0);
 
 const isProbability = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
@@ -115,7 +121,7 @@ const isRulesRecord = (value: unknown): value is ProblemSettingRules => {
 export const isValidProblemSettingRules = (value: unknown): value is ProblemSettingRules =>
   isRulesRecord(value);
 
-const isDefect = (value: unknown): boolean => {
+const isDefect = (value: unknown): value is ProblemSetDefect => {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, ['id', 'type', 'severity', 'status']) ||
@@ -134,7 +140,7 @@ const isDefect = (value: unknown): boolean => {
   );
 };
 
-const isProblemSetResult = (value: unknown): boolean => {
+const isProblemSetResult = (value: unknown): value is ProblemSetResult => {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, ['qualityScore', 'difficultyDistribution', 'defects']) ||
@@ -151,22 +157,40 @@ const isProblemSetResult = (value: unknown): boolean => {
   }
 
   const distribution = value.difficultyDistribution;
-  return (
-    ['easy', 'medium', 'hard'].every((key) =>
+  const defects = value.defects as readonly ProblemSetDefect[];
+  if (
+    !['easy', 'medium', 'hard'].every((key) =>
       typeof distribution[key] === 'number' &&
       Number.isSafeInteger(distribution[key]) &&
-      distribution[key] >= 0,
-    ) &&
-    distribution.easy + distribution.medium + distribution.hard === 100 &&
-    new Set(value.defects.map((defect) => defect.id)).size === value.defects.length
+      (distribution[key] as number) >= 0,
+    )
+  ) {
+    return false;
+  }
+
+  const easy = distribution.easy as number;
+  const medium = distribution.medium as number;
+  const hard = distribution.hard as number;
+
+  return (
+    easy + medium + hard === 100 &&
+    new Set(defects.map((defect) => defect.id)).size === defects.length
   );
 };
 
-const isNullableGameTime = (value: unknown): boolean =>
+const isNullableGameTime = (value: unknown): value is GameTime | null =>
   value === null ||
   (isRecord(value) &&
     hasExactKeys(value, ['year', 'month']) &&
     isValidGameTime(value));
+
+const addMonths = (time: GameTime, months: number): GameTime => {
+  const absoluteMonth = time.year * 12 + (time.month - 1) + months;
+  return {
+    year: Math.floor(absoluteMonth / 12),
+    month: (absoluteMonth % 12) + 1,
+  };
+};
 
 export const isValidProblemSettingProject = (value: unknown): value is ProblemSettingProject => {
   if (
@@ -192,8 +216,7 @@ export const isValidProblemSettingProject = (value: unknown): value is ProblemSe
     value.competitionId.trim().length === 0 ||
     typeof value.title !== 'string' ||
     value.title.trim().length === 0 ||
-    !isDenseArray(value.teamMemberIds) ||
-    !value.teamMemberIds.every((id) => typeof id === 'string' && id.trim().length > 0) ||
+    !isStringArray(value.teamMemberIds) ||
     new Set(value.teamMemberIds).size !== value.teamMemberIds.length ||
     typeof value.leaderId !== 'string' ||
     !value.teamMemberIds.includes(value.leaderId) ||
@@ -211,27 +234,37 @@ export const isValidProblemSettingProject = (value: unknown): value is ProblemSe
     return false;
   }
 
-  const hasDates = value.startedAt !== null && value.dueAt !== null;
-  const hasResult = value.result !== null;
-  const defects = hasResult ? (value.result as { defects: readonly { status: string }[] }).defects : [];
-  const discoveredCount = defects.filter((defect) => defect.status === 'discovered').length;
+  const status = value.status;
+  const startedAt = value.startedAt as GameTime | null;
+  const dueAt = value.dueAt as GameTime | null;
+  const result = value.result as ProblemSetResult | null;
+  const verificationStatus = value.verificationStatus;
+  const resourceCostUnits = value.resourceCostUnits as number;
+  const hasDates = startedAt !== null && dueAt !== null;
+  const hasResult = result !== null;
+  const discoveredCount = result?.defects.filter((defect) => defect.status === 'discovered').length ?? 0;
 
-  if (value.status === 'planned') {
-    return !hasDates && !hasResult && value.verificationStatus === 'not-started' && value.resourceCostUnits === 0;
+  if (hasDates && (dueAt.year !== addMonths(startedAt, value.durationMonths).year ||
+      dueAt.month !== addMonths(startedAt, value.durationMonths).month)) {
+    return false;
   }
-  if (value.status === 'working') {
-    return hasDates && !hasResult && value.verificationStatus === 'not-started';
+
+  if (status === 'planned') {
+    return !hasDates && !hasResult && verificationStatus === 'not-started' && resourceCostUnits === 0;
   }
-  if (value.status === 'awaiting-verification') {
-    return hasDates && hasResult && value.verificationStatus === 'not-started';
+  if (status === 'working') {
+    return hasDates && !hasResult && verificationStatus === 'not-started';
   }
-  if (value.status === 'awaiting-corrections') {
-    return hasDates && hasResult && value.verificationStatus === 'completed' && discoveredCount > 0;
+  if (status === 'awaiting-verification') {
+    return hasDates && hasResult && verificationStatus === 'not-started';
+  }
+  if (status === 'awaiting-corrections') {
+    return hasDates && hasResult && verificationStatus === 'completed' && discoveredCount > 0;
   }
   return (
     hasDates &&
     hasResult &&
-    (value.verificationStatus === 'completed' || value.verificationStatus === 'skipped') &&
+    (verificationStatus === 'completed' || verificationStatus === 'skipped') &&
     discoveredCount === 0
   );
 };
