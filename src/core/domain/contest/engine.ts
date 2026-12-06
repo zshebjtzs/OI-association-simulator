@@ -140,6 +140,10 @@ export const createContestInstance = (
   const instance: ContestInstance = {
     id: instanceId,
     definitionId: definition.id,
+    definitionSnapshot: {
+      ...definition,
+      evaluationDimensions: definition.evaluationDimensions.map((dimension) => ({ ...dimension })),
+    },
     seasonId,
     seasonStartYear: input.seasonStartYear,
     calendarEntryId: definition.calendarEntryId,
@@ -267,6 +271,7 @@ export const executeContestInstance = (
     definitionId: instance.definitionId,
     generatedAt: occurredAt,
     problemSettingProjectId: instance.problemSettingProjectId,
+    problemSettingStatus: project?.status ?? null,
     problemSettingSnapshot: snapshot,
     performance,
     qualityAssessment,
