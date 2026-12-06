@@ -69,10 +69,10 @@ const isRulesRecord = (value: unknown): value is ProblemSettingRules => {
   const quality = value.quality;
   const difficulty = value.difficulty;
   const defects = value.defects;
-  const probability = defects.probability;
-  const severityWeights = defects.severityWeights;
+  const probability = defects.probability as Record<string, unknown>;
+  const severityWeights = defects.severityWeights as Record<string, unknown>;
   const verification = value.verification;
-  const detection = verification.detectionProbability;
+  const detection = verification.detectionProbability as Record<string, unknown>;
 
   return (
     isProbability(quality.skillWeight) &&
