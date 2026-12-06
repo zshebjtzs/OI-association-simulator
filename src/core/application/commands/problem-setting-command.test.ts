@@ -68,7 +68,7 @@ describe('problem-setting application commands', () => {
     if (!started.ok) return;
 
     expect(started.value.competition.problemSettingProjects[0]?.status).toBe('working');
-    expect(started.value.timeline.scheduledTasks[0]?.kind).toBe('problem-setting.complete');
+    expect(started.value.timeline.scheduledTasks[0]?.kind).toBe('system.problem-setting.complete');
     expect(state.competition.problemSettingProjects).toHaveLength(0);
   });
 
