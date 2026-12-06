@@ -4,15 +4,15 @@ export interface GameTime {
 }
 
 export const isValidGameTime = (value: unknown): value is GameTime => {
-  if (typeof value !== 'object' || value === null) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
 
   const candidate = value as Record<string, unknown>;
   return (
-    Number.isInteger(candidate.year) &&
     typeof candidate.year === 'number' &&
+    Number.isInteger(candidate.year) &&
     candidate.year >= 1 &&
-    Number.isInteger(candidate.month) &&
     typeof candidate.month === 'number' &&
+    Number.isInteger(candidate.month) &&
     candidate.month >= 1 &&
     candidate.month <= 12
   );
