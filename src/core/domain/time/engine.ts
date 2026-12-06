@@ -207,11 +207,7 @@ const runResolution = (
     }
 
     if (resolution.nextTaskIndex >= resolution.taskOrder.length) {
-      const completed = completeMonth(state, occurredAt);
-      if (!completed.ok) {
-        return ok(pauseForError(state, resolution.id, completed.error.message, occurredAt));
-      }
-      return completed;
+      return completeMonth(state, occurredAt);
     }
 
     const taskId = resolution.taskOrder[resolution.nextTaskIndex];
@@ -335,6 +331,14 @@ export const advanceMonth = (
 
   if (!isIsoTimestamp(occurredAt)) {
     return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
+  }
+
+  const reportId = `report-${state.time.year}-${String(state.time.month).padStart(2, '0')}`;
+  if (state.timeline.monthlyReports.some((report) => report.id === reportId)) {
+    return err({
+      code: 'invalid-resolution',
+      message: `Monthly report "${reportId}" already exists for the current month.`,
+    });
   }
 
   const dueTasks = state.timeline.scheduledTasks.filter(
