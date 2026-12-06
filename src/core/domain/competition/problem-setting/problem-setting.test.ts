@@ -125,7 +125,7 @@ describe('problem setting and quality control', () => {
       dueAt: { year: 2027, month: 11 },
     });
     expect(started.value.timeline.scheduledTasks).toHaveLength(1);
-    expect(started.value.timeline.scheduledTasks[0]?.kind).toBe('problem-setting.complete');
+    expect(started.value.timeline.scheduledTasks[0]?.kind).toBe('system.problem-setting.complete');
 
     const completed = finishPreparation(started.value);
     expect(completed.time).toEqual({ year: 2027, month: 12 });
