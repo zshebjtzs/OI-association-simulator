@@ -16,7 +16,7 @@ import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizati
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 12;
+export const CURRENT_SAVE_SCHEMA_VERSION = 13;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -420,7 +420,7 @@ const upgradeV9GameState = (value: Record<string, unknown>): Record<string, unkn
 const isValidGameStateV9 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) &&
-  isValidGameState(upgradeV11GameState(upgradeV10GameState({ ...value, finance: createInitialFinanceState() })));
+  isValidGameState(upgradeV12GameState(upgradeV11GameState(upgradeV10GameState({ ...value, finance: createInitialFinanceState() }))));
 
 const upgradeV10GameState = (value: Record<string, unknown>): Record<string, unknown> => {
   const legacyContests = isPlainRecord(value.contests) ? value.contests : {};
@@ -446,7 +446,7 @@ const isValidGameStateV10 = (value: unknown): boolean => {
       value.contests.reports.some((report) => !isPlainRecord(report) || Object.hasOwn(report, 'financialSettlementId'))) {
     return false;
   }
-  return isValidGameState(upgradeV11GameState(upgradeV10GameState(value)));
+  return isValidGameState(upgradeV12GameState(upgradeV11GameState(upgradeV10GameState(value))));
 };
 
 const upgradeV11GameState = (value: Record<string, unknown>): Record<string, unknown> => ({
@@ -454,10 +454,43 @@ const upgradeV11GameState = (value: Record<string, unknown>): Record<string, unk
   resources: createInitialResourcesState(),
 });
 
+const upgradeV12GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const contests = value.contests as Record<string, unknown>;
+  const instances = contests.instances as Array<Record<string, unknown>>;
+  return {
+    ...value,
+    contests: {
+      ...contests,
+      instances: instances.map((instance) => ({
+        ...instance,
+        definitionSnapshot: {
+          ...(instance.definitionSnapshot as Record<string, unknown>),
+          resourceRequirements: [],
+        },
+      })),
+    },
+  };
+};
+
+const isValidGameStateV12 = (value: unknown): boolean => {
+  if (
+    !isPlainRecord(value) ||
+    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng']) ||
+    !isPlainRecord(value.contests) ||
+    !Array.isArray(value.contests.instances) ||
+    value.contests.instances.some((instance) =>
+      !isPlainRecord(instance) ||
+      !isPlainRecord(instance.definitionSnapshot) ||
+      Object.hasOwn(instance.definitionSnapshot, 'resourceRequirements'),
+    )
+  ) return false;
+  return isValidGameState(upgradeV12GameState(value));
+};
+
 const isValidGameStateV11 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'organization', 'competition', 'contests', 'rng']) &&
-  isValidGameState(upgradeV11GameState(value));
+  isValidGameState(upgradeV12GameState(upgradeV11GameState(value)));
 
 const isValidGameStateV4 = (value: unknown): boolean => {
   if (
@@ -693,6 +726,10 @@ const isValidSaveFileV11 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 11) &&
   isValidGameStateV11((value as { gameState: Record<string, unknown> }).gameState);
 
+const isValidSaveFileV12 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 12) &&
+  isValidGameStateV12((value as { gameState: Record<string, unknown> }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -716,7 +753,9 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v3 adds the contest root; v6 adds external influence; v7 adds opportunity decisions;
  * v8 adds negotiation outcomes and partnership history without inventing past agreements;
  * v9 adds an empty finance ledger without inventing historical cash flows;
- * v10 adds report-to-finance settlement references without inventing historical settlements;\n * v11 adds an empty non-cash resource ledger without inventing historical resources or reservations.
+ * v10 adds report-to-finance settlement references without inventing historical settlements;
+ * v11 adds an empty non-cash resource ledger without inventing historical resources or reservations;
+ * v12 adds resource requirement snapshots as empty arrays without inferring historical contest demand.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -882,9 +921,20 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
       return err({ code: 'invalid-save', message: 'Version 11 save data does not match its schema.' });
     }
     current = {
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      schemaVersion: 12,
       savedAt: current.savedAt,
       gameState: upgradeV11GameState(current.gameState as Record<string, unknown>),
+    };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 12) {
+    if (!isValidSaveFileV12(current)) {
+      return err({ code: 'invalid-save', message: 'Version 12 save data does not match its schema.' });
+    }
+    current = {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: current.savedAt,
+      gameState: upgradeV12GameState(current.gameState as Record<string, unknown>),
     };
   }
 

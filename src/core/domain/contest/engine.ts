@@ -280,6 +280,7 @@ export const createContestInstance = (
     definitionId: definition.id,
     definitionSnapshot: {
       ...definition,
+      resourceRequirements: definition.resourceRequirements.map((requirement) => ({ ...requirement })),
       evaluationDimensions: definition.evaluationDimensions.map((dimension) => ({ ...dimension })),
       riskRules: {
         ...definition.riskRules,
@@ -318,6 +319,34 @@ export const createContestInstance = (
     },
   });
 };
+
+const getContestResourceCoverage = (
+  state: GameState,
+  instanceId: string,
+  definition: ContestDefinition,
+) => definition.resourceRequirements.map((requirement) => {
+  const reservedUnits = state.resources.reservations
+    .filter((reservation) =>
+      reservation.contestInstanceId === instanceId &&
+      reservation.status === 'reserved',
+    )
+    .reduce((total, reservation) => {
+      const pool = state.resources.pools.find((item) => item.id === reservation.resourcePoolId);
+      return pool?.kind === requirement.kind ? total + reservation.units : total;
+    }, 0);
+  return {
+    kind: requirement.kind,
+    requiredUnits: requirement.units,
+    reservedUnits,
+    shortfallUnits: Math.max(0, requirement.units - reservedUnits),
+  };
+});
+
+const resourceKindLabels = {
+  personnel: '人员',
+  equipment: '设备',
+  venue: '场地',
+} as const;
 
 export const executeContestInstance = (
   state: GameState,
@@ -361,8 +390,11 @@ export const executeContestInstance = (
     return err({ code: 'invalid-instance-state', message: 'A postmortem report already exists for this contest instance.' });
   }
 
-  const isExecutable = project.status === 'ready' && project.result !== null;
   const frozenDefinition = instance.definitionSnapshot;
+  const problemSettingReady = project.status === 'ready' && project.result !== null;
+  const resourceCoverage = getContestResourceCoverage(state, instance.id, frozenDefinition);
+  const resourceShortfalls = resourceCoverage.filter((item) => item.shortfallUnits > 0);
+  const isExecutable = problemSettingReady && resourceShortfalls.length === 0;
 
   let status: 'completed' | 'degraded' | 'not-held';
   let snapshot: ProblemSettingSnapshot | null = null;
@@ -371,16 +403,31 @@ export const executeContestInstance = (
   let riskRng: RngState | null = null;
   let experienceImpact: ContestExperienceImpact | null = null;
   let externalImpact: ContestExternalImpact | null = null;
-  let issueCodes: string[] = [];
+  const issueCodes: string[] = [];
   const notes: ContestPostmortemReport['notes'][number][] = [];
 
   if (!isExecutable) {
     status = 'not-held';
-    issueCodes = ['problem-setting-not-ready'];
-    notes.push({
-      kind: 'fact',
-      text: `关联命题项目 ${instance.problemSettingProjectId} 在计划执行时未达到可用状态。`,
-    });
+    if (!problemSettingReady) {
+      issueCodes.push('problem-setting-not-ready');
+      notes.push({
+        kind: 'fact',
+        text: `关联命题项目 ${instance.problemSettingProjectId} 在计划执行时未达到可用状态。`,
+      });
+    }
+    if (resourceShortfalls.length > 0) {
+      issueCodes.push('resources-not-ready');
+      for (const coverage of resourceCoverage) {
+        notes.push({
+          kind: 'fact',
+          text: `赛事资源检查：${resourceKindLabels[coverage.kind]}需求 ${coverage.requiredUnits} 单位，已预留 ${coverage.reservedUnits} 单位，缺口 ${coverage.shortfallUnits} 单位。`,
+        });
+      }
+      notes.push({
+        kind: 'assessment',
+        text: '赛事筹备资源未达到定义要求，无法按计划举办。',
+      });
+    }
     notes.push({
       kind: 'assessment',
       text: '赛事未进入正常执行，未生成赛事质量评价。',

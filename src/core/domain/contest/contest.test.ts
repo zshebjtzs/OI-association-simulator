@@ -14,8 +14,10 @@ import {
 } from '../competition/problem-setting/engine';
 import type { ProblemSettingRules } from '../competition/problem-setting/types';
 import { noipContestDefinition } from '../../../data/competitions/noip';
-import { createSaveFile, deserializeSaveFile, serializeSaveFile } from '../../persistence/save-file';
+import { createSaveFile, deserializeSaveFile, isValidGameState, serializeSaveFile } from '../../persistence/save-file';
 import { executeContestInstance } from './engine';
+import { isValidContestDefinition, isValidContestState } from './validation';
+import { isValidResourceState } from '../resources/validation';
 import { calculateCashBalance } from '../finance/ledger';
 
 const rules: ProblemSettingRules = {
@@ -79,7 +81,7 @@ const startProblemSetting = (state: GameState): GameState => {
   return result.value;
 };
 
-const createContest = (state: GameState): GameState => {
+const createContest = (state: GameState, reserveResources = true): GameState => {
   const result = executeContestCommand(state, {
     type: 'contest.create-instance',
     definitionId: 'noip',
@@ -91,7 +93,32 @@ const createContest = (state: GameState): GameState => {
     occurredAt: '2026-12-06T01:03:00.000Z',
   });
   if (!result.ok) throw new Error(result.error.message);
-  return result.value;
+  if (!reserveResources) return result.value;
+
+  let next = result.value;
+  for (const requirement of noipContestDefinition.resourceRequirements) {
+    const poolId = `noip-${requirement.kind}-pool`;
+    const created = executeResourceCommand(next, {
+      type: 'resource.create-pool',
+      id: poolId,
+      kind: requirement.kind,
+      name: `NOIP ${requirement.kind} capacity`,
+      capacityUnits: requirement.units,
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    if (!created.ok) throw new Error(created.error.message);
+    const reserved = executeResourceCommand(created.value, {
+      type: 'resource.reserve-for-contest',
+      reservationId: `noip-${requirement.kind}-reservation`,
+      resourcePoolId: poolId,
+      contestInstanceId: 'noip-2027',
+      units: requirement.units,
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    if (!reserved.ok) throw new Error(reserved.error.message);
+    next = reserved.value;
+  }
+  return next;
 };
 
 const createExecutor = () =>
@@ -109,8 +136,8 @@ const advance = (state: GameState, minute: number): GameState => {
   return result.value;
 };
 
-const prepareNoip = (shouldVerify = true, projectRules = rules): GameState => {
-  let state = createContest(startProblemSetting(createProblemSetting(createState(), 1, projectRules)));
+const prepareNoip = (shouldVerify = true, projectRules = rules, reserveResources = true): GameState => {
+  let state = createContest(startProblemSetting(createProblemSetting(createState(), 1, projectRules)), reserveResources);
 
   state = advance(state, 3); // September -> October
   state = advance(state, 4); // October命题完成，进入 November
@@ -151,6 +178,158 @@ describe('contest lifecycle', () => {
       payload: { contestInstanceId: 'noip-2027' },
     });
     expect(createSaveFile(state, '2026-12-06T01:02:00.000Z').ok).toBe(true);
+  });
+
+  it('validates unique positive resource requirements and freezes them in the contest definition snapshot', () => {
+    const state = createContest(startProblemSetting(createProblemSetting(createState())), false);
+    expect(state.contests.instances[0]?.definitionSnapshot.resourceRequirements)
+      .toEqual(noipContestDefinition.resourceRequirements);
+    expect(state.contests.instances[0]?.definitionSnapshot.resourceRequirements)
+      .not.toBe(noipContestDefinition.resourceRequirements);
+    expect(state.contests.instances[0]?.definitionSnapshot.resourceRequirements[0])
+      .not.toBe(noipContestDefinition.resourceRequirements[0]);
+
+    expect(isValidContestDefinition({
+      ...noipContestDefinition,
+      resourceRequirements: [
+        ...noipContestDefinition.resourceRequirements,
+        { kind: 'venue', units: 1 },
+      ],
+    })).toBe(false);
+    expect(isValidContestDefinition({
+      ...noipContestDefinition,
+      resourceRequirements: [{ kind: 'venue', units: 0 }],
+    })).toBe(false);
+  });
+
+  it('accepts resource demand split across multiple pools of the same category', () => {
+    let state = createContest(startProblemSetting(createProblemSetting(createState())), false);
+    const allocations = [
+      { id: 'staff-a', kind: 'personnel' as const, capacity: 1, units: 1 },
+      { id: 'staff-b', kind: 'personnel' as const, capacity: 1, units: 1 },
+      { id: 'equipment-a', kind: 'equipment' as const, capacity: 1, units: 1 },
+      { id: 'venue-a', kind: 'venue' as const, capacity: 1, units: 1 },
+    ];
+    for (const allocation of allocations) {
+      const created = executeResourceCommand(state, {
+        type: 'resource.create-pool',
+        id: allocation.id,
+        kind: allocation.kind,
+        name: allocation.id,
+        capacityUnits: allocation.capacity,
+        occurredAt: '2026-12-06T01:03:00.000Z',
+      });
+      expect(created.ok).toBe(true);
+      if (!created.ok) return;
+      const reserved = executeResourceCommand(created.value, {
+        type: 'resource.reserve-for-contest',
+        reservationId: `reservation-${allocation.id}`,
+        resourcePoolId: allocation.id,
+        contestInstanceId: 'noip-2027',
+        units: allocation.units,
+        occurredAt: '2026-12-06T01:03:00.000Z',
+      });
+      expect(reserved.ok).toBe(true);
+      if (!reserved.ok) return;
+      state = reserved.value;
+    }
+
+    const prepared = advance(advance(state, 3), 4);
+    const verified = verifyProblemSettingProject(
+      prepared,
+      'noip-problem-set-2027',
+      true,
+      '2026-12-06T01:05:00.000Z',
+    );
+    expect(verified.ok).toBe(true);
+    if (!verified.ok) return;
+    const result = advance(verified.value, 6);
+    expect(result.contests.reports[0]?.performance.status).toBe('completed');
+    expect(result.contests.reports[0]?.performance.issueCodes).not.toContain('resources-not-ready');
+  });
+
+  it('records resource shortfalls as a not-held business result and releases partial reservations', () => {
+    const state = createContest(startProblemSetting(createProblemSetting(createState())), false);
+    const pool = executeResourceCommand(state, {
+      type: 'resource.create-pool',
+      id: 'partial-staff',
+      kind: 'personnel',
+      name: '部分人员容量',
+      capacityUnits: 1,
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(pool.ok).toBe(true);
+    if (!pool.ok) return;
+    const reserved = executeResourceCommand(pool.value, {
+      type: 'resource.reserve-for-contest',
+      reservationId: 'partial-staff-reservation',
+      resourcePoolId: 'partial-staff',
+      contestInstanceId: 'noip-2027',
+      units: 1,
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(reserved.ok).toBe(true);
+    if (!reserved.ok) return;
+
+    const released = executeResourceCommand(reserved.value, {
+      type: 'resource.release-reservation',
+      reservationId: 'partial-staff-reservation',
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(released.ok).toBe(true);
+    if (!released.ok) return;
+
+    const activePool = executeResourceCommand(released.value, {
+      type: 'resource.create-pool',
+      id: 'active-staff',
+      kind: 'personnel',
+      name: '仍然有效的人员容量',
+      capacityUnits: 1,
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(activePool.ok).toBe(true);
+    if (!activePool.ok) return;
+    const activeReservation = executeResourceCommand(activePool.value, {
+      type: 'resource.reserve-for-contest',
+      reservationId: 'active-staff-reservation',
+      resourcePoolId: 'active-staff',
+      contestInstanceId: 'noip-2027',
+      units: 1,
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(activeReservation.ok).toBe(true);
+    if (!activeReservation.ok) return;
+
+    const prepared = advance(advance(activeReservation.value, 3), 4);
+    const verified = verifyProblemSettingProject(
+      prepared,
+      'noip-problem-set-2027',
+      true,
+      '2026-12-06T01:05:00.000Z',
+    );
+    expect(verified.ok).toBe(true);
+    if (!verified.ok) return;
+    const result = advance(verified.value, 6);
+    const report = result.contests.reports[0];
+    expect(report?.performance).toMatchObject({
+      status: 'not-held',
+      issueCodes: ['resources-not-ready'],
+    });
+    expect(report?.qualityAssessment).toBeNull();
+    expect(report?.experienceImpact).toBeNull();
+    expect(report?.notes).toEqual(expect.arrayContaining([
+      { kind: 'fact', text: '赛事资源检查：人员需求 2 单位，已预留 1 单位，缺口 1 单位。' },
+      { kind: 'fact', text: '赛事资源检查：设备需求 1 单位，已预留 0 单位，缺口 1 单位。' },
+      { kind: 'fact', text: '赛事资源检查：场地需求 1 单位，已预留 0 单位，缺口 1 单位。' },
+    ]));
+    expect(result.resources.reservations).toHaveLength(2);
+    expect(result.resources.reservations.every((item) => item.status === 'released')).toBe(true);
+    expect(result.organization.experienceHistory).toHaveLength(0);
+    expect(result.organization.cooperationOpportunities).toHaveLength(0);
+    expect(isValidContestState(result.contests)).toBe(true);
+    expect(isValidResourceState(result.resources, result.contests)).toBe(true);
+    expect(isValidGameState(result)).toBe(true);
+    expect(createSaveFile(result, '2026-12-06T01:07:00.000Z').ok).toBe(true);
   });
 
   it('executes from a frozen problem-setting snapshot and archives a multidimensional report', () => {
@@ -208,72 +387,27 @@ describe('contest lifecycle', () => {
     expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
   });
 
-  it('fulfills reserved resources when a contest completes', () => {
+  it('fulfills every reserved resource category when a contest completes', () => {
     const prepared = prepareNoip();
-    const pool = executeResourceCommand(prepared, {
-      type: 'resource.create-pool',
-      id: 'venue-pool',
-      kind: 'venue',
-      name: '赛事场地容量',
-      capacityUnits: 2,
-      occurredAt: '2026-12-06T01:05:10.000Z',
-    });
-    expect(pool.ok).toBe(true);
-    if (!pool.ok) return;
+    expect(prepared.resources.reservations).toHaveLength(3);
 
-    const reserved = executeResourceCommand(pool.value, {
-      type: 'resource.reserve-for-contest',
-      reservationId: 'venue-reservation',
-      resourcePoolId: 'venue-pool',
-      contestInstanceId: 'noip-2027',
-      units: 1,
-      occurredAt: '2026-12-06T01:05:20.000Z',
-    });
-    expect(reserved.ok).toBe(true);
-    if (!reserved.ok) return;
-
-    const result = advance(reserved.value, 6);
-    expect(result.resources.reservations[0]).toMatchObject({
-      status: 'fulfilled',
-      resolvedAt: '2026-12-06T01:06:00.000Z',
-    });
+    const result = advance(prepared, 6);
+    expect(result.resources.reservations).toHaveLength(3);
+    expect(result.resources.reservations.every((item) => item.status === 'fulfilled')).toBe(true);
     expect(createSaveFile(result, '2026-12-06T01:07:00.000Z').ok).toBe(true);
   });
 
-  it('releases reserved resources when a contest is not held', () => {
-    let state = createContest(startProblemSetting(createProblemSetting(createState(), 2)));
-    state = advance(state, 3);
-    state = advance(state, 4);
+  it('fulfills reservations on degraded outcomes and releases them for not-held outcomes', () => {
+    const prepared = prepareNoip(false, rules);
+    const result = advance(prepared, 6);
+    expect(result.contests.reports[0]?.performance.status).toBe('degraded');
+    expect(result.resources.reservations.every((item) => item.status === 'fulfilled')).toBe(true);
 
-    const pool = executeResourceCommand(state, {
-      type: 'resource.create-pool',
-      id: 'venue-pool',
-      kind: 'venue',
-      name: '赛事场地容量',
-      capacityUnits: 2,
-      occurredAt: '2026-12-06T01:04:10.000Z',
-    });
-    expect(pool.ok).toBe(true);
-    if (!pool.ok) return;
-
-    const reserved = executeResourceCommand(pool.value, {
-      type: 'resource.reserve-for-contest',
-      reservationId: 'venue-reservation',
-      resourcePoolId: 'venue-pool',
-      contestInstanceId: 'noip-2027',
-      units: 1,
-      occurredAt: '2026-12-06T01:04:20.000Z',
-    });
-    expect(reserved.ok).toBe(true);
-    if (!reserved.ok) return;
-
-    const result = advance(reserved.value, 5);
-    expect(result.contests.instances[0]?.status).toBe('not-held');
-    expect(result.resources.reservations[0]).toMatchObject({
-      status: 'released',
-      resolvedAt: '2026-12-06T01:05:00.000Z',
-    });
-    expect(createSaveFile(result, '2026-12-06T01:06:00.000Z').ok).toBe(true);
+    const notReady = createContest(startProblemSetting(createProblemSetting(createState(), 2)), true);
+    const notHeld = advance(advance(advance(notReady, 3), 4), 5);
+    expect(notHeld.contests.reports[0]?.performance.status).toBe('not-held');
+    expect(notHeld.resources.reservations.every((item) => item.status === 'released')).toBe(true);
+    expect(createSaveFile(notHeld, '2026-12-06T01:06:00.000Z').ok).toBe(true);
   });
 
   it('records an explicit business failure when the linked project is not ready', () => {
@@ -529,9 +663,9 @@ describe('contest lifecycle', () => {
       savedAt: '2026-12-06T01:08:00.000Z',
       gameState: legacyState,
     }));
+    if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(12);
+    expect(migrated.value.schemaVersion).toBe(13);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -564,6 +698,7 @@ describe('contest lifecycle', () => {
       seasonStartYear: 2028,
       scheduledAt: { year: 2028, month: 11 },
       problemSettingProjectId: nextProjectId,
+      definitionSnapshot: { ...originalInstance.definitionSnapshot, resourceRequirements: [] },
       status: 'planned' as const,
       resultReportId: null,
     };
@@ -640,9 +775,10 @@ describe('contest lifecycle', () => {
   it('migrates version five contest reports without changing historical risk outcomes', () => {
     const executed = advance(prepareNoip(), 6);
     const legacyInstances = executed.contests.instances.map((instance) => {
-      const { externalImpactRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { externalImpactRules, resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
       const { riskReductionPerUnit, maxRiskReduction, ...experienceRules } = legacyDefinition.experienceRules;
       void externalImpactRules;
+      void resourceRequirements;
       void riskReductionPerUnit;
       void maxRiskReduction;
       return { ...instance, definitionSnapshot: { ...legacyDefinition, experienceRules } };
@@ -676,9 +812,9 @@ describe('contest lifecycle', () => {
       },
     };
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
+    if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(12);
+    expect(migrated.value.schemaVersion).toBe(13);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
@@ -799,24 +935,51 @@ describe('contest lifecycle', () => {
     expect(settled.value.contests.reports[0]?.financialSettlementId).toBe(`contest-settlement:${report.id}`);
   });
 
+  it('migrates v12 contest snapshots with empty resource requirements instead of inferring historical demand', () => {
+    const scheduled = createContest(startProblemSetting(createProblemSetting(createState())), false);
+    const legacyInstances = scheduled.contests.instances.map((instance) => {
+      const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
+      void resourceRequirements;
+      return { ...instance, definitionSnapshot: legacyDefinition };
+    });
+    const legacySave = {
+      schemaVersion: 12,
+      savedAt: '2026-12-06T01:04:00.000Z',
+      gameState: {
+        ...scheduled,
+        contests: { ...scheduled.contests, instances: legacyInstances as never },
+      },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify(legacySave));
+    if (!migrated.ok) throw new Error(migrated.error.message);
+    expect(migrated.ok).toBe(true);
+    expect(migrated.value.schemaVersion).toBe(13);
+    expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.resourceRequirements).toEqual([]);
+  });
+
   it('migrates version ten reports without inventing historical contest settlements', () => {
     const executed = advance(prepareNoip(), 6);
     const { financialSettlementId, ...legacyReport } = executed.contests.reports[0]!;
     void financialSettlementId;
+    const legacyInstances = executed.contests.instances.map((instance) => {
+      const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
+      void resourceRequirements;
+      return { ...instance, definitionSnapshot: legacyDefinition };
+    });
     const { resources, ...stateWithoutResources } = executed;
     void resources;
     const legacyState = {
       ...stateWithoutResources,
-      contests: { ...executed.contests, reports: [legacyReport] as never },
+      contests: { instances: legacyInstances as never, reports: [legacyReport] as never },
     };
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 10,
       savedAt: '2026-12-06T01:07:00.000Z',
       gameState: legacyState,
     }));
+    if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(12);
+    expect(migrated.value.schemaVersion).toBe(13);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]?.financialSettlementId).toBeNull();
   });

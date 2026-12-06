@@ -2,6 +2,7 @@ import { isValidGameTime } from '../shared/game-time';
 import { getCoreOiCalendar } from '../time/types';
 import type {
   ContestEvaluationDimensionDefinition,
+  ContestResourceRequirement,
   ContestDefinition,
   ContestInstance,
   ContestPostmortemReport,
@@ -93,6 +94,14 @@ const isValidExperienceRules = (value: unknown): boolean =>
   typeof value.maxRiskReduction === 'number' && Number.isFinite(value.maxRiskReduction) &&
   value.maxRiskReduction >= 0 && value.maxRiskReduction <= 0.5;
 
+const isContestResourceRequirement = (value: unknown): value is ContestResourceRequirement =>
+  isRecord(value) &&
+  hasExactKeys(value, ['kind', 'units']) &&
+  ['personnel', 'equipment', 'venue'].includes(String(value.kind)) &&
+  typeof value.units === 'number' &&
+  Number.isSafeInteger(value.units) &&
+  value.units > 0;
+
 const isEvaluationDimensionDefinition = (
   value: unknown,
 ): value is ContestEvaluationDimensionDefinition =>
@@ -118,7 +127,7 @@ export const isValidContestDefinition = (value: unknown): value is ContestDefini
   if (
     !isRecord(value) ||
     !hasExactKeys(value, [
-      'id', 'name', 'calendarEntryId', 'evaluationDimensions', 'riskRules', 'experienceRules', 'externalImpactRules',
+      'id', 'name', 'calendarEntryId', 'resourceRequirements', 'evaluationDimensions', 'riskRules', 'experienceRules', 'externalImpactRules',
     ]) ||
     !isNonEmptyString(value.id) ||
     !isNonEmptyString(value.name) ||
@@ -126,6 +135,8 @@ export const isValidContestDefinition = (value: unknown): value is ContestDefini
     !isValidRiskRules(value.riskRules) ||
     !isValidExperienceRules(value.experienceRules) ||
     !isValidExternalImpactRules(value.externalImpactRules) ||
+    !isDenseArray(value.resourceRequirements) ||
+    !value.resourceRequirements.every(isContestResourceRequirement) ||
     !isDenseArray(value.evaluationDimensions) ||
     value.evaluationDimensions.length < 2 ||
     !value.evaluationDimensions.every(isEvaluationDimensionDefinition)
@@ -134,7 +145,9 @@ export const isValidContestDefinition = (value: unknown): value is ContestDefini
   }
 
   const dimensions = value.evaluationDimensions as ContestEvaluationDimensionDefinition[];
+  const resourceRequirements = value.resourceRequirements as ContestResourceRequirement[];
   return (
+    new Set(resourceRequirements.map((requirement) => requirement.kind)).size === resourceRequirements.length &&
     new Set(dimensions.map((dimension) => dimension.id)).size === dimensions.length &&
     new Set(dimensions.map((dimension) => dimension.source)).size === dimensions.length
   );
@@ -437,7 +450,8 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
         experienceImpacts[0]?.value !== (value.experienceImpact as Record<string, unknown>).units))
   ) return false;
   return (
-    (status === 'not-held' && !hasAssessment && !hasSnapshot && value.problemSettingStatus !== 'ready' &&
+    (status === 'not-held' && !hasAssessment && !hasSnapshot &&
+      (value.problemSettingStatus !== 'ready' || value.performance.issueCodes.includes('resources-not-ready')) &&
       value.riskAssessment === null && value.experienceImpact === null) ||
     ((status === 'completed' || status === 'degraded') && hasAssessment && hasSnapshot &&
       value.problemSettingStatus === 'ready')
@@ -483,6 +497,7 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
       ...instance,
       definitionSnapshot: {
         ...instance.definitionSnapshot,
+        resourceRequirements: [],
         experienceRules: { ...instance.definitionSnapshot.experienceRules, riskReductionPerUnit: 0.005, maxRiskReduction: 0.25 },
         externalImpactRules: defaultExternalImpactRules,
       },
@@ -513,6 +528,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
       ...instance,
       definitionSnapshot: {
         ...instance.definitionSnapshot,
+        resourceRequirements: [],
         riskRules: {
           probabilityBySeverity: { low: 0.08, medium: 0.2, high: 0.4 },
           verifiedMultiplier: 0.65, skippedMultiplier: 1,
