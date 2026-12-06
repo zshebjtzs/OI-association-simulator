@@ -41,6 +41,10 @@ export const isValidGameState = (value: unknown): value is GameState => {
     !hasExactKeys(value, ['meta', 'time', 'association', 'rng']) ||
     !isPlainRecord(value.meta) ||
     !hasExactKeys(value.meta, ['id', 'createdAt', 'updatedAt']) ||
+    !isPlainRecord(value.time) ||
+    !hasExactKeys(value.time, ['year', 'month']) ||
+    !isPlainRecord(value.rng) ||
+    !hasExactKeys(value.rng, ['algorithm', 'seed', 'state', 'draws']) ||
     !isPlainRecord(value.association) ||
     !hasExactKeys(value.association, ['name'])
   ) {
