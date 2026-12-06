@@ -4,6 +4,12 @@ import type { TaskExecutor } from '../../domain/time/engine';
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
+  const actual = Reflect.ownKeys(value);
+  return actual.length === keys.length &&
+    actual.every((key) => typeof key === 'string' && keys.includes(key));
+};
+
 export const createContestTaskExecutor = (
   fallback?: TaskExecutor,
 ): TaskExecutor => (state, task, context) => {
@@ -13,7 +19,7 @@ export const createContestTaskExecutor = (
   }
 
   const payload = task.payload;
-  if (!isRecord(payload) || typeof payload.contestInstanceId !== 'string') {
+  if (!isRecord(payload) || !hasExactKeys(payload, ['contestInstanceId']) || typeof payload.contestInstanceId !== 'string') {
     throw new Error('Contest task payload must contain a contestInstanceId.');
   }
 
