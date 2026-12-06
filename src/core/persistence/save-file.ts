@@ -91,22 +91,26 @@ const isValidGameStateV2 = (value: unknown): boolean => {
     if (project.teamMemberIds.some((id) => !personnelIds.has(id))) return false;
 
     const taskId = `problem-setting:${project.id}`;
-    const task = timeline.scheduledTasks.find((item) => item.id === taskId);
+    const relatedTasks = timeline.scheduledTasks.filter((item) => {
+      if (
+        item.kind !== 'system.problem-setting.complete' ||
+        typeof item.payload !== 'object' ||
+        item.payload === null ||
+        Array.isArray(item.payload)
+      ) {
+        return false;
+      }
+      return (item.payload as { readonly projectId?: unknown }).projectId === project.id;
+    });
+
     if (project.status === 'planned') {
-      if (task) return false;
+      if (relatedTasks.length !== 0) return false;
       continue;
     }
 
-    if (!task || task.kind !== 'system.problem-setting.complete') return false;
-    const taskPayload = task.payload as { readonly projectId?: unknown };
-    if (
-      typeof task.payload !== 'object' ||
-      task.payload === null ||
-      Array.isArray(task.payload) ||
-      taskPayload.projectId !== project.id
-    ) {
-      return false;
-    }
+    if (relatedTasks.length !== 1) return false;
+    const task = relatedTasks[0];
+    if (!task || task.id !== taskId) return false;
 
     if (project.status === 'working') {
       if (
@@ -124,13 +128,12 @@ const isValidGameStateV2 = (value: unknown): boolean => {
 
   for (const task of timeline.scheduledTasks) {
     if (task.kind !== 'system.problem-setting.complete') continue;
-    const taskPayload = task.payload as { readonly projectId?: unknown };
     if (
       typeof task.payload !== 'object' ||
       task.payload === null ||
       Array.isArray(task.payload) ||
       !gameState.competition.problemSettingProjects.some(
-        (project) => project.id === taskPayload.projectId,
+        (project) => project.id === (task.payload as { readonly projectId?: unknown }).projectId,
       )
     ) {
       return false;
