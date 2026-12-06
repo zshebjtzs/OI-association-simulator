@@ -85,7 +85,12 @@ const isValidDecision = (value: unknown, taskId: string): value is PendingDecisi
     typeof decision.description === 'string' &&
     Array.isArray(decision.choices) &&
     decision.choices.length > 0 &&
-    decision.choices.every((choice) =>
+    decision.choices.every((choice: unknown) =>
+      typeof choice === 'object' &&
+      choice !== null &&
+      !Array.isArray(choice) &&
+      'id' in choice &&
+      'label' in choice &&
       typeof choice.id === 'string' &&
       choice.id.trim().length > 0 &&
       typeof choice.label === 'string' &&
