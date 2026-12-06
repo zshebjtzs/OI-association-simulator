@@ -566,17 +566,22 @@ describe('contest lifecycle', () => {
   it('migrates version five contest reports without changing historical risk outcomes', () => {
     const executed = advance(prepareNoip(), 6);
     const legacyInstances = executed.contests.instances.map((instance) => {
-      const { riskReductionPerUnit, maxRiskReduction, ...experienceRules } = instance.definitionSnapshot.experienceRules;
+      const { externalImpactRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { riskReductionPerUnit, maxRiskReduction, ...experienceRules } = legacyDefinition.experienceRules;
+      void externalImpactRules;
       void riskReductionPerUnit;
       void maxRiskReduction;
-      return { ...instance, definitionSnapshot: { ...instance.definitionSnapshot, experienceRules } };
+      return { ...instance, definitionSnapshot: { ...legacyDefinition, experienceRules } };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      if (report.riskAssessment === null) return report;
+      const { externalImpact, ...legacyReport } = report;
+      void externalImpact;
+      const longTermImpacts = report.longTermImpacts.filter((impact) => impact.category === 'organizational-experience');
+      if (report.riskAssessment === null) return { ...legacyReport, longTermImpacts };
       const { applicableExperienceUnits, experienceRiskMultiplier, ...riskAssessment } = report.riskAssessment;
       void applicableExperienceUnits;
       void experienceRiskMultiplier;
-      return { ...report, riskAssessment };
+      return { ...legacyReport, longTermImpacts, riskAssessment };
     });
     const legacyHistory = executed.organization.experienceHistory.map((record) => {
       const { definitionId, ...legacyRecord } = record;
@@ -588,7 +593,7 @@ describe('contest lifecycle', () => {
       savedAt: '2026-12-06T01:08:00.000Z',
       gameState: {
         ...executed,
-        organization: { ...executed.organization, experienceHistory: legacyHistory },
+        organization: { personnel: executed.organization.personnel, experienceUnits: executed.organization.experienceUnits, experienceHistory: legacyHistory },
         contests: { instances: legacyInstances, reports: legacyReports },
       },
     };
