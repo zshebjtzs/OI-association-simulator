@@ -162,6 +162,11 @@ describe('cooperation opportunity commands', () => {
     void resources;
     const { partnerships, ...legacyOrganization } = state.organization;
     void partnerships;
+    const legacyInstances = legacyGameState.contests.instances.map((instance) => {
+      const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
+      void resourceRequirements;
+      return { ...instance, definitionSnapshot: legacyDefinition };
+    });
     const legacyReports = legacyGameState.contests.reports.map((report) => {
       const { financialSettlementId, ...legacyReport } = report;
       void financialSettlementId;
@@ -169,7 +174,7 @@ describe('cooperation opportunity commands', () => {
     });
     const legacyState = {
       ...legacyGameState,
-      contests: { ...legacyGameState.contests, reports: legacyReports as never },
+      contests: { ...legacyGameState.contests, instances: legacyInstances as never, reports: legacyReports as never },
       organization: {
         ...legacyOrganization,
         personnel: state.organization.personnel,
@@ -187,8 +192,8 @@ describe('cooperation opportunity commands', () => {
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 7, savedAt: '2026-12-06T01:08:00.000Z', gameState: legacyState,
     }));
+    if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    if (!migrated.ok) return;
     expect(migrated.value.schemaVersion).toBe(13);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'available', decidedAt: null, resolvedAt: null,
@@ -206,6 +211,11 @@ describe('cooperation opportunity commands', () => {
     void resources;
     const { partnerships, ...legacyOrganization } = pursued.value.organization;
     void partnerships;
+    const legacyInstances = legacyGameState.contests.instances.map((instance) => {
+      const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
+      void resourceRequirements;
+      return { ...instance, definitionSnapshot: legacyDefinition };
+    });
     const legacyReports = legacyGameState.contests.reports.map((report) => {
       const { financialSettlementId, ...legacyReport } = report;
       void financialSettlementId;
@@ -213,7 +223,7 @@ describe('cooperation opportunity commands', () => {
     });
     const legacyState = {
       ...legacyGameState,
-      contests: { ...legacyGameState.contests, reports: legacyReports as never },
+      contests: { ...legacyGameState.contests, instances: legacyInstances as never, reports: legacyReports as never },
       organization: {
         ...legacyOrganization,
         cooperationOpportunities: legacyOrganization.cooperationOpportunities.map((item) => {
@@ -228,8 +238,8 @@ describe('cooperation opportunity commands', () => {
       savedAt: '2026-12-06T01:08:00.000Z',
       gameState: legacyState,
     }));
+    if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    if (!migrated.ok) return;
     expect(migrated.value.schemaVersion).toBe(13);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'pursuing',
