@@ -16,7 +16,7 @@ import {
 import type { ProblemSettingRules } from '../competition/problem-setting/types';
 import { noipContestDefinition } from '../../../data/competitions/noip';
 import { createSaveFile, deserializeSaveFile, isValidGameState, serializeSaveFile } from '../../persistence/save-file';
-import { executeContestInstance } from './engine';
+import { calculateContestResourceUsage, executeContestInstance } from './engine';
 import { isValidContestDefinition, isValidContestState } from './validation';
 import { isValidResourceState } from '../resources/validation';
 import { calculateCashBalance } from '../finance/ledger';
@@ -179,6 +179,28 @@ describe('contest lifecycle', () => {
       payload: { contestInstanceId: 'noip-2027' },
     });
     expect(createSaveFile(state, '2026-12-06T01:02:00.000Z').ok).toBe(true);
+  });
+
+  it('calculates resource usage and costs while treating staffing as the personnel cost basis', () => {
+    const usage = calculateContestResourceUsage(
+      800,
+      { personnel: 6, equipment: 2, venue: 3 },
+      [{ personnelId: 'judge-a', role: 'judge', units: 4, assignedAt: '2026-12-06T01:00:00.000Z' }],
+      {
+        fixedCost: 100,
+        costPerParticipant: 2,
+        personnelServiceCostPerUnit: 10,
+        equipmentReservationCostPerUnit: 5,
+        venueReservationCostPerUnit: 20,
+      },
+    );
+    expect(usage).toEqual({
+      source: 'simulated',
+      participants: 800,
+      reservationUnits: { personnel: 6, equipment: 2, venue: 3 },
+      staffingServiceUnits: 4,
+      costBreakdown: { fixed: 100, participation: 1600, personnel: 40, equipment: 10, venue: 60, total: 1810 },
+    });
   });
 
   it('validates unique positive resource requirements and freezes them in the contest definition snapshot', () => {
@@ -349,6 +371,13 @@ describe('contest lifecycle', () => {
         verificationStatus: 'completed',
         difficultyDistribution: { easy: 30, medium: 50, hard: 20 },
       },
+    });
+    expect(report?.resourceUsage).toMatchObject({
+      source: 'simulated',
+      participants: report?.participation.registeredParticipants,
+      reservationUnits: { personnel: 2, equipment: 1, venue: 1 },
+      staffingServiceUnits: 0,
+      costBreakdown: { total: 0 },
     });
     expect(report?.qualityAssessment?.dimensions.map((item) => item.id)).toEqual([
       'problem-setting-quality',
@@ -687,7 +716,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -841,7 +870,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
@@ -992,7 +1021,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.resourceRequirements).toEqual([]);
   });
 
@@ -1027,7 +1056,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]?.financialSettlementId).toBeNull();
   });
@@ -1152,11 +1181,49 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.organization.personnelContestRoleProfiles).toEqual([
       { personnelId: 'setter-a', roles: [] },
     ]);
     expect(migrated.value.gameState.contests.instances[0]?.staffingAssignments).toEqual([]);
+  });
+
+  it('migrates v18 contest history without inventing resource usage or operating costs', () => {
+    const executed = advance(prepareNoip(), 6);
+    const legacyInstances = executed.contests.instances.map((instance) => {
+      const { operatingCostRules, ...legacyDefinitionSnapshot } = instance.definitionSnapshot;
+      void operatingCostRules;
+      return { ...instance, definitionSnapshot: legacyDefinitionSnapshot };
+    });
+    const legacyReports = executed.contests.reports.map((report) => {
+      const { resourceUsage, ...legacyReport } = report;
+      void resourceUsage;
+      return legacyReport;
+    });
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 18,
+      savedAt: '2026-12-06T01:08:00.000Z',
+      gameState: {
+        ...executed,
+        contests: { instances: legacyInstances, reports: legacyReports },
+      },
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(19);
+    expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.operatingCostRules).toEqual({
+      fixedCost: 0,
+      costPerParticipant: 0,
+      personnelServiceCostPerUnit: 0,
+      equipmentReservationCostPerUnit: 0,
+      venueReservationCostPerUnit: 0,
+    });
+    expect(migrated.value.gameState.contests.reports[0]?.resourceUsage).toMatchObject({
+      source: 'historical-unavailable',
+      participants: null,
+      costBreakdown: { total: 0 },
+    });
+    expect(migrated.value.gameState.contests.reports[0]?.participation.registeredParticipants).not.toBeNull();
   });
 
 });
