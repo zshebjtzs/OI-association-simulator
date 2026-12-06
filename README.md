@@ -32,7 +32,8 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 | 命令 | 作用 |
 |---|---|
 | npm run dev | 启动 Web 开发服务器 |
-| npm run build | 类型检查并构建 Web 产物 |
+| npm run build | 类型检查并构建通用 Web / Tauri 资源 |
+| npm run build:pages | 按 GitHub Pages 仓库子路径构建 |
 | npm run preview | 本地预览生产构建 |
 | npm run typecheck | TypeScript / Vue 类型检查 |
 | npm run lint | ESLint 检查 |
@@ -57,6 +58,7 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 - 功能开发从独立分支开始。
 - 每个里程碑通过 Pull Request 交付。
 - PR 必须通过 CI；描述中记录实现范围、测试结果和已知限制。
+- Web / Tauri 构建使用相对资源路径；GitHub Pages 使用独立的 build:pages 命令生成仓库子路径资源。
 - 合并到 main 后触发 GitHub Pages 部署工作流。
 
 首次启用 Pages 时，在仓库 Settings → Pages → Build and deployment 中将 Source 设为 GitHub Actions。
