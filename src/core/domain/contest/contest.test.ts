@@ -978,6 +978,8 @@ describe('contest lifecycle', () => {
     };
     const report = funded.contests.reports[0]!;
     expect(report.performance.status).toBe('not-held');
+    expect(report.participation.registeredParticipants).toBeNull();
+    expect(report.resourceUsage).toBeNull();
     const settled = executeContestFinancialSettlementCommand(funded, {
       type: 'contest.settle-finances',
       reportId: report.id,
