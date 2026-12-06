@@ -14,8 +14,12 @@ describe('resource ledger save migration', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const { resources, ...legacyGameState } = created.value;
+    const { resources, ...withoutResources } = created.value;
     void resources;
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = withoutResources.organization;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
+    const legacyGameState = { ...withoutResources, organization: legacyOrganization };
     const migrated = migrateSaveFile({
       schemaVersion: 11,
       savedAt: '2026-12-06T01:00:00.000Z',
@@ -40,7 +44,10 @@ describe('resource ledger save migration', () => {
 
     const { capacityOverrides, ...legacyResources } = created.value.resources;
     void capacityOverrides;
-    const legacyGameState = { ...created.value, resources: legacyResources };
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = created.value.organization;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
+    const legacyGameState = { ...created.value, organization: legacyOrganization, resources: legacyResources };
     const migrated = migrateSaveFile({
       schemaVersion: 12,
       savedAt: '2026-12-06T01:00:00.000Z',
@@ -66,9 +73,13 @@ describe('resource ledger save migration', () => {
       id: 'historical-venue', kind: 'venue' as const, name: '历史场地容量',
       capacityUnits: 7, createdAt: '2026-12-06T01:00:00.000Z',
     };
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = created.value.organization;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
     const legacyGameState = {
       ...created.value,
-      resources: { pools: [pool], reservations: [] },
+      organization: legacyOrganization,
+      resources: { pools: [pool], reservations: [], capacityOverrides: [] },
     };
     const migrated = migrateSaveFile({
       schemaVersion: 13,
