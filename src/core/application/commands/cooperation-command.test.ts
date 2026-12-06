@@ -3,6 +3,7 @@ import { createContestTaskExecutor } from '../../application/tasks/contest-task'
 import { createProblemSettingTaskExecutor } from '../../application/tasks/problem-setting-task';
 import { executeContestCommand } from './contest-command';
 import { executeCooperationCommand } from './cooperation-command';
+import { executeCooperationOutcomeCommand } from './cooperation-outcome-command';
 import { createNewGame } from '../../domain/new-game';
 import type { GameState } from '../../domain/game-state';
 import { advanceMonth } from '../../domain/time/engine';
@@ -133,9 +134,15 @@ describe('cooperation opportunity commands', () => {
       ...state,
       organization: {
         ...state.organization,
-        cooperationOpportunities: state.organization.cooperationOpportunities.map(({ decidedAt, ...item }) => {
+        personnel: state.organization.personnel,
+        experienceUnits: state.organization.experienceUnits,
+        experienceHistory: state.organization.experienceHistory,
+        externalRecognitionHistory: state.organization.externalRecognitionHistory,
+        cooperationOpportunities: state.organization.cooperationOpportunities.map((item) => {
+          const { decidedAt, resolvedAt, ...legacyItem } = item;
           void decidedAt;
-          return item;
+          void resolvedAt;
+          return legacyItem;
         }),
       },
     };
@@ -144,7 +151,104 @@ describe('cooperation opportunity commands', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(8);
-    expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({ status: 'available', decidedAt: null });
+    expect(migrated.value.schemaVersion).toBe(9);
+    expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
+      status: 'available', decidedAt: null, resolvedAt: null,
+    });
+    expect(migrated.value.gameState.organization.partnerships).toEqual([]);
+  });
+
+  it('creates a traceable active partnership only for an established external outcome', () => {
+    const state = createOpportunityState();
+    const pursued = decide(state, 'pursue');
+    expect(pursued.ok).toBe(true);
+    if (!pursued.ok) return;
+    const opportunity = pursued.value.organization.cooperationOpportunities[0]!;
+    const result = executeCooperationOutcomeCommand(pursued.value, {
+      type: 'cooperation-opportunity.record-outcome',
+      opportunityId: opportunity.id,
+      outcome: 'established',
+      occurredAt: '2026-12-06T01:08:00.000Z',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.organization.cooperationOpportunities[0]).toMatchObject({
+      status: 'established',
+      decidedAt: '2026-12-06T01:07:00.000Z',
+      resolvedAt: '2026-12-06T01:08:00.000Z',
+    });
+    expect(result.value.organization.partnerships).toEqual([{
+      id: `partnership:${opportunity.id}`,
+      opportunityId: opportunity.id,
+      recognitionRecordId: opportunity.recognitionRecordId,
+      contestInstanceId: opportunity.contestInstanceId,
+      reportId: opportunity.reportId,
+      category: opportunity.category,
+      formedAt: '2026-12-06T01:08:00.000Z',
+      status: 'active',
+    }]);
+    expect(result.value.organization.experienceUnits).toBe(pursued.value.organization.experienceUnits);
+    const save = createSaveFile(result.value, '2026-12-06T01:09:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
+  });
+
+  it('records an unsuccessful negotiation without creating a partnership', () => {
+    const state = createOpportunityState();
+    const pursued = decide(state, 'pursue');
+    expect(pursued.ok).toBe(true);
+    if (!pursued.ok) return;
+    const opportunityId = pursued.value.organization.cooperationOpportunities[0]!.id;
+    const result = executeCooperationOutcomeCommand(pursued.value, {
+      type: 'cooperation-opportunity.record-outcome',
+      opportunityId,
+      outcome: 'unsuccessful',
+      occurredAt: '2026-12-06T01:08:00.000Z',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.organization.cooperationOpportunities[0]).toMatchObject({
+      status: 'unsuccessful', resolvedAt: '2026-12-06T01:08:00.000Z',
+    });
+    expect(result.value.organization.partnerships).toEqual([]);
+  });
+
+  it('rejects outcomes for unknown, non-pursued, repeated, or out-of-order opportunities', () => {
+    const state = createOpportunityState();
+    const opportunityId = state.organization.cooperationOpportunities[0]!.id;
+    expect(executeCooperationOutcomeCommand(state, {
+      type: 'cooperation-opportunity.record-outcome', opportunityId: 'missing',
+      outcome: 'established', occurredAt: '2026-12-06T01:08:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'opportunity-not-found' } });
+    expect(executeCooperationOutcomeCommand(state, {
+      type: 'cooperation-opportunity.record-outcome', opportunityId,
+      outcome: 'established', occurredAt: '2026-12-06T01:08:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'opportunity-not-pursuing' } });
+    const pursued = decide(state, 'pursue');
+    expect(pursued.ok).toBe(true);
+    if (!pursued.ok) return;
+    expect(executeCooperationOutcomeCommand(pursued.value, {
+      type: 'cooperation-opportunity.record-outcome', opportunityId,
+      outcome: 'established', occurredAt: '2026-12-06T01:06:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'invalid-timestamp' } });
+    const resolved = executeCooperationOutcomeCommand(pursued.value, {
+      type: 'cooperation-opportunity.record-outcome', opportunityId,
+      outcome: 'established', occurredAt: '2026-12-06T01:08:00.000Z',
+    });
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    expect(executeCooperationOutcomeCommand(resolved.value, {
+      type: 'cooperation-opportunity.record-outcome', opportunityId,
+      outcome: 'unsuccessful', occurredAt: '2026-12-06T01:09:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'opportunity-not-pursuing' } });
+    const resolving = { ...pursued.value, timeline: { ...pursued.value.timeline, phase: 'resolving' as const, resolution: {} as never } };
+    expect(executeCooperationOutcomeCommand(resolving, {
+      type: 'cooperation-opportunity.record-outcome', opportunityId,
+      outcome: 'established', occurredAt: '2026-12-06T01:08:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'time-not-free' } });
   });
 });

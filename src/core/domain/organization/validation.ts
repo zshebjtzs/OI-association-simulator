@@ -128,7 +128,7 @@ const isCooperationOpportunityV7 = (value: unknown): boolean =>
   typeof value.recognitionValue === 'number' && Number.isSafeInteger(value.recognitionValue) && value.recognitionValue > 0 && value.recognitionValue <= 10 &&
   value.status === 'available';
 
-const isCooperationOpportunity = (value: unknown): boolean =>
+const isCooperationOpportunityV8 = (value: unknown): boolean =>
   isRecord(value) &&
   hasExactKeys(value, ['id', 'recognitionRecordId', 'contestInstanceId', 'reportId', 'createdAt', 'category', 'recognitionValue', 'status', 'decidedAt']) &&
   typeof value.id === 'string' && value.id.trim().length > 0 &&
@@ -142,6 +142,35 @@ const isCooperationOpportunity = (value: unknown): boolean =>
     ((value.status === 'pursuing' || value.status === 'declined') && isIsoTimestamp(value.decidedAt) &&
       Date.parse(value.decidedAt) >= Date.parse(value.createdAt)));
 
+const isCooperationOpportunity = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, ['id', 'recognitionRecordId', 'contestInstanceId', 'reportId', 'createdAt', 'category', 'recognitionValue', 'status', 'decidedAt', 'resolvedAt']) &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.recognitionRecordId === 'string' && value.recognitionRecordId.trim().length > 0 &&
+  typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
+  typeof value.reportId === 'string' && value.reportId.trim().length > 0 &&
+  isIsoTimestamp(value.createdAt) &&
+  value.category === 'general' &&
+  typeof value.recognitionValue === 'number' && Number.isSafeInteger(value.recognitionValue) && value.recognitionValue > 0 && value.recognitionValue <= 10 &&
+  ((value.status === 'available' && value.decidedAt === null && value.resolvedAt === null) ||
+    ((value.status === 'pursuing' || value.status === 'declined') && isIsoTimestamp(value.decidedAt) &&
+      Date.parse(value.decidedAt) >= Date.parse(value.createdAt) && value.resolvedAt === null) ||
+    ((value.status === 'established' || value.status === 'unsuccessful') && isIsoTimestamp(value.decidedAt) &&
+      isIsoTimestamp(value.resolvedAt) && Date.parse(value.decidedAt) >= Date.parse(value.createdAt) &&
+      Date.parse(value.resolvedAt) >= Date.parse(value.decidedAt)));
+
+const isCooperationPartnership = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, ['id', 'opportunityId', 'recognitionRecordId', 'contestInstanceId', 'reportId', 'category', 'formedAt', 'status']) &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.opportunityId === 'string' && value.opportunityId.trim().length > 0 &&
+  typeof value.recognitionRecordId === 'string' && value.recognitionRecordId.trim().length > 0 &&
+  typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
+  typeof value.reportId === 'string' && value.reportId.trim().length > 0 &&
+  value.category === 'general' &&
+  isIsoTimestamp(value.formedAt) &&
+  value.status === 'active';
+
 /** Validate the v6 organization shape before the external-influence ledger was added. */
 export const isValidOrganizationStateV6 = isValidOrganizationStateBase;
 
@@ -151,17 +180,37 @@ export const isValidOrganizationStateV7 = (value: unknown): boolean => {
       !isDenseArray(value.cooperationOpportunities) || !value.cooperationOpportunities.every(isCooperationOpportunityV7)) return false;
   return isValidOrganizationState({
     ...value,
-    cooperationOpportunities: value.cooperationOpportunities.map((item) => isRecord(item) ? { ...item, decidedAt: null } : item),
+    cooperationOpportunities: value.cooperationOpportunities.map((item) =>
+      isRecord(item) ? { ...item, decidedAt: null, resolvedAt: null } : item,
+    ),
+    partnerships: [],
+  });
+};
+
+/** Validate the v8 organization shape before negotiation outcomes and partnerships were added. */
+export const isValidOrganizationStateV8 = (value: unknown): boolean => {
+  if (!isRecord(value) ||
+      !hasExactKeys(value, ['personnel', 'experienceUnits', 'experienceHistory', 'externalRecognitionHistory', 'cooperationOpportunities']) ||
+      !isDenseArray(value.cooperationOpportunities) || !value.cooperationOpportunities.every(isCooperationOpportunityV8)) return false;
+  return isValidOrganizationState({
+    ...value,
+    cooperationOpportunities: value.cooperationOpportunities.map((item) =>
+      isRecord(item) ? { ...item, resolvedAt: null } : item,
+    ),
+    partnerships: [],
   });
 };
 
 export const isValidOrganizationState = (value: unknown): value is OrganizationState =>
   isRecord(value) &&
-  hasExactKeys(value, ['personnel', 'experienceUnits', 'experienceHistory', 'externalRecognitionHistory', 'cooperationOpportunities']) &&
+  hasExactKeys(value, ['personnel', 'experienceUnits', 'experienceHistory', 'externalRecognitionHistory', 'cooperationOpportunities', 'partnerships']) &&
   isValidOrganizationStateBase({ personnel: value.personnel, experienceUnits: value.experienceUnits, experienceHistory: value.experienceHistory }) &&
   isDenseArray(value.externalRecognitionHistory) && value.externalRecognitionHistory.every(isExternalRecognitionRecord) &&
   new Set(value.externalRecognitionHistory.map((record) => (record as { id: string }).id)).size === value.externalRecognitionHistory.length &&
   new Set(value.externalRecognitionHistory.map((record) => (record as { contestInstanceId: string }).contestInstanceId)).size === value.externalRecognitionHistory.length &&
   isDenseArray(value.cooperationOpportunities) && value.cooperationOpportunities.every(isCooperationOpportunity) &&
   new Set(value.cooperationOpportunities.map((item) => (item as { id: string }).id)).size === value.cooperationOpportunities.length &&
-  new Set(value.cooperationOpportunities.map((item) => (item as { contestInstanceId: string }).contestInstanceId)).size === value.cooperationOpportunities.length;
+  new Set(value.cooperationOpportunities.map((item) => (item as { contestInstanceId: string }).contestInstanceId)).size === value.cooperationOpportunities.length &&
+  isDenseArray(value.partnerships) && value.partnerships.every(isCooperationPartnership) &&
+  new Set(value.partnerships.map((item) => (item as { id: string }).id)).size === value.partnerships.length &&
+  new Set(value.partnerships.map((item) => (item as { opportunityId: string }).opportunityId)).size === value.partnerships.length;

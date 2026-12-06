@@ -8,11 +8,11 @@ import { createInitialCompetitionState } from '../domain/competition/problem-set
 import { isValidCompetitionState } from '../domain/competition/problem-setting/validation';
 import { createInitialContestState } from '../domain/contest/types';
 import { isValidContestState, isValidContestStateV4, isValidContestStateV5 } from '../domain/contest/validation';
-import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizationStateV5, isValidOrganizationStateV6, isValidOrganizationStateV7 } from '../domain/organization/validation';
+import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizationStateV5, isValidOrganizationStateV6, isValidOrganizationStateV7, isValidOrganizationStateV8 } from '../domain/organization/validation';
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 8;
+export const CURRENT_SAVE_SCHEMA_VERSION = 9;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -380,7 +380,32 @@ const isValidGameStateV7 = (value: unknown): boolean => {
       !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
       !hasValidCoreFields(value) || !isValidTimeEngineState(value.timeline) ||
       !isValidOrganizationStateV7(value.organization) || !isValidCompetitionState(value.competition)) return false;
-  return isValidGameState(upgradeV7GameState(value));
+  return isValidGameStateV8(upgradeV7GameState(value));
+};
+
+const upgradeV8GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const legacyOrganization = isPlainRecord(value.organization) ? value.organization : {};
+  const opportunities = Array.isArray(legacyOrganization.cooperationOpportunities)
+    ? legacyOrganization.cooperationOpportunities.map((item) =>
+        isPlainRecord(item) ? { ...item, resolvedAt: null } : item,
+      )
+    : legacyOrganization.cooperationOpportunities;
+  return {
+    ...value,
+    organization: {
+      ...legacyOrganization,
+      cooperationOpportunities: opportunities,
+      partnerships: [],
+    },
+  };
+};
+
+const isValidGameStateV8 = (value: unknown): boolean => {
+  if (!isPlainRecord(value) ||
+      !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+      !hasValidCoreFields(value) || !isValidTimeEngineState(value.timeline) ||
+      !isValidOrganizationStateV8(value.organization) || !isValidCompetitionState(value.competition)) return false;
+  return isValidGameState(upgradeV8GameState(value));
 };
 
 const isValidGameStateV4 = (value: unknown): boolean => {
@@ -426,6 +451,7 @@ const hasConsistentOrganizationExperience = (gameState: GameState): boolean => {
 const hasConsistentExternalInfluence = (gameState: GameState): boolean => {
   const records = gameState.organization.externalRecognitionHistory;
   const opportunities = gameState.organization.cooperationOpportunities;
+  const partnerships = gameState.organization.partnerships;
   const reports = gameState.contests.reports;
   const reportsWithExternalImpact = reports.filter((report) => report.externalImpact !== null);
   if (records.length !== reportsWithExternalImpact.length) return false;
@@ -442,14 +468,32 @@ const hasConsistentExternalInfluence = (gameState: GameState): boolean => {
       report.generatedAt === record.awardedAt && record.id === `external-recognition:${instance.id}`;
   });
   if (!recordsMatch) return false;
-  return opportunities.every((opportunity) => {
+  if (partnerships.length !== opportunities.filter((item) => item.status === 'established').length) return false;
+  const opportunitiesMatch = opportunities.every((opportunity) => {
     const record = records.find((item) => item.id === opportunity.recognitionRecordId);
     const report = reports.find((item) => item.id === opportunity.reportId);
-    return record !== undefined && report !== undefined &&
+    const partnership = partnerships.find((item) => item.opportunityId === opportunity.id);
+    const sourceMatches = record !== undefined && report !== undefined &&
       record.contestInstanceId === opportunity.contestInstanceId && record.reportId === opportunity.reportId &&
       opportunity.recognitionValue === record.value && report.externalImpact?.opportunityGenerated === true &&
       opportunity.createdAt === report.generatedAt && opportunity.id === `cooperation-opportunity:${opportunity.contestInstanceId}`;
+    if (!sourceMatches) return false;
+    if (opportunity.status !== 'established') return partnership === undefined;
+    return partnership !== undefined &&
+      partnership.id === `partnership:${opportunity.id}` &&
+      partnership.recognitionRecordId === opportunity.recognitionRecordId &&
+      partnership.contestInstanceId === opportunity.contestInstanceId &&
+      partnership.reportId === opportunity.reportId &&
+      partnership.category === opportunity.category &&
+      partnership.formedAt === opportunity.resolvedAt &&
+      partnership.status === 'active';
   });
+  const partnershipsMatch = partnerships.every((partnership) => {
+    const opportunity = opportunities.find((item) => item.id === partnership.opportunityId);
+    return opportunity !== undefined && opportunity.status === 'established' &&
+      partnership.id === `partnership:${opportunity.id}`;
+  });
+  return opportunitiesMatch && partnershipsMatch;
 };
 
 export const isValidGameState = (value: unknown): value is GameState => {
@@ -532,6 +576,12 @@ const isValidSaveFileV7 = (value: unknown): value is {
   readonly gameState: Record<string, unknown>;
 } => isValidSaveEnvelope(value, 7) && isValidGameStateV7((value as { gameState: unknown }).gameState);
 
+const isValidSaveFileV8 = (value: unknown): value is {
+  readonly schemaVersion: 8;
+  readonly savedAt: string;
+  readonly gameState: Record<string, unknown>;
+} => isValidSaveEnvelope(value, 8) && isValidGameStateV8((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -552,7 +602,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
 /**
  * Ordered migrations:
  * v1 adds the monthly timeline; v2 adds organization and problem-setting roots;
- * v3 adds the contest root; v6 adds external influence; v7 adds opportunity decision metadata without inventing decisions.
+ * v3 adds the contest root; v6 adds external influence; v7 adds opportunity decisions;
+ * v8 adds negotiation outcomes and partnership history without inventing past agreements.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -674,9 +725,20 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
       return err({ code: 'invalid-save', message: 'Version 7 save data does not match its schema.' });
     }
     current = {
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      schemaVersion: 8,
       savedAt: current.savedAt,
       gameState: upgradeV7GameState(current.gameState as Record<string, unknown>),
+    };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 8) {
+    if (!isValidSaveFileV8(current)) {
+      return err({ code: 'invalid-save', message: 'Version 8 save data does not match its schema.' });
+    }
+    current = {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: current.savedAt,
+      gameState: upgradeV8GameState(current.gameState as Record<string, unknown>),
     };
   }
 
