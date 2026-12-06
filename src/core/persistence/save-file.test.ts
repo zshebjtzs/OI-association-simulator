@@ -64,4 +64,37 @@ describe('versioned save file', () => {
     await expect(repository.load('missing')).resolves.toEqual({ ok: true, value: null });
     await expect(repository.listSlots()).resolves.toEqual(['slot-1']);
   });
+  it('rejects unexpected fields instead of silently dropping data', () => {
+    const state = createState();
+    const serialized = JSON.stringify({
+      schemaVersion: 1,
+      savedAt: '2026-12-06T01:00:00.000Z',
+      gameState: { ...state, futureField: { mustNotBeLost: true } },
+    });
+
+    expect(deserializeSaveFile(serialized)).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-save' },
+    });
+  });
+
+  it('does not overwrite an existing slot when a runtime-invalid save is supplied', async () => {
+    const repository = new MemorySaveRepository();
+    const original = createSaveFile(createState(), '2026-12-06T01:00:00.000Z');
+    expect(original.ok).toBe(true);
+    if (!original.ok) return;
+
+    await repository.save('slot-1', original.value);
+    const invalid = {
+      ...original.value,
+      gameState: { ...original.value.gameState, extra: 'not in schema' },
+    };
+
+    await expect(repository.save('slot-1', invalid as never)).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid-save' },
+    });
+    await expect(repository.load('slot-1')).resolves.toEqual({ ok: true, value: original.value });
+  });
+
 });
