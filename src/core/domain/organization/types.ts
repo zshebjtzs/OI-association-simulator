@@ -54,8 +54,23 @@ export interface CooperationPartnership {
   readonly status: 'active';
 }
 
+export interface PersonnelServiceProfile {
+  readonly personnelId: string;
+  readonly contestSupportCapacityUnits: number;
+}
+
+export interface PersonnelAvailabilityOverride {
+  readonly personnelId: string;
+  readonly year: number;
+  readonly month: number;
+  readonly capacityUnits: number;
+  readonly updatedAt: string;
+}
+
 export interface OrganizationState {
   readonly personnel: readonly PersonnelMember[];
+  readonly personnelServiceProfiles: readonly PersonnelServiceProfile[];
+  readonly personnelAvailabilityOverrides: readonly PersonnelAvailabilityOverride[];
   readonly experienceUnits: number;
   readonly experienceHistory: readonly OrganizationExperienceRecord[];
   readonly externalRecognitionHistory: readonly ExternalRecognitionRecord[];
@@ -67,6 +82,11 @@ export const createInitialOrganizationState = (
   personnel: readonly PersonnelMember[] = [],
 ): OrganizationState => ({
   personnel: personnel.map((person) => ({ ...person })),
+  personnelServiceProfiles: personnel.map((person) => ({
+    personnelId: person.id,
+    contestSupportCapacityUnits: 0,
+  })),
+  personnelAvailabilityOverrides: [],
   experienceUnits: 0,
   experienceHistory: [],
   externalRecognitionHistory: [],

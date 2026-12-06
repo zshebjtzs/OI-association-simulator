@@ -160,8 +160,10 @@ describe('cooperation opportunity commands', () => {
     const { finance, resources, ...legacyGameState } = state;
     void finance;
     void resources;
-    const { partnerships, ...legacyOrganization } = state.organization;
+    const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = state.organization;
     void partnerships;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
     const legacyInstances = legacyGameState.contests.instances.map((instance) => {
       const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
@@ -194,7 +196,7 @@ describe('cooperation opportunity commands', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(14);
+    expect(migrated.value.schemaVersion).toBe(15);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'available', decidedAt: null, resolvedAt: null,
     });
@@ -209,8 +211,10 @@ describe('cooperation opportunity commands', () => {
     const { finance, resources, ...legacyGameState } = pursued.value;
     void finance;
     void resources;
-    const { partnerships, ...legacyOrganization } = pursued.value.organization;
+    const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = pursued.value.organization;
     void partnerships;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
     const legacyInstances = legacyGameState.contests.instances.map((instance) => {
       const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
@@ -240,7 +244,7 @@ describe('cooperation opportunity commands', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(14);
+    expect(migrated.value.schemaVersion).toBe(15);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'pursuing',
       decidedAt: '2026-12-06T01:07:00.000Z',

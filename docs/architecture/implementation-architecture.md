@@ -254,3 +254,11 @@ Capacity is shared by all non-released reservations for the same pool and month.
 The existing personnel profile only describes problem-setting skill and stability, so it is not a valid source for deriving contest-service capacity. Personnel scheduling and role availability require a separate model and implementation slice.
 
 Save schema v14 adds an empty `capacityOverrides` list to v13 resource state. The v13 → v14 migration preserves existing pools and reservations without inferring historical monthly supply.
+
+## 14. Personnel service capacity
+
+Personnel problem-setting skill and stability remain dedicated to the problem-setting subsystem. Contest-service capacity is stored in a separate organization profile keyed by personnel ID; it is never inferred from those attributes or from roster size. New and migrated historical members begin with zero declared contest-service capacity until configured.
+
+Each member may have one monthly availability override. A missing override uses the member's base contest-service capacity; zero means unavailable for that month. Overrides cannot exceed the member's base capacity, and past game months cannot be rewritten. The organization-level supply query returns both the total and a per-member breakdown, making the calculation deterministic and auditable.
+
+Save schema v15 adds zero-capacity service profiles for v14 personnel and an empty monthly availability list. Historical problem-setting snapshots and member attributes remain unchanged. This slice establishes a trustworthy personnel supply ledger; it does not yet synchronize the result into personnel resource pools or reservations. That integration is a separate follow-up slice.

@@ -11,11 +11,11 @@ import { createInitialCompetitionState } from '../domain/competition/problem-set
 import { isValidCompetitionState } from '../domain/competition/problem-setting/validation';
 import { createInitialContestState } from '../domain/contest/types';
 import { isValidContestState, isValidContestStateV4, isValidContestStateV5 } from '../domain/contest/validation';
-import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizationStateV5, isValidOrganizationStateV6, isValidOrganizationStateV7, isValidOrganizationStateV8 } from '../domain/organization/validation';
+import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizationStateV5, isValidOrganizationStateV6, isValidOrganizationStateV7, isValidOrganizationStateV8, isValidOrganizationStateV14 } from '../domain/organization/validation';
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 14;
+export const CURRENT_SAVE_SCHEMA_VERSION = 15;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -504,10 +504,33 @@ const isValidGameStateV13 = (value: unknown): boolean => {
     !isPlainRecord(value) ||
     !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng']) ||
     !isPlainRecord(value.resources) ||
-    !hasExactKeys(value.resources, ['pools', 'reservations'])
+    !hasExactKeys(value.resources, ['pools', 'reservations']) ||
+    !isPlainRecord(value.organization) ||
+    !isValidOrganizationStateV14(value.organization)
   ) return false;
-  return isValidGameState(upgradeV13GameState(value));
+  return isValidGameState(upgradeV14GameState(upgradeV13GameState(value)));
 };
+
+const upgradeV14GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const organization = value.organization as Record<string, unknown>;
+  const personnel = organization.personnel as readonly { readonly id: string }[];
+  return {
+    ...value,
+    organization: {
+      ...organization,
+      personnelServiceProfiles: personnel.map((person) => ({
+        personnelId: person.id,
+        contestSupportCapacityUnits: 0,
+      })),
+      personnelAvailabilityOverrides: [],
+    },
+  };
+};
+
+const isValidGameStateV14 = (value: unknown): boolean =>
+  isPlainRecord(value) && isPlainRecord(value.organization) &&
+  isValidOrganizationStateV14(value.organization) &&
+  isValidGameState(upgradeV14GameState(value));
 
 const isValidGameStateV4 = (value: unknown): boolean => {
   if (
@@ -751,6 +774,10 @@ const isValidSaveFileV13 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 13) &&
   isValidGameStateV13((value as { gameState: Record<string, unknown> }).gameState);
 
+const isValidSaveFileV14 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 14) &&
+  isValidGameStateV14((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -777,7 +804,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v10 adds report-to-finance settlement references without inventing historical settlements;
  * v11 adds an empty non-cash resource ledger without inventing historical resources or reservations;
  * v12 adds resource requirement snapshots as empty arrays without inferring historical contest demand;
- * v13 adds an empty monthly resource-capacity override list without inferring historical supply.
+ * v13 adds an empty monthly resource-capacity override list without inferring historical supply;
+ * v14 adds zero-capacity personnel service profiles without inferring historical operational ability.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -965,9 +993,20 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
       return err({ code: 'invalid-save', message: 'Version 13 save data does not match its schema.' });
     }
     current = {
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      schemaVersion: 14,
       savedAt: current.savedAt,
       gameState: upgradeV13GameState(current.gameState as Record<string, unknown>),
+    };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 14) {
+    if (!isValidSaveFileV14(current)) {
+      return err({ code: 'invalid-save', message: 'Version 14 save data does not match its schema.' });
+    }
+    current = {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: current.savedAt,
+      gameState: upgradeV14GameState(current.gameState as Record<string, unknown>),
     };
   }
 

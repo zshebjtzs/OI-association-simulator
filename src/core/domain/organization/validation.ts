@@ -1,4 +1,5 @@
-import type { OrganizationState, PersonnelMember } from './types';
+import { isValidGameTime } from '../shared/game-time';
+import type { OrganizationState, PersonnelAvailabilityOverride, PersonnelMember, PersonnelServiceProfile } from './types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -30,6 +31,20 @@ export const isValidPersonnelMember = (value: unknown): value is PersonnelMember
   Number.isFinite(value.stability) &&
   value.stability >= 0 &&
   value.stability <= 100;
+
+const isPersonnelServiceProfile = (value: unknown): value is PersonnelServiceProfile =>
+  isRecord(value) && hasExactKeys(value, ['personnelId', 'contestSupportCapacityUnits']) &&
+  typeof value.personnelId === 'string' && value.personnelId.trim().length > 0 &&
+  typeof value.contestSupportCapacityUnits === 'number' &&
+  Number.isSafeInteger(value.contestSupportCapacityUnits) && value.contestSupportCapacityUnits >= 0;
+
+const isPersonnelAvailabilityOverride = (value: unknown): value is PersonnelAvailabilityOverride =>
+  isRecord(value) && hasExactKeys(value, ['personnelId', 'year', 'month', 'capacityUnits', 'updatedAt']) &&
+  typeof value.personnelId === 'string' && value.personnelId.trim().length > 0 &&
+  isValidGameTime({ year: value.year, month: value.month }) &&
+  typeof value.capacityUnits === 'number' && Number.isSafeInteger(value.capacityUnits) && value.capacityUnits >= 0 &&
+  typeof value.updatedAt === 'string' && !Number.isNaN(Date.parse(value.updatedAt)) &&
+  new Date(value.updatedAt).toISOString() === value.updatedAt;
 
 const isExperienceRecordV5 = (value: unknown): boolean =>
   isRecord(value) &&
@@ -180,6 +195,8 @@ export const isValidOrganizationStateV7 = (value: unknown): boolean => {
       !isDenseArray(value.cooperationOpportunities) || !value.cooperationOpportunities.every(isCooperationOpportunityV7)) return false;
   return isValidOrganizationState({
     ...value,
+    personnelServiceProfiles: isDenseArray(value.personnel) ? value.personnel.map((person) => ({ personnelId: (person as PersonnelMember).id, contestSupportCapacityUnits: 0 })) : [],
+    personnelAvailabilityOverrides: [],
     cooperationOpportunities: value.cooperationOpportunities.map((item) =>
       isRecord(item) ? { ...item, decidedAt: null, resolvedAt: null } : item,
     ),
@@ -194,6 +211,8 @@ export const isValidOrganizationStateV8 = (value: unknown): boolean => {
       !isDenseArray(value.cooperationOpportunities) || !value.cooperationOpportunities.every(isCooperationOpportunityV8)) return false;
   return isValidOrganizationState({
     ...value,
+    personnelServiceProfiles: isDenseArray(value.personnel) ? value.personnel.map((person) => ({ personnelId: (person as PersonnelMember).id, contestSupportCapacityUnits: 0 })) : [],
+    personnelAvailabilityOverrides: [],
     cooperationOpportunities: value.cooperationOpportunities.map((item) =>
       isRecord(item) ? { ...item, resolvedAt: null } : item,
     ),
@@ -201,7 +220,7 @@ export const isValidOrganizationStateV8 = (value: unknown): boolean => {
   });
 };
 
-export const isValidOrganizationState = (value: unknown): value is OrganizationState =>
+export const isValidOrganizationStateV14 = (value: unknown): boolean =>
   isRecord(value) &&
   hasExactKeys(value, ['personnel', 'experienceUnits', 'experienceHistory', 'externalRecognitionHistory', 'cooperationOpportunities', 'partnerships']) &&
   isValidOrganizationStateBase({ personnel: value.personnel, experienceUnits: value.experienceUnits, experienceHistory: value.experienceHistory }) &&
@@ -214,3 +233,26 @@ export const isValidOrganizationState = (value: unknown): value is OrganizationS
   isDenseArray(value.partnerships) && value.partnerships.every(isCooperationPartnership) &&
   new Set(value.partnerships.map((item) => (item as { id: string }).id)).size === value.partnerships.length &&
   new Set(value.partnerships.map((item) => (item as { opportunityId: string }).opportunityId)).size === value.partnerships.length;
+
+export const isValidOrganizationState = (value: unknown): value is OrganizationState => {
+  if (!isRecord(value) || !hasExactKeys(value, [
+    'personnel', 'personnelServiceProfiles', 'personnelAvailabilityOverrides',
+    'experienceUnits', 'experienceHistory', 'externalRecognitionHistory',
+    'cooperationOpportunities', 'partnerships',
+  ])) return false;
+  const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacy } = value;
+  if (!isValidOrganizationStateV14(legacy) ||
+      !isDenseArray(personnelServiceProfiles) || !personnelServiceProfiles.every(isPersonnelServiceProfile) ||
+      !isDenseArray(personnelAvailabilityOverrides) || !personnelAvailabilityOverrides.every(isPersonnelAvailabilityOverride)) return false;
+  const personnelIds = new Set((legacy.personnel as PersonnelMember[]).map((person) => person.id));
+  if (personnelServiceProfiles.length !== personnelIds.size ||
+      new Set(personnelServiceProfiles.map((item) => item.personnelId)).size !== personnelServiceProfiles.length ||
+      personnelServiceProfiles.some((item) => !personnelIds.has(item.personnelId))) return false;
+  if (new Set(personnelAvailabilityOverrides.map((item) => item.personnelId + ':' + item.year + '-' + item.month)).size !== personnelAvailabilityOverrides.length) return false;
+  const totalBaseCapacity = personnelServiceProfiles.reduce((sum, item) => sum + item.contestSupportCapacityUnits, 0);
+  if (!Number.isSafeInteger(totalBaseCapacity)) return false;
+  const profileById = new Map(personnelServiceProfiles.map((item) => [item.personnelId, item.contestSupportCapacityUnits]));
+  return personnelAvailabilityOverrides.every((item) =>
+    personnelIds.has(item.personnelId) && item.capacityUnits <= (profileById.get(item.personnelId) ?? -1),
+  );
+};
