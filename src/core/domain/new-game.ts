@@ -1,7 +1,7 @@
 import { err, ok, type Result } from '../shared/result';
 import type { GameState } from './game-state';
 import { isValidGameTime, type GameTime } from './shared/game-time';
-import { createRng } from './shared/rng';
+import { createRng, type RngState } from './shared/rng';
 
 export interface NewGameOptions {
   readonly id: string;
@@ -39,7 +39,7 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
     });
   }
 
-  let rng;
+  let rng: RngState;
   try {
     rng = createRng(options.rngSeed);
   } catch {
