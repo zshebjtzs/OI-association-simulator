@@ -958,8 +958,9 @@ describe('contest lifecycle', () => {
   it('migrates v12 contest snapshots with empty resource requirements instead of inferring historical demand', () => {
     const scheduled = createContest(startProblemSetting(createProblemSetting(createState())), false);
     const legacyInstances = scheduled.contests.instances.map((instance) => {
-      const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
+      const { resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
+      void demandRules;
       return { ...instance, definitionSnapshot: legacyDefinition };
     });
     const { capacityOverrides, personnelSupplyMode, ...legacyResources } = scheduled.resources;
@@ -987,11 +988,13 @@ describe('contest lifecycle', () => {
 
   it('migrates version ten reports without inventing historical contest settlements', () => {
     const executed = advance(prepareNoip(), 6);
-    const { financialSettlementId, ...legacyReport } = executed.contests.reports[0]!;
+    const { financialSettlementId, participation, ...legacyReport } = executed.contests.reports[0]!;
     void financialSettlementId;
+    void participation;
     const legacyInstances = executed.contests.instances.map((instance) => {
-      const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
+      const { resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
+      void demandRules;
       return { ...instance, definitionSnapshot: legacyDefinition };
     });
     const { resources, ...stateWithoutResources } = executed;
