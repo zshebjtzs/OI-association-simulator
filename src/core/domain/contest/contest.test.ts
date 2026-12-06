@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createContestTaskExecutor } from '../../application/tasks/contest-task';
 import { createProblemSettingTaskExecutor } from '../../application/tasks/problem-setting-task';
 import { executeContestCommand } from '../../application/commands/contest-command';
+import { executePersonnelCommand } from '../../application/commands/personnel-command';
 import { executeContestFinancialSettlementCommand } from '../../application/commands/contest-finance-command';
 import { executeResourceCommand } from '../../application/commands/resource-command';
 import { createNewGame } from '../new-game';
@@ -1080,6 +1081,55 @@ describe('contest lifecycle', () => {
       registeredParticipants: null,
     });
     expect(migrated.value.gameState.contests.reports[0]?.performance.status).toBe('completed');
+  });
+
+
+  it('round-trips assigned personnel and rejects staffing-inconsistent saves', () => {
+    const scheduled = createContest(startProblemSetting(createProblemSetting(createState())), false);
+    const qualified = executePersonnelCommand(scheduled, {
+      type: 'personnel.set-contest-roles',
+      personnelId: 'setter-a',
+      roles: ['judge'],
+      occurredAt: '2026-12-06T01:04:00.000Z',
+    });
+    expect(qualified.ok).toBe(true);
+    if (!qualified.ok) return;
+    const capacity = executePersonnelCommand(qualified.value, {
+      type: 'personnel.set-service-capacity',
+      personnelId: 'setter-a',
+      capacityUnits: 2,
+      occurredAt: '2026-12-06T01:05:00.000Z',
+    });
+    expect(capacity.ok).toBe(true);
+    if (!capacity.ok) return;
+    const assigned = executeContestCommand(capacity.value, {
+      type: 'contest.assign-personnel',
+      contestInstanceId: 'noip-2027',
+      personnelId: 'setter-a',
+      role: 'judge',
+      units: 2,
+      occurredAt: '2026-12-06T01:06:00.000Z',
+    });
+    expect(assigned.ok).toBe(true);
+    if (!assigned.ok) return;
+    const save = createSaveFile(assigned.value, '2026-12-06T01:07:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    const loaded = deserializeSaveFile(serialized.value);
+    expect(loaded).toEqual({ ok: true, value: save.value });
+    const invalidState = {
+      ...assigned.value,
+      organization: {
+        ...assigned.value.organization,
+        personnelServiceProfiles: assigned.value.organization.personnelServiceProfiles.map((profile) =>
+          profile.personnelId === 'setter-a' ? { ...profile, contestSupportCapacityUnits: 1 } : profile,
+        ),
+      },
+    };
+    expect(createSaveFile(invalidState, '2026-12-06T01:08:00.000Z').ok).toBe(false);
   });
 
   it('migrates v17 saves with explicit empty personnel roles and contest staffing', () => {
