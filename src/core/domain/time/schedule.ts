@@ -177,6 +177,57 @@ const validatePlan = (tasks: readonly ScheduledTask[]): Result<void, ScheduleErr
   return ok(undefined);
 };
 
+
+export const addSystemScheduledTask = (
+  state: GameState,
+  input: ScheduledTaskInput,
+  occurredAt: string,
+): Result<GameState, ScheduleError> => {
+  if (state.timeline.phase !== 'free') {
+    return err({ code: 'time-not-free', message: 'System tasks can only be scheduled during free management.' });
+  }
+
+  if (!isIsoTimestamp(occurredAt)) {
+    return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
+  }
+
+  if (
+    !isTaskInput(input) ||
+    !input.kind.startsWith('system.') ||
+    monthIndex(input.due) < monthIndex(state.time)
+  ) {
+    return err({
+      code: 'invalid-task',
+      message: 'A system task must use the reserved system.* kind namespace and a valid non-past due month.',
+    });
+  }
+
+  const task: ScheduledTask = {
+    id: input.id,
+    due: { ...input.due },
+    kind: input.kind,
+    priority: input.priority,
+    dependencies: input.dependencies.map((dependency) => ({ ...dependency })),
+    payload: cloneJson(input.payload),
+    status: 'planned',
+    outcome: null,
+  };
+
+  if (!isValidScheduledTask(task)) {
+    return err({ code: 'invalid-task', message: `System task "${input.id}" is not valid.` });
+  }
+
+  const combined = [...state.timeline.scheduledTasks, task];
+  const validation = validatePlan(combined);
+  if (!validation.ok) return validation;
+
+  return ok({
+    ...state,
+    meta: { ...state.meta, updatedAt: occurredAt },
+    timeline: { ...state.timeline, scheduledTasks: combined },
+  });
+};
+
 export const replaceFutureSchedule = (
   state: GameState,
   inputs: readonly ScheduledTaskInput[],
@@ -195,10 +246,17 @@ export const replaceFutureSchedule = (
   }
 
   const historical = state.timeline.scheduledTasks.filter((task) => task.status !== 'planned');
+  const preservedSystemTasks = state.timeline.scheduledTasks.filter(
+    (task) => task.status === 'planned' && task.kind.startsWith('system.'),
+  );
   const planned: ScheduledTask[] = [];
 
   for (const input of inputs as readonly unknown[]) {
-    if (!isTaskInput(input) || monthIndex(input.due) < monthIndex(state.time)) {
+    if (
+      !isTaskInput(input) ||
+      input.kind.startsWith('system.') ||
+      monthIndex(input.due) < monthIndex(state.time)
+    ) {
       return err({
         code: 'invalid-task',
         message: 'Each planned task must have a valid shape and a due month that is not in the past.',
@@ -222,7 +280,8 @@ export const replaceFutureSchedule = (
     planned.push(task);
   }
 
-  const combined = [...historical, ...planned];
+  // System-owned tasks are preserved when the player replaces their future plan.
+  const combined = [...historical, ...preservedSystemTasks, ...planned];
   const validation = validatePlan(combined);
   if (!validation.ok) return validation;
 

@@ -1,6 +1,9 @@
 import { err, ok, type Result } from '../shared/result';
 import type { GameState } from './game-state';
 import { createInitialTimeEngineState } from './time/types';
+import { createInitialOrganizationState, type PersonnelMember } from './organization/types';
+import { isValidOrganizationState } from './organization/validation';
+import { createInitialCompetitionState } from './competition/problem-setting/types';
 import { isValidGameTime, type GameTime } from './shared/game-time';
 import { createRng, type RngState } from './shared/rng';
 
@@ -10,6 +13,7 @@ export interface NewGameOptions {
   readonly initialTime: GameTime;
   readonly associationName: string;
   readonly rngSeed: number;
+  readonly initialPersonnel?: readonly PersonnelMember[];
 }
 
 export type NewGameError =
@@ -17,7 +21,8 @@ export type NewGameError =
   | { readonly code: 'invalid-date'; readonly message: string }
   | { readonly code: 'invalid-time'; readonly message: string }
   | { readonly code: 'invalid-association-name'; readonly message: string }
-  | { readonly code: 'invalid-rng-seed'; readonly message: string };
+  | { readonly code: 'invalid-rng-seed'; readonly message: string }
+  | { readonly code: 'invalid-initial-personnel'; readonly message: string };
 
 export const createNewGame = (options: NewGameOptions): Result<GameState, NewGameError> => {
   if (options.id.trim().length === 0) {
@@ -30,6 +35,15 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
 
   if (!isValidGameTime(options.initialTime)) {
     return err({ code: 'invalid-time', message: 'Initial game time must contain a valid year and month.' });
+  }
+
+  if (options.initialPersonnel !== undefined && !Array.isArray(options.initialPersonnel)) {
+    return err({ code: 'invalid-initial-personnel', message: 'Initial personnel data must be an array.' });
+  }
+
+  const initialOrganization = createInitialOrganizationState(options.initialPersonnel ?? []);
+  if (!isValidOrganizationState(initialOrganization)) {
+    return err({ code: 'invalid-initial-personnel', message: 'Initial personnel data is invalid.' });
   }
 
   const associationName = options.associationName.trim();
@@ -56,6 +70,8 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
     time: { ...options.initialTime },
     timeline: createInitialTimeEngineState(),
     association: { name: associationName },
+    organization: initialOrganization,
+    competition: createInitialCompetitionState(),
     rng,
   });
 };

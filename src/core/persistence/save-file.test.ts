@@ -46,7 +46,7 @@ describe('versioned save file', () => {
 
   it('rejects incomplete game state instead of treating it as a new game', () => {
     const result = deserializeSaveFile(JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: 3,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: {},
     }));
@@ -67,7 +67,7 @@ describe('versioned save file', () => {
   it('rejects unexpected fields instead of silently dropping data', () => {
     const state = createState();
     const serialized = JSON.stringify({
-      schemaVersion: 2,
+      schemaVersion: 3,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: { ...state, futureField: { mustNotBeLost: true } },
     });
@@ -115,7 +115,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(2);
+    expect(migrated.value.schemaVersion).toBe(3);
     expect(migrated.value.gameState.timeline).toEqual({
       phase: 'free',
       scheduledTasks: [],
@@ -125,6 +125,30 @@ describe('versioned save file', () => {
     });
     expect(migrated.value.gameState.time).toEqual(state.time);
     expect(migrated.value.gameState.rng).toEqual(state.rng);
+  });
+
+  it('migrates version two saves by adding empty organization and competition state', () => {
+    const state = createState();
+    const versionTwoState = {
+      meta: state.meta,
+      time: state.time,
+      timeline: state.timeline,
+      association: state.association,
+      rng: state.rng,
+    };
+    const versionTwoSave = {
+      schemaVersion: 2,
+      savedAt: '2026-12-06T01:00:00.000Z',
+      gameState: versionTwoState,
+    };
+
+    const migrated = deserializeSaveFile(JSON.stringify(versionTwoSave));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+
+    expect(migrated.value.schemaVersion).toBe(3);
+    expect(migrated.value.gameState.organization).toEqual({ personnel: [] });
+    expect(migrated.value.gameState.competition).toEqual({ problemSettingProjects: [] });
   });
 
 });

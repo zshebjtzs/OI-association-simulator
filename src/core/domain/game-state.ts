@@ -1,3 +1,5 @@
+import type { CompetitionState } from './competition/problem-setting/types';
+import type { OrganizationState } from './organization/types';
 import type { TimeEngineState } from './time/types';
 import type { GameTime } from './shared/game-time';
 import type { RngState } from './shared/rng';
@@ -17,5 +19,7 @@ export interface GameState {
   readonly time: GameTime;
   readonly timeline: TimeEngineState;
   readonly association: AssociationState;
+  readonly organization: OrganizationState;
+  readonly competition: CompetitionState;
   readonly rng: RngState;
 }
