@@ -577,7 +577,8 @@ export const isValidContestState = (value: unknown): value is ContestState => {
           report.participation.minimumDemand !== Math.max(0, rules.expectedParticipants - rules.maxDeviation) ||
           report.participation.maximumDemand !== rules.expectedParticipants + rules.maxDeviation) return false;
       if (!usage || usage.source === 'historical-unavailable') return usage !== null;
-      if (usage.participants !== report.participation.registeredParticipants ||
+      if (usage.participants === null ||
+          usage.participants !== report.participation.registeredParticipants ||
           usage.staffingServiceUnits !== instance.staffingAssignments.reduce((sum, assignment) => sum + assignment.units, 0)) return false;
       const costs = instance.definitionSnapshot.operatingCostRules;
       const expectedCosts = {
