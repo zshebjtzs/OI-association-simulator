@@ -1027,4 +1027,39 @@ describe('contest lifecycle', () => {
     expect(result.rng).toEqual(rngBeforeExecution);
   });
 
+  it('migrates completed v16 contest history without inventing a participant count', () => {
+    const executed = advance(prepareNoip(), 6);
+    const legacyInstances = executed.contests.instances.map((instance) => {
+      const { demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      void demandRules;
+      return { ...instance, definitionSnapshot: legacyDefinition };
+    });
+    const legacyReports = executed.contests.reports.map((report) => {
+      const { participation, ...legacyReport } = report;
+      void participation;
+      return legacyReport;
+    });
+    const legacyState = {
+      ...executed,
+      contests: { ...executed.contests, instances: legacyInstances, reports: legacyReports },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 16,
+      savedAt: '2026-12-06T01:08:00.000Z',
+      gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.demandRules)
+      .toEqual({ expectedParticipants: 0, maxDeviation: 0 });
+    expect(migrated.value.gameState.contests.reports[0]?.participation).toEqual({
+      source: 'historical-unavailable',
+      expectedDemand: 0,
+      minimumDemand: 0,
+      maximumDemand: 0,
+      registeredParticipants: null,
+    });
+    expect(migrated.value.gameState.contests.reports[0]?.performance.status).toBe('completed');
+  });
+
 });
