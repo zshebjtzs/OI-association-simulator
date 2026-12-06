@@ -15,6 +15,7 @@ import type {
   ProblemSettingSnapshot,
 } from './types';
 import { isValidContestDefinition } from './validation';
+import { resolveContestResourceReservations } from '../resources/engine';
 
 export type ContestError =
   | { readonly code: 'time-not-free'; readonly message: string }
@@ -545,6 +546,7 @@ export const executeContestInstance = (
       }] : state.organization.cooperationOpportunities,
     },
     rng: riskRng ?? state.rng,
+    resources: resolveContestResourceReservations(state.resources, instance.id, status, occurredAt),
     contests: {
       ...state.contests,
       instances: state.contests.instances.map((item) =>
