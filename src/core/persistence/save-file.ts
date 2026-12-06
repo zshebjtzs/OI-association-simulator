@@ -504,9 +504,11 @@ const isValidGameStateV13 = (value: unknown): boolean => {
     !isPlainRecord(value) ||
     !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng']) ||
     !isPlainRecord(value.resources) ||
-    !hasExactKeys(value.resources, ['pools', 'reservations'])
+    !hasExactKeys(value.resources, ['pools', 'reservations']) ||
+    !isPlainRecord(value.organization) ||
+    !isValidOrganizationStateV14(value.organization)
   ) return false;
-  return isValidGameState(upgradeV13GameState(value));
+  return isValidGameState(upgradeV14GameState(upgradeV13GameState(value)));
 };
 
 const upgradeV14GameState = (value: Record<string, unknown>): Record<string, unknown> => {
