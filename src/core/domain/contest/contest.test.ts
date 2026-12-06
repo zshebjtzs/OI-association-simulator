@@ -933,6 +933,44 @@ describe('contest lifecycle', () => {
     })).toMatchObject({ ok: false, error: { code: 'settlement-already-recorded' } });
   });
 
+  it('requires the financial settlement to include the calculated resource operating cost', () => {
+    const executed = advance(prepareNoip(), 6);
+    const originalReport = executed.contests.reports[0]!;
+    const costRules = {
+      fixedCost: 100,
+      costPerParticipant: 0,
+      personnelServiceCostPerUnit: 0,
+      equipmentReservationCostPerUnit: 0,
+      venueReservationCostPerUnit: 0,
+    };
+    const usage = calculateContestResourceUsage(
+      originalReport.participation.registeredParticipants ?? 0,
+      { personnel: 2, equipment: 1, venue: 1 },
+      [],
+      costRules,
+    );
+    const withCalculatedCost: GameState = {
+      ...executed,
+      finance: { openingBalance: 1000, transactions: [] },
+      contests: {
+        ...executed.contests,
+        instances: executed.contests.instances.map((instance) => ({
+          ...instance,
+          definitionSnapshot: { ...instance.definitionSnapshot, operatingCostRules: costRules },
+        })),
+        reports: executed.contests.reports.map((report) => ({ ...report, resourceUsage: usage })),
+      },
+    };
+    const settlement = executeContestFinancialSettlementCommand(withCalculatedCost, {
+      type: 'contest.settle-finances',
+      reportId: originalReport.id,
+      revenue: 0,
+      directCosts: 99,
+      occurredAt: '2026-12-06T01:07:00.000Z',
+    });
+    expect(settlement).toMatchObject({ ok: false, error: { code: 'invalid-settlement' } });
+  });
+
   it('rejects insufficient funds and invalid timestamps without partially changing state', () => {
     const executed = advance(prepareNoip(), 6);
     const funded: GameState = {
