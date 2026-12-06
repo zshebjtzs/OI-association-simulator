@@ -194,6 +194,13 @@ const hasConsistentContestTasks = (gameState: GameState): boolean => {
         report.id !== instance.resultReportId ||
         report.definitionId !== instance.definitionId ||
         report.problemSettingProjectId !== instance.problemSettingProjectId ||
+        report.problemSettingStatus !== gameState.competition.problemSettingProjects.find(
+          (project) => project.id === instance.problemSettingProjectId,
+        )?.status ||
+        report.performance.scheduledAt.year !== instance.scheduledAt.year ||
+        report.performance.scheduledAt.month !== instance.scheduledAt.month ||
+        report.performance.completedAt.year !== instance.scheduledAt.year ||
+        report.performance.completedAt.month !== instance.scheduledAt.month ||
         report.performance.status !== instance.status ||
         (instance.status === 'not-held'
           ? task.status !== 'business-failed' || task.outcome?.kind !== 'business-failed'
