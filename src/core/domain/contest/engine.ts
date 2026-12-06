@@ -20,10 +20,15 @@ export type ContestError =
   | { readonly code: 'duplicate-instance'; readonly message: string }
   | { readonly code: 'problem-setting-not-found'; readonly message: string }
   | { readonly code: 'problem-setting-mismatch'; readonly message: string }
+  | { readonly code: 'problem-setting-not-started'; readonly message: string }
+  | { readonly code: 'problem-setting-too-late'; readonly message: string }
   | { readonly code: 'calendar-entry-not-found'; readonly message: string }
   | { readonly code: 'invalid-instance-state'; readonly message: string }
   | { readonly code: 'instance-not-due'; readonly message: string }
   | { readonly code: 'schedule-error'; readonly message: string };
+
+const monthIndex = (time: { readonly year: number; readonly month: number }): number =>
+  time.year * 12 + time.month;
 
 const isIsoTimestamp = (value: unknown): value is string =>
   typeof value === 'string' &&
@@ -136,6 +141,28 @@ export const createContestInstance = (
   }
 
   const scheduledAt = { year: calendarEntry.year, month: calendarEntry.month };
+  const problemSettingTaskId = `problem-setting:${project.id}`;
+  const problemSettingTask = state.timeline.scheduledTasks.find(
+    (task) => task.id === problemSettingTaskId &&
+      task.kind === 'system.problem-setting.complete' &&
+      typeof task.payload === 'object' &&
+      task.payload !== null &&
+      !Array.isArray(task.payload) &&
+      (task.payload as { readonly projectId?: unknown }).projectId === project.id,
+  );
+  if (!problemSettingTask || project.status === 'planned') {
+    return err({
+      code: 'problem-setting-not-started',
+      message: 'The linked problem-setting project must be started before scheduling the contest.',
+    });
+  }
+  if (monthIndex(problemSettingTask.due) > monthIndex(scheduledAt)) {
+    return err({
+      code: 'problem-setting-too-late',
+      message: 'The linked problem-setting project is scheduled to finish after the fixed contest date.',
+    });
+  }
+
   const seasonId = getSeasonIdentity({ year: input.seasonStartYear, month: 9 }).id;
   const instance: ContestInstance = {
     id: instanceId,
@@ -158,7 +185,7 @@ export const createContestInstance = (
     due: scheduledAt,
     kind: 'system.contest.execute',
     priority: 0,
-    dependencies: [],
+    dependencies: [{ taskId: problemSettingTaskId, kind: 'hard' }],
     payload: { contestInstanceId: instance.id },
   }, occurredAt);
   if (!scheduled.ok) {
