@@ -84,7 +84,7 @@ describe('contest personnel staffing', () => {
   });
 
   it('shares each member monthly capacity across planned contests and atomically replaces an assignment', () => {
-    let state = addContest(addContest(createState(), 'contest-a'), 'contest-b');
+    const state = addContest(addContest(createState(), 'contest-a'), 'contest-b');
     const roles = setRoles(state, 'member-a', ['judge']);
     expect(roles.ok).toBe(true);
     if (!roles.ok) return;
@@ -107,7 +107,7 @@ describe('contest personnel staffing', () => {
   });
 
   it('prevents role removal and capacity reduction while planned staffing depends on them', () => {
-    let state = addContest(addContest(createState(), 'contest-a', 11), 'contest-b', 12);
+    const state = addContest(addContest(createState(), 'contest-a', 11), 'contest-b', 12);
     const roles = setRoles(state, 'member-a', ['judge']);
     expect(roles.ok).toBe(true);
     if (!roles.ok) return;
@@ -132,7 +132,7 @@ describe('contest personnel staffing', () => {
   });
 
   it('removes assignments and releases capacity', () => {
-    let state = addContest(createState(), 'contest-a');
+    const state = addContest(createState(), 'contest-a');
     const roles = setRoles(state, 'member-a', ['judge']);
     expect(roles.ok).toBe(true);
     if (!roles.ok) return;
