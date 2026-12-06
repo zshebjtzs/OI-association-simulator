@@ -212,7 +212,7 @@ const isMonthlyResolution = (value: unknown): value is MonthlyResolution => {
 
 const isMonthlyReport = (value: unknown): value is MonthlyReport =>
   isPlainRecord(value) &&
-  hasExactKeys(value, ['id', 'year', 'month', 'completedTaskIds', 'businessFailedTaskIds', 'summary']) &&
+  hasExactKeys(value, ['id', 'year', 'month', 'completedTaskIds', 'businessFailedTaskIds', 'taskResults', 'summary']) &&
   isString(value.id) &&
   typeof value.year === 'number' &&
   Number.isInteger(value.year) &&
@@ -223,9 +223,17 @@ const isMonthlyReport = (value: unknown): value is MonthlyReport =>
   value.month <= 12 &&
   isStringArray(value.completedTaskIds) &&
   isStringArray(value.businessFailedTaskIds) &&
+  Array.isArray(value.taskResults) &&
+  value.taskResults.every(isTaskExecutionRecord) &&
   new Set(value.completedTaskIds).size === value.completedTaskIds.length &&
   new Set(value.businessFailedTaskIds).size === value.businessFailedTaskIds.length &&
   value.completedTaskIds.every((id) => !value.businessFailedTaskIds.includes(id)) &&
+  value.taskResults.length === value.completedTaskIds.length + value.businessFailedTaskIds.length &&
+  value.taskResults.every((result) =>
+    result.status === 'completed'
+      ? value.completedTaskIds.includes(result.taskId)
+      : value.businessFailedTaskIds.includes(result.taskId),
+  ) &&
   value.id === `report-${value.year}-${String(value.month).padStart(2, '0')}` &&
   isString(value.summary);
 
