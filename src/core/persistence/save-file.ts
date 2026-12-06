@@ -74,14 +74,68 @@ const isValidGameStateV2 = (value: unknown): boolean => {
     return false;
   }
 
-  const timeline = value.timeline as TimeEngineState;
-  const gameTime = value.time as GameTime;
+  const gameState = value as unknown as GameState;
+  const timeline = gameState.timeline;
+  const gameTime = gameState.time;
   const resolution = timeline.resolution;
-  return (
-    resolution === null ||
-    (resolution.targetTime.year === gameTime.year &&
-      resolution.targetTime.month === gameTime.month)
-  );
+  if (
+    resolution !== null &&
+    (resolution.targetTime.year !== gameTime.year ||
+      resolution.targetTime.month !== gameTime.month)
+  ) {
+    return false;
+  }
+
+  const personnelIds = new Set(gameState.organization.personnel.map((person) => person.id));
+  for (const project of gameState.competition.problemSettingProjects) {
+    if (project.teamMemberIds.some((id) => !personnelIds.has(id))) return false;
+
+    const taskId = `problem-setting:${project.id}`;
+    const task = timeline.scheduledTasks.find((item) => item.id === taskId);
+    if (project.status === 'planned') {
+      if (task) return false;
+      continue;
+    }
+
+    if (!task || task.kind !== 'system.problem-setting.complete') return false;
+    if (
+      typeof task.payload !== 'object' ||
+      task.payload === null ||
+      Array.isArray(task.payload) ||
+      task.payload.projectId !== project.id
+    ) {
+      return false;
+    }
+
+    if (project.status === 'working') {
+      if (
+        task.status !== 'planned' ||
+        project.dueAt === null ||
+        task.due.year !== project.dueAt.year ||
+        task.due.month !== project.dueAt.month
+      ) {
+        return false;
+      }
+    } else if (task.status !== 'completed') {
+      return false;
+    }
+  }
+
+  for (const task of timeline.scheduledTasks) {
+    if (task.kind !== 'system.problem-setting.complete') continue;
+    if (
+      typeof task.payload !== 'object' ||
+      task.payload === null ||
+      Array.isArray(task.payload) ||
+      !gameState.competition.problemSettingProjects.some(
+        (project) => project.id === task.payload.projectId,
+      )
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 };
 
 export const isValidGameState = (value: unknown): value is GameState => {
