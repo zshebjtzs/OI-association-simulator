@@ -262,3 +262,9 @@ Personnel problem-setting skill and stability remain dedicated to the problem-se
 Each member may have one monthly availability override. A missing override uses the member's base contest-service capacity; zero means unavailable for that month. Overrides cannot exceed the member's base capacity, and past game months cannot be rewritten. The organization-level supply query returns both the total and a per-member breakdown, making the calculation deterministic and auditable.
 
 Save schema v15 adds zero-capacity service profiles for v14 personnel and an empty monthly availability list. Historical problem-setting snapshots and member attributes remain unchanged. This slice establishes a trustworthy personnel supply ledger; it does not yet synchronize the result into personnel resource pools or reservations. That integration is a separate follow-up slice.
+
+## 15. Personnel supply integration with resource pools
+
+Personnel resource pools support two supply modes. `manual` preserves configured pool capacities and is the migration default for existing saves. `organization` constrains the sum of all personnel pools in a month by the organization’s declared personnel service capacity. The effective aggregate personnel capacity is the minimum of configured personnel-pool capacity and organization supply; each individual pool still independently constrains reservations. Equipment and venue pools are unaffected.
+
+All non-released personnel reservations across all personnel pools count against the same monthly organizational supply. Switching to organization mode, changing a personnel pool’s monthly capacity, or reducing a member’s base/monthly service capacity must not invalidate existing reservations. Such changes are rejected when they would create a shortfall. Save schema v16 adds the supply mode; v15 saves migrate to `manual` so historical reservations retain their prior semantics.

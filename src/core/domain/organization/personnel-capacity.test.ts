@@ -3,6 +3,8 @@ import { executePersonnelCommand } from '../../application/commands/personnel-co
 import { createNewGame } from '../new-game';
 import type { GameState } from '../game-state';
 import { getPersonnelCapacityForMonth } from './personnel-capacity';
+import { executeResourceCommand } from '../../application/commands/resource-command';
+import type { ContestInstance } from '../contest/types';
 
 const createState = (): GameState => {
   const result = createNewGame({
@@ -124,6 +126,23 @@ describe('personnel service capacity', () => {
     expect(setMonth(first.value, 'member-a', 2027, 11, 1, '2026-12-06T01:59:00.000Z')).toMatchObject({
       ok: false, error: { code: 'capacity-update-time-reversed' },
     });
+  });
+
+
+  it('prevents lowering organizational supply below existing personnel resource commitments', () => {
+    const state = createState();
+    const configured = setBase(state, 'member-a', 4);
+    expect(configured.ok).toBe(true); if (!configured.ok) return;
+    const pool = executeResourceCommand(configured.value, { type: 'resource.create-pool', id: 'staff', kind: 'personnel', name: '人员池', capacityUnits: 4, occurredAt: '2026-12-06T01:30:00.000Z' });
+    expect(pool.ok).toBe(true); if (!pool.ok) return;
+    const mode = executeResourceCommand(pool.value, { type: 'resource.set-personnel-supply-mode', mode: 'organization', occurredAt: '2026-12-06T01:40:00.000Z' });
+    expect(mode.ok).toBe(true); if (!mode.ok) return;
+    const contest = { id: 'staff-contest', scheduledAt: { year: 2027, month: 11 }, status: 'planned' } as ContestInstance;
+    const withContest = { ...mode.value, contests: { instances: [contest], reports: [] } };
+    const reserved = executeResourceCommand(withContest, { type: 'resource.reserve-for-contest', reservationId: 'staff-commitment', resourcePoolId: 'staff', contestInstanceId: 'staff-contest', units: 3, occurredAt: '2026-12-06T02:00:00.000Z' });
+    expect(reserved.ok).toBe(true); if (!reserved.ok) return;
+    expect(setBase(reserved.value, 'member-a', 2, '2026-12-06T03:00:00.000Z')).toMatchObject({ ok: false, error: { code: 'resource-commitment-exceeded' } });
+    expect(setMonth(reserved.value, 'member-a', 2027, 11, 2, '2026-12-06T03:01:00.000Z')).toMatchObject({ ok: false, error: { code: 'resource-commitment-exceeded' } });
   });
 
   it('blocks personnel changes during monthly resolution', () => {

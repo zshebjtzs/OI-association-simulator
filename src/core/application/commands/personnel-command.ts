@@ -6,12 +6,10 @@ import {
   type PersonnelCapacityError,
 } from '../../domain/organization/personnel-capacity';
 import type { GameTime } from '../../domain/shared/game-time';
-import { hasPersonnelResourceSupplyShortfall } from '../../domain/resources/capacity';
 
 export type PersonnelCommandError =
   | { readonly code: 'invalid-command'; readonly message: string }
   | { readonly code: 'time-not-free'; readonly message: string }
-  | { readonly code: 'resource-commitment-exceeded'; readonly message: string }
   | PersonnelCapacityError;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -38,9 +36,10 @@ export const executePersonnelCommand = (
         typeof input.occurredAt !== 'string') {
       return err({ code: 'invalid-command', message: 'personnel.set-service-capacity requires personnelId, capacityUnits, and occurredAt.' });
     }
-    const result = setPersonnelServiceCapacity(state, { personnelId: input.personnelId, capacityUnits: input.capacityUnits }, input.occurredAt);
-    if (result.ok && hasPersonnelResourceSupplyShortfall(result.value.resources, result.value.organization, result.value.contests)) return err({ code: 'resource-commitment-exceeded', message: 'Personnel service capacity cannot be reduced below existing personnel resource reservations.' });
-    return result;
+    return setPersonnelServiceCapacity(state, {
+      personnelId: input.personnelId,
+      capacityUnits: input.capacityUnits,
+    }, input.occurredAt);
   }
   if (input.type === 'personnel.set-monthly-availability') {
     if (!hasExactKeys(input, ['type', 'personnelId', 'effectiveAt', 'capacityUnits', 'occurredAt']) ||
@@ -50,9 +49,11 @@ export const executePersonnelCommand = (
         typeof input.capacityUnits !== 'number' || typeof input.occurredAt !== 'string') {
       return err({ code: 'invalid-command', message: 'personnel.set-monthly-availability requires personnelId, effectiveAt, capacityUnits, and occurredAt.' });
     }
-    const result = setPersonnelMonthlyAvailability(state, { personnelId: input.personnelId, effectiveAt: input.effectiveAt as GameTime, capacityUnits: input.capacityUnits }, input.occurredAt);
-    if (result.ok && hasPersonnelResourceSupplyShortfall(result.value.resources, result.value.organization, result.value.contests)) return err({ code: 'resource-commitment-exceeded', message: 'Monthly personnel availability cannot be reduced below existing personnel resource reservations.' });
-    return result;
+    return setPersonnelMonthlyAvailability(state, {
+      personnelId: input.personnelId,
+      effectiveAt: input.effectiveAt as GameTime,
+      capacityUnits: input.capacityUnits,
+    }, input.occurredAt);
   }
   return err({ code: 'invalid-command', message: 'Unknown personnel command: ' + input.type });
 };

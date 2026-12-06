@@ -28,8 +28,8 @@ describe('resource ledger save migration', () => {
 
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(15);
-    expect(migrated.value.gameState.resources).toEqual({ pools: [], reservations: [], capacityOverrides: [] });
+    expect(migrated.value.schemaVersion).toBe(16);
+    expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], capacityOverrides: [] });
   });
   it('migrates v12 saves by adding an empty requirement list to historical contest snapshots', () => {
     const created = createNewGame({
@@ -55,8 +55,8 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(15);
-    expect(migrated.value.gameState.resources).toEqual({ pools: [], reservations: [], capacityOverrides: [] });
+    expect(migrated.value.schemaVersion).toBe(16);
+    expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], capacityOverrides: [] });
   });
 
   it('migrates v13 resource pools without changing historical capacity or reservations', () => {
@@ -88,9 +88,9 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(15);
+    expect(migrated.value.schemaVersion).toBe(16);
     expect(migrated.value.gameState.resources).toEqual({
-      pools: [pool], reservations: [], capacityOverrides: [],
+      personnelSupplyMode: 'manual', pools: [pool], reservations: [], capacityOverrides: [],
     });
   });
 
@@ -116,7 +116,7 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(15);
+    expect(migrated.value.schemaVersion).toBe(16);
     expect(migrated.value.gameState.organization.personnel).toEqual([
       { id: 'legacy-member', name: '历史成员', problemSettingSkill: 88, stability: 76 },
     ]);
@@ -124,6 +124,7 @@ describe('resource ledger save migration', () => {
       { personnelId: 'legacy-member', contestSupportCapacityUnits: 0 },
     ]);
     expect(migrated.value.gameState.organization.personnelAvailabilityOverrides).toEqual([]);
+    expect(migrated.value.gameState.resources.personnelSupplyMode).toBe('manual');
   });
 
 });

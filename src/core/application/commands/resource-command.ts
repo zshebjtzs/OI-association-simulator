@@ -5,7 +5,6 @@ import {
   releaseResourceReservation,
   reserveResourceForContest,
   setMonthlyResourceCapacity,
-  setPersonnelSupplyMode,
   type ResourceError,
 } from '../../domain/resources/engine';
 import type { ResourceKind } from '../../domain/resources/types';
@@ -53,13 +52,6 @@ export const executeResourceCommand = (
       name: input.name,
       capacityUnits: input.capacityUnits,
     }, input.occurredAt);
-  }
-
-  if (input.type === 'resource.set-personnel-supply-mode') {
-    if (!hasExactKeys(input, ['type', 'mode', 'occurredAt']) || (input.mode !== 'manual' && input.mode !== 'organization') || typeof input.occurredAt !== 'string') {
-      return err({ code: 'invalid-command', message: 'resource.set-personnel-supply-mode requires mode and occurredAt.' });
-    }
-    return setPersonnelSupplyMode(state, { mode: input.mode }, input.occurredAt);
   }
 
   if (input.type === 'resource.set-monthly-capacity') {
