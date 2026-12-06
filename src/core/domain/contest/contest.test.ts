@@ -829,20 +829,22 @@ describe('contest lifecycle', () => {
     const legacyInstances = executed.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { externalImpactRules, resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { externalImpactRules, resourceRequirements, demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       const { riskReductionPerUnit, maxRiskReduction, ...experienceRules } = legacyDefinition.experienceRules;
       void externalImpactRules;
       void resourceRequirements;
       void demandRules;
+      void operatingCostRules;
       void riskReductionPerUnit;
       void maxRiskReduction;
       return { ...legacyInstance, definitionSnapshot: { ...legacyDefinition, experienceRules } };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { externalImpact, financialSettlementId, participation, ...legacyReport } = report;
+      const { externalImpact, financialSettlementId, participation, resourceUsage, ...legacyReport } = report;
       void externalImpact;
       void financialSettlementId;
       void participation;
+      void resourceUsage;
       const longTermImpacts = report.longTermImpacts.filter((impact) => impact.category === 'organizational-experience');
       if (report.riskAssessment === null) return { ...legacyReport, longTermImpacts };
       const { applicableExperienceUnits, experienceRiskMultiplier, ...riskAssessment } = report.riskAssessment;
@@ -1036,9 +1038,10 @@ describe('contest lifecycle', () => {
     const legacyInstances = scheduled.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { resourceRequirements, demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
       void demandRules;
+      void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const { capacityOverrides, personnelSupplyMode, ...legacyResources } = scheduled.resources;
@@ -1067,15 +1070,17 @@ describe('contest lifecycle', () => {
 
   it('migrates version ten reports without inventing historical contest settlements', () => {
     const executed = advance(prepareNoip(), 6);
-    const { financialSettlementId, participation, ...legacyReport } = executed.contests.reports[0]!;
+    const { financialSettlementId, participation, resourceUsage, ...legacyReport } = executed.contests.reports[0]!;
     void financialSettlementId;
     void participation;
+    void resourceUsage;
     const legacyInstances = executed.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { resourceRequirements, demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
       void demandRules;
+      void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const { resources, ...stateWithoutResources } = executed;
@@ -1117,13 +1122,15 @@ describe('contest lifecycle', () => {
     const legacyInstances = executed.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       void demandRules;
+      void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { participation, ...legacyReport } = report;
+      const { participation, resourceUsage, ...legacyReport } = report;
       void participation;
+      void resourceUsage;
       return legacyReport;
     });
     const { personnelContestRoleProfiles, ...legacyOrganization } = executed.organization;
@@ -1208,7 +1215,9 @@ describe('contest lifecycle', () => {
     const legacyInstances = scheduled.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      return legacyInstance;
+      const { operatingCostRules, ...definitionSnapshot } = instance.definitionSnapshot;
+      void operatingCostRules;
+      return { ...legacyInstance, definitionSnapshot };
     });
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 17,
