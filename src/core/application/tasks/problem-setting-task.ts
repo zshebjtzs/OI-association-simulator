@@ -6,7 +6,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 export const createProblemSettingTaskExecutor = (fallback?: TaskExecutor): TaskExecutor =>
   (state, task, context) => {
-    if (task.kind !== 'problem-setting.complete') {
+    if (task.kind !== 'system.problem-setting.complete') {
       if (fallback) return fallback(state, task, context);
       throw new Error(`No task handler registered for "${task.kind}".`);
     }
