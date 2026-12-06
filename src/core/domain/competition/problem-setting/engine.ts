@@ -193,15 +193,21 @@ export const createProblemSettingProject = (
   if (state.competition.problemSettingProjects.some((project) => project.id === input.id)) {
     return err({ code: 'duplicate-project', message: `Problem-setting project "${input.id}" already exists.` });
   }
-  if (input.teamMemberIds.length === 0 || new Set(input.teamMemberIds).size !== input.teamMemberIds.length) {
+  if (
+    !Array.isArray(input.teamMemberIds) ||
+    input.teamMemberIds.length === 0 ||
+    !input.teamMemberIds.every((id) => typeof id === 'string' && id.trim().length > 0) ||
+    new Set(input.teamMemberIds).size !== input.teamMemberIds.length
+  ) {
     return err({ code: 'invalid-team', message: 'The team must contain at least one unique personnel member.' });
   }
 
+  const normalizedMemberIds = input.teamMemberIds.map((id) => id.trim());
   const personnelIds = new Set(state.organization.personnel.map((person) => person.id));
-  if (input.teamMemberIds.some((id) => !personnelIds.has(id))) {
+  if (normalizedMemberIds.some((id) => !personnelIds.has(id))) {
     return err({ code: 'missing-personnel', message: 'Every team member must exist in the organization roster.' });
   }
-  if (!input.teamMemberIds.includes(input.leaderId)) {
+  if (!normalizedMemberIds.includes(input.leaderId.trim())) {
     return err({ code: 'invalid-leader', message: 'The team leader must be one of the selected team members.' });
   }
   if (!isValidProblemSettingRules(input.rules)) {
@@ -209,9 +215,13 @@ export const createProblemSettingProject = (
   }
 
   const project: ProblemSettingProject = {
-    ...input,
-    teamMemberIds: [...input.teamMemberIds],
-    rules: input.rules,
+    id: input.id.trim(),
+    competitionId: input.competitionId.trim(),
+    title: input.title.trim(),
+    teamMemberIds: normalizedMemberIds,
+    leaderId: input.leaderId.trim(),
+    durationMonths: input.durationMonths,
+    rules: JSON.parse(JSON.stringify(input.rules)) as ProblemSettingProject['rules'],
     status: 'planned',
     startedAt: null,
     dueAt: null,
