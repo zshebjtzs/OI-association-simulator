@@ -13,6 +13,7 @@ import {
 import type { ProblemSettingRules } from '../competition/problem-setting/types';
 import { noipContestDefinition } from '../../../data/competitions/noip';
 import { createSaveFile, deserializeSaveFile, serializeSaveFile } from '../../persistence/save-file';
+import { executeContestInstance } from './engine';
 
 const rules: ProblemSettingRules = {
   quality: {
@@ -176,6 +177,10 @@ describe('contest lifecycle', () => {
       scale: 3,
       complexity: 0.45,
       outcomeMultiplier: 1,
+    });
+    expect(report?.riskAssessment).toMatchObject({
+      applicableExperienceUnits: 0,
+      experienceRiskMultiplier: 1,
     });
     expect(report?.longTermImpacts).toContainEqual(expect.objectContaining({
       category: 'organizational-experience',
@@ -358,6 +363,7 @@ describe('contest lifecycle', () => {
     expect(result.organization.experienceUnits).toBe(report?.experienceImpact?.units);
     expect(result.organization.experienceHistory).toMatchObject([{
       contestInstanceId: 'noip-2027',
+      definitionId: 'noip',
       reportId: 'contest-report:noip-2027',
       outcome: 'degraded',
     }]);
@@ -439,7 +445,7 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(5);
+    expect(migrated.value.schemaVersion).toBe(6);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -448,6 +454,142 @@ describe('contest lifecycle', () => {
       longTermImpacts: [],
     });
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.riskRules).toBeDefined();
+  });
+
+
+  it('applies only prior experience from the same contest definition to later risk', () => {
+    const firstRun = advance(prepareNoip(), 6);
+    const originalInstance = firstRun.contests.instances[0]!;
+    const originalProject = firstRun.competition.problemSettingProjects[0]!;
+    if (!originalProject.result) throw new Error('Expected a ready problem-setting result.');
+    const nextProjectId = 'noip-problem-set-2028';
+    const nextProject = {
+      ...originalProject,
+      id: nextProjectId,
+      result: {
+        ...originalProject.result,
+        defects: [{ id: 'latent-medium', type: 'data' as const, severity: 'medium' as const, status: 'latent' as const }],
+      },
+    };
+    const nextInstance = {
+      ...originalInstance,
+      id: 'noip-2028',
+      seasonId: '2028-2029',
+      seasonStartYear: 2028,
+      scheduledAt: { year: 2028, month: 11 },
+      problemSettingProjectId: nextProjectId,
+      status: 'planned' as const,
+      resultReportId: null,
+    };
+    const nextState: GameState = {
+      ...firstRun,
+      time: { year: 2028, month: 11 },
+      competition: { problemSettingProjects: [...firstRun.competition.problemSettingProjects, nextProject] },
+      contests: { ...firstRun.contests, instances: [...firstRun.contests.instances, nextInstance] },
+    };
+    const result = executeContestInstance(
+      nextState, nextInstance.id, noipContestDefinition, '2028-11-15T00:00:00.000Z',
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const assessment = result.value.contests.reports.at(-1)?.riskAssessment;
+    expect(assessment).toMatchObject({ applicableExperienceUnits: 16, experienceRiskMultiplier: 0.92 });
+    expect(assessment?.evaluations[0]?.probability).toBeCloseTo(0.2 * 0.65 * 0.92);
+
+    const unrelatedExperienceState: GameState = {
+      ...nextState,
+      organization: {
+        ...nextState.organization,
+        experienceHistory: nextState.organization.experienceHistory.map((record) => ({ ...record, definitionId: 'csp-s' })),
+      },
+    };
+    const unrelated = executeContestInstance(
+      unrelatedExperienceState, nextInstance.id, noipContestDefinition, '2028-11-15T00:00:00.000Z',
+    );
+    expect(unrelated.ok).toBe(true);
+    if (!unrelated.ok) return;
+    expect(unrelated.value.contests.reports.at(-1)?.riskAssessment).toMatchObject({
+      applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
+    });
+  });
+
+  it('caps experience-based risk reduction and keeps the current award out of its own calculation', () => {
+    const prepared = prepareNoip();
+    const originalInstance = prepared.contests.instances[0]!;
+    const originalProject = prepared.competition.problemSettingProjects[0]!;
+    if (!originalProject.result) throw new Error('Expected a ready problem-setting result.');
+    const instance = { ...originalInstance, scheduledAt: { ...prepared.time } };
+    const project = {
+      ...originalProject,
+      result: {
+        ...originalProject.result,
+        defects: [{ id: 'latent-high', type: 'data' as const, severity: 'high' as const, status: 'latent' as const }],
+      },
+    };
+    const highExperience: GameState = {
+      ...prepared,
+      competition: { problemSettingProjects: [project] },
+      contests: { ...prepared.contests, instances: [instance] },
+      organization: {
+        ...prepared.organization,
+        experienceUnits: 1000,
+        experienceHistory: [{
+          id: 'prior-noip-experience', contestInstanceId: 'prior-noip', definitionId: 'noip',
+          reportId: 'prior-report', awardedAt: '2027-10-01T00:00:00.000Z', units: 1000,
+          qualityScore: 80, scale: 3, complexity: 0.45, outcome: 'completed' as const,
+        }],
+      },
+    };
+    const result = executeContestInstance(
+      highExperience, instance.id, noipContestDefinition, '2027-11-15T00:00:00.000Z',
+    );
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const report = result.value.contests.reports.at(-1);
+    expect(report?.riskAssessment).toMatchObject({ applicableExperienceUnits: 1000, experienceRiskMultiplier: 0.75 });
+    expect(report?.experienceImpact?.units).toBeGreaterThan(0);
+    expect(result.value.organization.experienceUnits).toBe(1000 + report!.experienceImpact!.units);
+  });
+
+  it('migrates version five contest reports without changing historical risk outcomes', () => {
+    const executed = advance(prepareNoip(), 6);
+    const legacyInstances = executed.contests.instances.map((instance) => {
+      const { riskReductionPerUnit, maxRiskReduction, ...experienceRules } = instance.definitionSnapshot.experienceRules;
+      void riskReductionPerUnit;
+      void maxRiskReduction;
+      return { ...instance, definitionSnapshot: { ...instance.definitionSnapshot, experienceRules } };
+    });
+    const legacyReports = executed.contests.reports.map((report) => {
+      if (report.riskAssessment === null) return report;
+      const { applicableExperienceUnits, experienceRiskMultiplier, ...riskAssessment } = report.riskAssessment;
+      void applicableExperienceUnits;
+      void experienceRiskMultiplier;
+      return { ...report, riskAssessment };
+    });
+    const legacyHistory = executed.organization.experienceHistory.map((record) => {
+      const { definitionId, ...legacyRecord } = record;
+      void definitionId;
+      return legacyRecord;
+    });
+    const legacySave = {
+      schemaVersion: 5,
+      savedAt: '2026-12-06T01:08:00.000Z',
+      gameState: {
+        ...executed,
+        organization: { ...executed.organization, experienceHistory: legacyHistory },
+        contests: { instances: legacyInstances, reports: legacyReports },
+      },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify(legacySave));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(6);
+    expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
+    expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
+      applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
+    });
+    expect(migrated.value.gameState.contests.reports[0]?.riskAssessment?.evaluations)
+      .toEqual(legacyReports[0]?.riskAssessment?.evaluations);
   });
 
 });

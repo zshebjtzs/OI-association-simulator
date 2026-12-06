@@ -76,7 +76,7 @@ const isValidExperienceRules = (value: unknown): boolean =>
   isRecord(value) &&
   hasExactKeys(value, [
     'baseUnits', 'scale', 'scaleWeight', 'complexityWeight', 'qualityWeight',
-    'completedMultiplier', 'degradedMultiplier',
+    'completedMultiplier', 'degradedMultiplier', 'riskReductionPerUnit', 'maxRiskReduction',
   ]) &&
   ['baseUnits', 'scaleWeight', 'complexityWeight', 'qualityWeight'].every((key) =>
     typeof value[key] === 'number' && Number.isFinite(value[key] as number) &&
@@ -86,7 +86,11 @@ const isValidExperienceRules = (value: unknown): boolean =>
   typeof value.completedMultiplier === 'number' && Number.isFinite(value.completedMultiplier) &&
   value.completedMultiplier >= 0 && value.completedMultiplier <= 2 &&
   typeof value.degradedMultiplier === 'number' && Number.isFinite(value.degradedMultiplier) &&
-  value.degradedMultiplier >= 0 && value.degradedMultiplier <= 2;
+  value.degradedMultiplier >= 0 && value.degradedMultiplier <= 2 &&
+  typeof value.riskReductionPerUnit === 'number' && Number.isFinite(value.riskReductionPerUnit) &&
+  value.riskReductionPerUnit >= 0 && value.riskReductionPerUnit <= 0.05 &&
+  typeof value.maxRiskReduction === 'number' && Number.isFinite(value.maxRiskReduction) &&
+  value.maxRiskReduction >= 0 && value.maxRiskReduction <= 0.5;
 
 const isEvaluationDimensionDefinition = (
   value: unknown,
@@ -278,12 +282,15 @@ const isQualityAssessment = (value: unknown): value is ContestQualityAssessment 
 const isRiskAssessment = (value: unknown): value is ContestRiskAssessment => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ['evaluations', 'actualIncidents', 'potentialDefectCount', 'unexposedDefectCount', 'totalImpact']) ||
+    !hasExactKeys(value, ['evaluations', 'actualIncidents', 'potentialDefectCount', 'unexposedDefectCount', 'applicableExperienceUnits', 'experienceRiskMultiplier', 'totalImpact']) ||
     !isDenseArray(value.evaluations) ||
     !isDenseArray(value.actualIncidents) ||
     typeof value.potentialDefectCount !== 'number' || !Number.isSafeInteger(value.potentialDefectCount) || value.potentialDefectCount < 0 ||
     typeof value.unexposedDefectCount !== 'number' || !Number.isSafeInteger(value.unexposedDefectCount) || value.unexposedDefectCount < 0 ||
     value.unexposedDefectCount > value.potentialDefectCount ||
+    typeof value.applicableExperienceUnits !== 'number' || !Number.isSafeInteger(value.applicableExperienceUnits) || value.applicableExperienceUnits < 0 ||
+    typeof value.experienceRiskMultiplier !== 'number' || !Number.isFinite(value.experienceRiskMultiplier) || value.experienceRiskMultiplier < 0.5 || value.experienceRiskMultiplier > 1 ||
+    (value.applicableExperienceUnits === 0 && value.experienceRiskMultiplier !== 1) ||
     typeof value.totalImpact !== 'number' || !Number.isFinite(value.totalImpact) || value.totalImpact < 0
   ) return false;
 
@@ -428,6 +435,39 @@ export const isValidContestState = (value: unknown): value is ContestState => {
 };
 
 
+/** Validate v5 contest data after adding neutral v6 experience metadata. */
+export const isValidContestStateV5 = (value: unknown): boolean => {
+  if (!isRecord(value) || !hasExactKeys(value, ['instances', 'reports']) ||
+      !isDenseArray(value.instances) || !isDenseArray(value.reports)) return false;
+  const instances = value.instances.map((instance) => {
+    if (!isRecord(instance) || !isRecord(instance.definitionSnapshot) ||
+        !isRecord(instance.definitionSnapshot.experienceRules)) return instance;
+    return {
+      ...instance,
+      definitionSnapshot: {
+        ...instance.definitionSnapshot,
+        experienceRules: {
+          ...instance.definitionSnapshot.experienceRules,
+          riskReductionPerUnit: 0.005,
+          maxRiskReduction: 0.25,
+        },
+      },
+    };
+  });
+  const reports = value.reports.map((report) => {
+    if (!isRecord(report) || report.riskAssessment === null || !isRecord(report.riskAssessment)) return report;
+    return {
+      ...report,
+      riskAssessment: {
+        ...report.riskAssessment,
+        applicableExperienceUnits: 0,
+        experienceRiskMultiplier: 1,
+      },
+    };
+  });
+  return isValidContestState({ instances, reports });
+};
+
 /** Validate the pre-risk schema used by version 4 save files. */
 export const isValidContestStateV4 = (value: unknown): boolean => {
   if (!isRecord(value) || !hasExactKeys(value, ['instances', 'reports']) ||
@@ -447,6 +487,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
         experienceRules: {
           baseUnits: 4, scale: 3, scaleWeight: 2, complexityWeight: 3,
           qualityWeight: 5, completedMultiplier: 1, degradedMultiplier: 0.75,
+          riskReductionPerUnit: 0.005, maxRiskReduction: 0.25,
         },
       },
     };

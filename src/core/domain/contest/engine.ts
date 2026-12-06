@@ -93,11 +93,17 @@ const createRiskAssessment = (
   snapshot: ProblemSettingSnapshot,
   definition: ContestDefinition,
   initialRng: RngState,
+  applicableExperienceUnits: number,
 ): { readonly assessment: ContestRiskAssessment; readonly rng: RngState } => {
   let rng = initialRng;
-  const multiplier = snapshot.verificationStatus === 'skipped'
+  const verificationMultiplier = snapshot.verificationStatus === 'skipped'
     ? definition.riskRules.skippedMultiplier
     : definition.riskRules.verifiedMultiplier;
+  const experienceReduction = Math.min(
+    definition.experienceRules.maxRiskReduction,
+    applicableExperienceUnits * definition.experienceRules.riskReductionPerUnit,
+  );
+  const experienceRiskMultiplier = 1 - experienceReduction;
   const evaluations = snapshot.defects.map((defect) => {
     if (defect.status !== 'latent') {
       return {
@@ -105,7 +111,11 @@ const createRiskAssessment = (
         sourceStatus: defect.status, probability: 0, outcome: 'prevented' as const,
       };
     }
-    const probability = Math.min(1, definition.riskRules.probabilityBySeverity[defect.severity] * multiplier);
+    const probability = Math.min(
+      1,
+      definition.riskRules.probabilityBySeverity[defect.severity] *
+        verificationMultiplier * experienceRiskMultiplier,
+    );
     const draw = nextFloat(rng);
     rng = draw.rng;
     return {
@@ -123,6 +133,8 @@ const createRiskAssessment = (
     assessment: {
       evaluations, actualIncidents, potentialDefectCount: snapshot.defects.length,
       unexposedDefectCount: snapshot.defects.filter((item) => item.status === 'fixed').length,
+      applicableExperienceUnits,
+      experienceRiskMultiplier,
       totalImpact: actualIncidents.reduce((sum, item) => sum + item.impact, 0),
     },
     rng,
@@ -353,7 +365,12 @@ export const executeContestInstance = (
     snapshot = snapshotProblemSetting(project);
     qualityAssessment = createQualityAssessment(frozenDefinition, snapshot);
     const latentDefects = snapshot.defects.filter((defect) => defect.status === 'latent').length;
-    const riskResult = createRiskAssessment(snapshot, frozenDefinition, state.rng);
+    const applicableExperienceUnits = state.organization.experienceHistory
+      .filter((record) => record.definitionId === frozenDefinition.id)
+      .reduce((sum, record) => sum + record.units, 0);
+    const riskResult = createRiskAssessment(
+      snapshot, frozenDefinition, state.rng, applicableExperienceUnits,
+    );
     riskAssessment = riskResult.assessment;
     riskRng = riskResult.rng;
 
@@ -396,6 +413,12 @@ export const executeContestInstance = (
         text: '本次风险抽样未产生实际事故；潜在缺陷仍保留在质量评价中。',
       });
     }
+    notes.push({
+      kind: 'fact',
+      text: applicableExperienceUnits > 0
+        ? `本次赛事应用了同类赛事历史经验 ${applicableExperienceUnits} 单位，风险乘数为 ${riskAssessment.experienceRiskMultiplier.toFixed(3)}。`
+        : '本次赛事没有可应用的同类赛事历史经验。',
+    });
     notes.push({ kind: 'fact', text: `本次赛事为组织积累 ${experienceImpact?.units ?? 0} 单位经验。` });
   }
 
@@ -443,6 +466,7 @@ export const executeContestInstance = (
           experienceHistory: [...state.organization.experienceHistory, {
             id: `contest-experience:${instance.id}`,
             contestInstanceId: instance.id,
+            definitionId: frozenDefinition.id,
             reportId,
             awardedAt: occurredAt,
             units: experienceImpact.units,
