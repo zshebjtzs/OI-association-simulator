@@ -60,7 +60,7 @@ const createOpportunityState = (): GameState => {
       resourcePoolId: poolId,
       contestInstanceId: 'noip-2027',
       units: requirement.units,
-      occurredAt: `2026-12-06T01:03:${String(11 + index).padStart(2, '0')}.000Z`,
+      occurredAt: '2026-12-06T01:03:00.000Z',
     });
     if (!reserved.ok) throw new Error(reserved.error.message);
     prepared = reserved.value;
