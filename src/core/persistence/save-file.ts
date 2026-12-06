@@ -490,7 +490,7 @@ const isValidGameStateV12 = (value: unknown): boolean => {
 const isValidGameStateV11 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'organization', 'competition', 'contests', 'rng']) &&
-  isValidGameStateV12(upgradeV11GameState(value));
+  isValidGameState(upgradeV12GameState(upgradeV11GameState(value)));
 
 const isValidGameStateV4 = (value: unknown): boolean => {
   if (

@@ -668,6 +668,7 @@ describe('contest lifecycle', () => {
       seasonStartYear: 2028,
       scheduledAt: { year: 2028, month: 11 },
       problemSettingProjectId: nextProjectId,
+      definitionSnapshot: { ...originalInstance.definitionSnapshot, resourceRequirements: [] },
       status: 'planned' as const,
       resultReportId: null,
     };

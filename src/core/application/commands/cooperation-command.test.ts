@@ -71,7 +71,7 @@ const createOpportunityState = (): GameState => {
     if (!result.ok) throw new Error(result.error.message);
     return result.value;
   };
-  let state = advance(scheduled.value, 3);
+  let state = advance(prepared, 3);
   state = advance(state, 4);
   const projectToVerify = state.competition.problemSettingProjects[0];
   if (!projectToVerify || projectToVerify.status !== 'awaiting-verification') throw new Error('Expected a project awaiting verification.');
