@@ -134,7 +134,7 @@ describe('non-cash resource ledger', () => {
     const otherMonth = reserve(first.value, 'reservation-c', 'contest-next-year', 2);
     expect(otherMonth.ok).toBe(true);
     if (!otherMonth.ok) return;
-    expect(isValidResourceState(otherMonth.value.resources, otherMonth.value.contests)).toBe(true);
+    expect(isValidResourceState(otherMonth.value.resources, otherMonth.value.contests, otherMonth.value.organization, otherMonth.value.time)).toBe(true);
   });
 
   it('rejects duplicate pool-contest reservations and releases capacity exactly once', () => {
@@ -207,7 +207,7 @@ describe('non-cash resource ledger', () => {
     };
     expect(completedResources.reservations.find((item) => item.contestInstanceId === 'completed'))
       .toMatchObject({ status: 'fulfilled' });
-    expect(isValidResourceState(completedResources, completedState.contests)).toBe(true);
+    expect(isValidResourceState(completedResources, completedState.contests, completedState.organization, completedState.time)).toBe(true);
 
     const degradedResources = resolveContestResourceReservations(
       second.value.resources,
@@ -227,7 +227,7 @@ describe('non-cash resource ledger', () => {
     };
     expect(degradedResources.reservations.find((item) => item.contestInstanceId === 'completed'))
       .toMatchObject({ status: 'fulfilled' });
-    expect(isValidResourceState(degradedResources, degradedState.contests)).toBe(true);
+    expect(isValidResourceState(degradedResources, degradedState.contests, degradedState.organization, degradedState.time)).toBe(true);
 
     const notHeldResources = resolveContestResourceReservations(
       second.value.resources,
@@ -247,7 +247,7 @@ describe('non-cash resource ledger', () => {
     };
     expect(notHeldResources.reservations.find((item) => item.contestInstanceId === 'not-held'))
       .toMatchObject({ status: 'released' });
-    expect(isValidResourceState(notHeldResources, notHeldState.contests)).toBe(true);
+    expect(isValidResourceState(notHeldResources, notHeldState.contests, notHeldState.organization, notHeldState.time)).toBe(true);
   });
 
   it('uses monthly capacity overrides without changing other months', () => {
@@ -271,7 +271,7 @@ describe('non-cash resource ledger', () => {
     expect(reserve(january.value, 'january-closed', 'january', 1)).toMatchObject({
       ok: false, error: { code: 'insufficient-capacity' },
     });
-    expect(isValidResourceState(january.value.resources, january.value.contests)).toBe(true);
+    expect(isValidResourceState(january.value.resources, january.value.contests, january.value.organization, january.value.time)).toBe(true);
   });
 
   it('updates a monthly override but never reduces capacity below existing usage', () => {
@@ -293,7 +293,7 @@ describe('non-cash resource ledger', () => {
       resourcePoolId: 'main-venue', year: 2027, month: 11,
       capacityUnits: 4, updatedAt: '2026-12-06T02:31:00.000Z',
     }]);
-    expect(isValidResourceState(increased.value.resources, increased.value.contests)).toBe(true);
+    expect(isValidResourceState(increased.value.resources, increased.value.contests, increased.value.organization, increased.value.time)).toBe(true);
   });
 
   it('does not count released reservations against monthly supply', () => {
@@ -310,7 +310,7 @@ describe('non-cash resource ledger', () => {
     const closed = setMonthlyCapacity(released.value, 2027, 11, 0);
     expect(closed.ok).toBe(true);
     if (!closed.ok) return;
-    expect(isValidResourceState(closed.value.resources, closed.value.contests)).toBe(true);
+    expect(isValidResourceState(closed.value.resources, closed.value.contests, closed.value.organization, closed.value.time)).toBe(true);
   });
 
   it('rejects past months, invalid capacity, missing pools, and reversed update timestamps', () => {
@@ -371,7 +371,7 @@ describe('non-cash resource ledger', () => {
     expect(executeResourceCommand(second.value, { type: 'resource.reserve-for-contest', reservationId: 'staff-r3', resourcePoolId: 'staff-b', contestInstanceId: 'equipment', units: 1, occurredAt: '2026-12-06T02:02:00.000Z' })).toMatchObject({ ok: false, error: { code: 'insufficient-capacity' } });
     const equipmentReservation = executeResourceCommand(second.value, { type: 'resource.reserve-for-contest', reservationId: 'equipment-r', resourcePoolId: 'equipment', contestInstanceId: 'equipment', units: 3, occurredAt: '2026-12-06T02:03:00.000Z' });
     expect(equipmentReservation.ok).toBe(true); if (!equipmentReservation.ok) return;
-    expect(isValidResourceState(equipmentReservation.value.resources, equipmentReservation.value.contests, equipmentReservation.value.organization)).toBe(true);
+    expect(isValidResourceState(equipmentReservation.value.resources, equipmentReservation.value.contests, equipmentReservation.value.organization, equipmentReservation.value.time)).toBe(true);
   });
 
   it('rejects organization mode when it would invalidate existing personnel reservations', () => {
