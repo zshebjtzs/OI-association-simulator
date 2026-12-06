@@ -1,7 +1,6 @@
 import { err, ok, type Result } from '../shared/result';
 import type { GameState } from '../domain/game-state';
 import { createInitialFinanceState } from '../domain/finance/types';
-import { createInitialResourcesState } from '../domain/resources/types';
 import { isValidFinanceState } from '../domain/finance/validation';
 import { isValidResourceState } from '../domain/resources/validation';
 import { isValidGameTime } from '../domain/shared/game-time';
