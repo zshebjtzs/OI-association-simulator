@@ -1,5 +1,6 @@
 import { err, ok, type Result } from '../shared/result';
 import type { GameState } from './game-state';
+import { createInitialTimeEngineState } from './time/types';
 import { isValidGameTime, type GameTime } from './shared/game-time';
 import { createRng, type RngState } from './shared/rng';
 
@@ -53,6 +54,7 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
       updatedAt: new Date(options.createdAt).toISOString(),
     },
     time: { ...options.initialTime },
+    timeline: createInitialTimeEngineState(),
     association: { name: associationName },
     rng,
   });
