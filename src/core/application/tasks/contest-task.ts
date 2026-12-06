@@ -1,12 +1,10 @@
 import { executeContestInstance } from '../../domain/contest/engine';
-import type { ContestDefinition } from '../../domain/contest/types';
 import type { TaskExecutor } from '../../domain/time/engine';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export const createContestTaskExecutor = (
-  definitions: readonly ContestDefinition[],
   fallback?: TaskExecutor,
 ): TaskExecutor => (state, task, context) => {
   if (task.kind !== 'system.contest.execute') {
@@ -24,10 +22,7 @@ export const createContestTaskExecutor = (
   );
   if (!instance) throw new Error('The scheduled contest instance does not exist.');
 
-  const definition = definitions.find((item) => item.id === instance.definitionId);
-  if (!definition) throw new Error(`Contest definition "${instance.definitionId}" is not registered.`);
-
-  const result = executeContestInstance(state, instance.id, definition, state.meta.updatedAt);
+  const result = executeContestInstance(state, instance.id, instance.definitionSnapshot, state.meta.updatedAt);
   if (!result.ok) throw new Error(result.error.message);
 
   const report = result.value.contests.reports.find(
