@@ -1,7 +1,8 @@
 import { err, type Result } from '../../shared/result';
 import type { GameState } from '../../domain/game-state';
 import { createContestInstance } from '../../domain/contest/engine';
-import type { ContestError, ContestInstanceInput } from '../../domain/contest/types';
+import type { ContestInstanceInput } from '../../domain/contest/types';
+import type { ContestError } from '../../domain/contest/engine';
 import { isValidContestDefinition } from '../../domain/contest/validation';
 import { noipContestDefinition } from '../../../data/competitions/noip';
 
