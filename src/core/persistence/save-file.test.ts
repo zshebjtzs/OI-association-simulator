@@ -46,7 +46,7 @@ describe('versioned save file', () => {
 
   it('rejects incomplete game state instead of treating it as a new game', () => {
     const result = deserializeSaveFile(JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 2,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: {},
     }));
@@ -67,7 +67,7 @@ describe('versioned save file', () => {
   it('rejects unexpected fields instead of silently dropping data', () => {
     const state = createState();
     const serialized = JSON.stringify({
-      schemaVersion: 1,
+      schemaVersion: 2,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: { ...state, futureField: { mustNotBeLost: true } },
     });
@@ -95,6 +95,31 @@ describe('versioned save file', () => {
       error: { code: 'invalid-save' },
     });
     await expect(repository.load('slot-1')).resolves.toEqual({ ok: true, value: original.value });
+  });
+
+  it('migrates version one saves by adding an empty free timeline', () => {
+    const state = createState();
+    const { timeline: _timeline, ...legacyState } = state;
+    const legacySave = {
+      schemaVersion: 1,
+      savedAt: '2026-12-06T01:00:00.000Z',
+      gameState: legacyState,
+    };
+
+    const migrated = deserializeSaveFile(JSON.stringify(legacySave));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+
+    expect(migrated.value.schemaVersion).toBe(2);
+    expect(migrated.value.gameState.timeline).toEqual({
+      phase: 'free',
+      scheduledTasks: [],
+      resolution: null,
+      monthlyReports: [],
+      seasonArchives: [],
+    });
+    expect(migrated.value.gameState.time).toEqual(state.time);
+    expect(migrated.value.gameState.rng).toEqual(state.rng);
   });
 
 });
