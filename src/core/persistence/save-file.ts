@@ -869,10 +869,6 @@ const isValidSaveFileV17 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 17) &&
   isValidGameStateV17((value as { gameState: unknown }).gameState);
 
-const isValidSaveFileV17 = (value: unknown): boolean =>
-  isValidSaveEnvelope(value, 17) &&
-  isValidGameStateV17((value as { gameState: unknown }).gameState);
-
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
