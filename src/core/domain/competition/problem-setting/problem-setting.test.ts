@@ -219,6 +219,7 @@ describe('problem setting and quality control', () => {
     expect(finalProject?.resourceCostUnits).toBe(11);
     expect(finalProject?.result?.qualityScore).toBe(beforeQuality);
     expect(finalProject?.result?.defects.every((defect) => defect.status === 'fixed')).toBe(true);
+    expect(createSaveFile(current, '2026-12-06T02:10:00.000Z').ok).toBe(true);
   });
 
   it('allows skipping verification without applying a fixed reputation penalty or changing RNG', () => {
