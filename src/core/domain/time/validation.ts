@@ -6,6 +6,7 @@ import type {
   PendingDecision,
   ScheduledTask,
   SeasonArchive,
+  TaskOutcome,
   TaskExecutionRecord,
   TimeEngineState,
 } from './types';
@@ -79,11 +80,11 @@ const isPendingDecision = (value: unknown): value is PendingDecision =>
   value.choices.every(isDecisionChoice) &&
   new Set(value.choices.map((choice) => choice.id)).size === value.choices.length;
 
-const isTaskOutcome = (value: unknown): boolean => {
+const isTaskOutcome = (value: unknown): value is TaskOutcome => {
   if (!isPlainRecord(value) || !hasExactKeys(value, ['kind', 'code', 'message'])) return false;
   return (
     (value.kind === 'completed' || value.kind === 'business-failed') &&
-    (value.code === null || isString(value.code)) &&
+    (value.kind === 'completed' ? value.code === null : isString(value.code) && value.code.length > 0) &&
     isString(value.message)
   );
 };
