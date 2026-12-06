@@ -1,0 +1,67 @@
+import { describe, expect, it } from 'vitest';
+import { createNewGame } from '../domain/new-game';
+import { nextUint32 } from '../domain/shared/rng';
+import { MemorySaveRepository } from './memory-save-repository';
+import {
+  createSaveFile,
+  deserializeSaveFile,
+  serializeSaveFile,
+} from './save-file';
+
+const createState = () => {
+  const result = createNewGame({
+    id: 'game-save-test',
+    createdAt: '2026-12-06T00:00:00.000Z',
+    initialTime: { year: 2027, month: 9 },
+    associationName: '存档测试协会',
+    rngSeed: 2026,
+  });
+  if (!result.ok) throw new Error('Test fixture creation failed.');
+  return result.value;
+};
+
+describe('versioned save file', () => {
+  it('round-trips the game state including RNG progress', () => {
+    const state = createState();
+    const advancedState = { ...state, rng: nextUint32(state.rng).rng };
+    const save = createSaveFile(advancedState, '2026-12-06T01:00:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+
+    const loaded = deserializeSaveFile(serialized.value);
+    expect(loaded).toEqual({ ok: true, value: save.value });
+  });
+
+  it('rejects malformed JSON and unsupported schema versions', () => {
+    expect(deserializeSaveFile('{')).toMatchObject({ ok: false, error: { code: 'invalid-json' } });
+    expect(deserializeSaveFile('{"schemaVersion":99}')).toMatchObject({
+      ok: false,
+      error: { code: 'unsupported-version' },
+    });
+  });
+
+  it('rejects incomplete game state instead of treating it as a new game', () => {
+    const result = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 1,
+      savedAt: '2026-12-06T01:00:00.000Z',
+      gameState: {},
+    }));
+    expect(result).toMatchObject({ ok: false, error: { code: 'invalid-save' } });
+  });
+
+  it('stores and loads saves through the platform-independent repository contract', async () => {
+    const repository = new MemorySaveRepository();
+    const save = createSaveFile(createState(), '2026-12-06T01:00:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+
+    await expect(repository.save('slot-1', save.value)).resolves.toEqual({ ok: true, value: undefined });
+    await expect(repository.load('slot-1')).resolves.toEqual({ ok: true, value: save.value });
+    await expect(repository.load('missing')).resolves.toEqual({ ok: true, value: null });
+    await expect(repository.listSlots()).resolves.toEqual(['slot-1']);
+  });
+});
