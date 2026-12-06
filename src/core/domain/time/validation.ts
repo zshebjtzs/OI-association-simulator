@@ -31,15 +31,23 @@ export const isJsonValue = (value: unknown, seen = new Set<object>()): boolean =
   seen.add(value);
 
   if (Array.isArray(value)) {
-    const valid = value.every((item) => isJsonValue(item, seen));
+    const keys = Reflect.ownKeys(value);
+    const hasOnlyIndicesAndLength =
+      keys.length === value.length + 1 &&
+      keys.includes('length') &&
+      Array.from({ length: value.length }, (_, index) => Object.hasOwn(value, index)).every(Boolean);
+    const valid = hasOnlyIndicesAndLength && value.every((item) => isJsonValue(item, seen));
     seen.delete(value);
     return valid;
   }
 
   if (!isPlainRecord(value)) return false;
-  const valid = Reflect.ownKeys(value).every(
-    (key) => typeof key === 'string' && isJsonValue(value[key], seen),
-  );
+  const keys = Reflect.ownKeys(value);
+  const valid = keys.length === Object.keys(value).length && keys.every((key) => {
+    if (typeof key !== 'string') return false;
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return Boolean(descriptor?.enumerable && 'value' in descriptor && isJsonValue(descriptor.value, seen));
+  });
   seen.delete(value);
   return valid;
 };
