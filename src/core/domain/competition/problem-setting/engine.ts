@@ -263,7 +263,7 @@ export const startProblemSettingProject = (
 
   const dueAt = addMonths(state.time, project.durationMonths);
   const plannedTasks: ScheduledTaskInput[] = state.timeline.scheduledTasks
-    .filter((task) => task.status === 'planned')
+    .filter((task) => task.status === 'planned' && !task.kind.startsWith('system.'))
     .map((task) => ({
       id: task.id,
       due: task.due,
@@ -276,7 +276,7 @@ export const startProblemSettingProject = (
   plannedTasks.push({
     id: `problem-setting:${project.id}`,
     due: dueAt,
-    kind: 'problem-setting.complete',
+    kind: 'system.problem-setting.complete',
     priority: 0,
     dependencies: [],
     payload: { projectId: project.id },
