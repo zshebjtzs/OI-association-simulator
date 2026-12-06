@@ -54,4 +54,28 @@ describe('game command boundary', () => {
       timePhase: 'free',
     });
   });
+  it('blocks free-management commands while the monthly engine is resolving', () => {
+    const state = createState();
+    const lockedState = {
+      ...state,
+      timeline: {
+        ...state.timeline,
+        phase: 'resolving',
+        resolution: {},
+      },
+    } as unknown as typeof state;
+
+    const result = executeCommand(lockedState, {
+      type: 'association.rename',
+      name: '不应修改',
+      occurredAt: '2026-12-07T00:00:00.000Z',
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: 'time-not-free' },
+    });
+    expect(state.association.name).toBe('初始协会');
+  });
+
 });
