@@ -114,25 +114,33 @@ const isValidOperatingCostRules = (value: unknown): value is ContestOperatingCos
   );
 
 const isResourceUsageAssessment = (value: unknown): value is ContestResourceUsageAssessment => {
-  if (!isRecord(value) ||
-      !hasExactKeys(value, ['source', 'participants', 'reservationUnits', 'staffingServiceUnits', 'costBreakdown']) ||
-      !['simulated', 'historical-unavailable'].includes(String(value.source)) ||
+  if (!isRecord(value) || !hasExactKeys(value, ['source', 'participants', 'reservationUnits', 'staffingServiceUnits', 'costBreakdown'])) return false;
+  const reservationUnits = value.reservationUnits;
+  const costBreakdown = value.costBreakdown;
+  if (!['simulated', 'historical-unavailable'].includes(String(value.source)) ||
       (value.participants !== null && (typeof value.participants !== 'number' || !Number.isSafeInteger(value.participants) || value.participants < 0 || value.participants > 1_000_000)) ||
-      !isRecord(value.reservationUnits) ||
-      !hasExactKeys(value.reservationUnits, ['personnel', 'equipment', 'venue']) ||
-      !['personnel', 'equipment', 'venue'].every((key) => typeof value.reservationUnits[key] === 'number' && Number.isSafeInteger(value.reservationUnits[key]) && (value.reservationUnits[key] as number) >= 0) ||
+      !isRecord(reservationUnits) ||
+      !hasExactKeys(reservationUnits, ['personnel', 'equipment', 'venue']) ||
+      !['personnel', 'equipment', 'venue'].every((key) => typeof reservationUnits[key] === 'number' && Number.isSafeInteger(reservationUnits[key]) && (reservationUnits[key] as number) >= 0) ||
       typeof value.staffingServiceUnits !== 'number' || !Number.isSafeInteger(value.staffingServiceUnits) || value.staffingServiceUnits < 0 ||
-      !isRecord(value.costBreakdown) ||
-      !hasExactKeys(value.costBreakdown, ['fixed', 'participation', 'personnel', 'equipment', 'venue', 'total']) ||
-      !['fixed', 'participation', 'personnel', 'equipment', 'venue', 'total'].every((key) => typeof value.costBreakdown[key] === 'number' && Number.isSafeInteger(value.costBreakdown[key]) && (value.costBreakdown[key] as number) >= 0)) {
+      !isRecord(costBreakdown) ||
+      !hasExactKeys(costBreakdown, ['fixed', 'participation', 'personnel', 'equipment', 'venue', 'total']) ||
+      !['fixed', 'participation', 'personnel', 'equipment', 'venue', 'total'].every((key) => typeof costBreakdown[key] === 'number' && Number.isSafeInteger(costBreakdown[key]) && (costBreakdown[key] as number) >= 0)) {
     return false;
   }
-  const costs = value.costBreakdown as Record<string, number>;
+  const costs = costBreakdown as {
+    readonly fixed: number;
+    readonly participation: number;
+    readonly personnel: number;
+    readonly equipment: number;
+    readonly venue: number;
+    readonly total: number;
+  };
   const expectedTotal = costs.fixed + costs.participation + costs.personnel + costs.equipment + costs.venue;
   if (!Number.isSafeInteger(expectedTotal) || costs.total !== expectedTotal) return false;
   return value.source === 'historical-unavailable'
     ? value.participants === null && value.staffingServiceUnits === 0 &&
-      Object.values(value.reservationUnits).every((units) => units === 0) &&
+      Object.values(reservationUnits).every((units) => units === 0) &&
       Object.values(costs).every((amount) => amount === 0)
     : value.participants !== null;
 };
