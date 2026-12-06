@@ -253,10 +253,10 @@ export const isValidProblemSettingProject = (value: unknown): value is ProblemSe
     return !hasDates && !hasResult && verificationStatus === 'not-started' && resourceCostUnits === 0;
   }
   if (status === 'working') {
-    return hasDates && !hasResult && verificationStatus === 'not-started';
+    return hasDates && !hasResult && verificationStatus === 'not-started' && resourceCostUnits === 0;
   }
   if (status === 'awaiting-verification') {
-    return hasDates && hasResult && verificationStatus === 'not-started';
+    return hasDates && hasResult && verificationStatus === 'not-started' && resourceCostUnits === 0;
   }
   if (status === 'awaiting-corrections') {
     return hasDates && hasResult && verificationStatus === 'completed' && discoveredCount > 0;
@@ -265,6 +265,7 @@ export const isValidProblemSettingProject = (value: unknown): value is ProblemSe
     hasDates &&
     hasResult &&
     (verificationStatus === 'completed' || verificationStatus === 'skipped') &&
+    (verificationStatus !== 'skipped' || resourceCostUnits === 0) &&
     discoveredCount === 0
   );
 };
