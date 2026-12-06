@@ -578,8 +578,9 @@ describe('contest lifecycle', () => {
       return { ...instance, definitionSnapshot: { ...legacyDefinition, experienceRules } };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { externalImpact, ...legacyReport } = report;
+      const { externalImpact, financialSettlementId, ...legacyReport } = report;
       void externalImpact;
+      void financialSettlementId;
       const longTermImpacts = report.longTermImpacts.filter((impact) => impact.category === 'organizational-experience');
       if (report.riskAssessment === null) return { ...legacyReport, longTermImpacts };
       const { applicableExperienceUnits, experienceRiskMultiplier, ...riskAssessment } = report.riskAssessment;
