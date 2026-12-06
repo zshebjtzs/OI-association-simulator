@@ -61,13 +61,6 @@ const createState = (): GameState => {
   return result.value;
 };
 
-const createStartedProject = (): GameState => {
-  const project = createProject(createState());
-  const started = startProblemSettingProject(project, 'problem-set-001', '2026-12-06T01:01:00.000Z');
-  if (!started.ok) throw new Error(started.error.message);
-  return started.value;
-};
-
 const createProject = (state: GameState): GameState => {
   const created = createProblemSettingProject(state, {
     id: 'problem-set-001',
@@ -80,6 +73,13 @@ const createProject = (state: GameState): GameState => {
   }, '2026-12-06T01:00:00.000Z');
   if (!created.ok) throw new Error(created.error.message);
   return created.value;
+};
+
+const createStartedProject = (): GameState => {
+  const project = createProject(createState());
+  const started = startProblemSettingProject(project, 'problem-set-001', '2026-12-06T01:01:00.000Z');
+  if (!started.ok) throw new Error(started.error.message);
+  return started.value;
 };
 
 const finishPreparation = (state: GameState): GameState => {
