@@ -203,21 +203,23 @@ const runResolution = (
     }
 
     const allTasks = new Map(state.timeline.scheduledTasks.map((item) => [item.id, item]));
-    const dependencies = task.dependencies.map((dependency) => {
-      const prerequisite = allTasks.get(dependency.taskId);
-      if (!prerequisite) throw new Error(`Missing prerequisite task "${dependency.taskId}".`);
-      return {
-        taskId: dependency.taskId,
-        kind: dependency.kind,
-        status: prerequisite.status,
-      };
-    });
+    let dependencies: TaskDependencyStatus[];
+    try {
+      dependencies = task.dependencies.map((dependency) => {
+        const prerequisite = allTasks.get(dependency.taskId);
+        if (!prerequisite) throw new Error(`Missing prerequisite task "${dependency.taskId}".`);
+        return {
+          taskId: dependency.taskId,
+          kind: dependency.kind,
+          status: prerequisite.status,
+        };
+      });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Invalid task dependency state.';
+      return ok(pauseForError(state, task.id, message, occurredAt));
+    }
 
-    const decision =
-      resolution.decisionResponse?.decisionId === resolution.pendingDecision?.id ||
-      resolution.decisionResponse !== null
-        ? resolution.decisionResponse
-        : null;
+    const decision = resolution.decisionResponse;
 
     let execution: TaskExecutionResult;
     try {
