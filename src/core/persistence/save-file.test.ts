@@ -147,7 +147,7 @@ describe('versioned save file', () => {
     if (!migrated.ok) return;
 
     expect(migrated.value.schemaVersion).toBe(15);
-    expect(migrated.value.gameState.organization).toEqual({ personnel: [], experienceUnits: 0, experienceHistory: [], externalRecognitionHistory: [], cooperationOpportunities: [], partnerships: [] });
+    expect(migrated.value.gameState.organization).toEqual({ personnel: [], personnelServiceProfiles: [], personnelAvailabilityOverrides: [], experienceUnits: 0, experienceHistory: [], externalRecognitionHistory: [], cooperationOpportunities: [], partnerships: [] });
     expect(migrated.value.gameState.competition).toEqual({ problemSettingProjects: [] });
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
@@ -229,9 +229,13 @@ describe('versioned save file', () => {
   });
   it('migrates version nine saves with an empty finance ledger and no invented transactions', () => {
     const state = createState();
-    const { finance, resources, ...legacyState } = state;
+    const { finance, resources, ...withoutFinance } = state;
     void finance;
     void resources;
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = withoutFinance.organization;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
+    const legacyState = { ...withoutFinance, organization: legacyOrganization };
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 9,
       savedAt: '2026-12-06T01:00:00.000Z',
@@ -247,9 +251,13 @@ describe('versioned save file', () => {
     const state = createState();
     const {
       partnerships,
+      personnelServiceProfiles,
+      personnelAvailabilityOverrides,
       ...legacyOrganization
     } = state.organization;
     void partnerships;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
     const legacyOpportunities = legacyOrganization.cooperationOpportunities.map((item) => {
       const { resolvedAt, ...legacyItem } = item;
       void resolvedAt;
