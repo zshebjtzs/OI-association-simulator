@@ -61,6 +61,13 @@ const createState = (): GameState => {
   return result.value;
 };
 
+const createStartedProject = (): GameState => {
+  const project = createProject(createState());
+  const started = startProblemSettingProject(project, 'problem-set-001', '2026-12-06T01:01:00.000Z');
+  if (!started.ok) throw new Error(started.error.message);
+  return started.value;
+};
+
 const createProject = (state: GameState): GameState => {
   const created = createProblemSettingProject(state, {
     id: 'problem-set-001',
@@ -132,26 +139,8 @@ describe('problem setting and quality control', () => {
   });
 
   it('produces reproducible outcomes from the same personnel, rules, and RNG state', () => {
-    const first = finishPreparation(startProblemSettingProject(
-      createProject(createState()),
-      'problem-set-001',
-      '2026-12-06T01:01:00.000Z',
-    ).ok
-      ? (startProblemSettingProject(
-          createProject(createState()),
-          'problem-set-001',
-          '2026-12-06T01:01:00.000Z',
-        ) as { ok: true; value: GameState }).value
-      : createState());
-
-    const secondInitial = startProblemSettingProject(
-      createProject(createState()),
-      'problem-set-001',
-      '2026-12-06T01:01:00.000Z',
-    );
-    expect(secondInitial.ok).toBe(true);
-    if (!secondInitial.ok) return;
-    const second = finishPreparation(secondInitial.value);
+    const first = finishPreparation(createStartedProject());
+    const second = finishPreparation(createStartedProject());
 
     expect(first.competition.problemSettingProjects[0]?.result).toEqual(
       second.competition.problemSettingProjects[0]?.result,
