@@ -11,6 +11,7 @@ import type {
   ContestQualityAssessment,
   ContestRiskAssessment,
   ContestExperienceImpact,
+  ContestExternalImpact,
   ProblemSettingSnapshot,
 } from './types';
 import { isValidContestDefinition } from './validation';
@@ -141,6 +142,26 @@ const createRiskAssessment = (
   };
 };
 
+const calculateExternalImpact = (
+  qualityScore: number | null,
+  status: 'completed' | 'degraded' | 'not-held',
+  incidentImpact: number,
+  rules: ContestDefinition['externalImpactRules'],
+): ContestExternalImpact => {
+  const qualityContribution = qualityScore === null ? 0 : (qualityScore - rules.qualityBaseline) * rules.qualityWeight;
+  const outcomeAdjustment = status === 'completed'
+    ? rules.completedBonus
+    : status === 'degraded' ? -rules.degradedPenalty : -rules.notHeldPenalty;
+  const rawValue = status === 'not-held'
+    ? -rules.notHeldPenalty
+    : qualityContribution + outcomeAdjustment - incidentImpact * rules.incidentPenaltyPerImpact;
+  const recognitionValue = Math.max(-rules.maxChange, Math.min(rules.maxChange, Math.round(rawValue)));
+  return {
+    recognitionValue,
+    opportunityGenerated: status !== 'not-held' && recognitionValue >= rules.cooperationOpportunityThreshold,
+  };
+};
+
 const calculateExperienceImpact = (
   snapshot: ProblemSettingSnapshot,
   definition: ContestDefinition,
@@ -265,6 +286,7 @@ export const createContestInstance = (
         impactBySeverity: { ...definition.riskRules.impactBySeverity },
       },
       experienceRules: { ...definition.experienceRules },
+      externalImpactRules: { ...definition.externalImpactRules },
     },
     seasonId,
     seasonStartYear: input.seasonStartYear,
@@ -347,6 +369,7 @@ export const executeContestInstance = (
   let riskAssessment: ContestRiskAssessment | null = null;
   let riskRng: RngState | null = null;
   let experienceImpact: ContestExperienceImpact | null = null;
+  let externalImpact: ContestExternalImpact | null = null;
   let issueCodes: string[] = [];
   const notes: ContestPostmortemReport['notes'][number][] = [];
 
@@ -382,6 +405,7 @@ export const executeContestInstance = (
       ? 'degraded'
       : 'completed';
     experienceImpact = calculateExperienceImpact(snapshot, frozenDefinition, status);
+    externalImpact = calculateExternalImpact(snapshot.qualityScore, status, riskAssessment.totalImpact, frozenDefinition.externalImpactRules);
     notes.push({
       kind: 'fact',
       text: `赛事读取了命题项目 ${project.id} 的已保存结果，命题质量评分为 ${snapshot.qualityScore}。`,
@@ -420,6 +444,13 @@ export const executeContestInstance = (
         : '本次赛事没有可应用的同类赛事历史经验。',
     });
     notes.push({ kind: 'fact', text: `本次赛事为组织积累 ${experienceImpact?.units ?? 0} 单位经验。` });
+    notes.push({ kind: 'fact', text: `本次赛事外部认可变化为 ${externalImpact?.recognitionValue ?? 0}。` });
+    if (externalImpact?.opportunityGenerated) notes.push({ kind: 'assessment', text: '本次赛事表现达到定义配置的合作机会门槛，形成一条待处理合作机会。' });
+  }
+
+  if (status === 'not-held') {
+    externalImpact = calculateExternalImpact(null, status, 0, frozenDefinition.externalImpactRules);
+    notes.push({ kind: 'fact', text: `赛事未能举办，外部认可变化为 ${externalImpact.recognitionValue}。` });
   }
 
   const performance = {
@@ -440,12 +471,27 @@ export const executeContestInstance = (
     qualityAssessment,
     riskAssessment,
     experienceImpact,
-    longTermImpacts: experienceImpact === null ? [] : [{
-      id: `impact:experience:${instance.id}`,
-      category: 'organizational-experience',
-      description: '赛事执行与复盘形成的组织经验。',
-      value: experienceImpact.units,
-    }],
+    externalImpact,
+    longTermImpacts: [
+      ...(experienceImpact === null ? [] : [{
+        id: `impact:experience:${instance.id}`,
+        category: 'organizational-experience' as const,
+        description: '赛事执行与复盘形成的组织经验。',
+        value: experienceImpact.units,
+      }]),
+      {
+        id: `impact:recognition:${instance.id}`,
+        category: 'external-recognition' as const,
+        description: '赛事结果对协会外部认可形成的可追溯变化。',
+        value: externalImpact?.recognitionValue ?? 0,
+      },
+      ...(externalImpact?.opportunityGenerated ? [{
+        id: `impact:cooperation:${instance.id}`,
+        category: 'cooperation-opportunity' as const,
+        description: '赛事表现达到配置门槛，形成待处理合作机会；尚未兑现为资源。',
+        value: 1,
+      }] : []),
+    ],
     notes,
   };
 
@@ -458,12 +504,10 @@ export const executeContestInstance = (
   return ok({
     ...state,
     meta: { ...state.meta, updatedAt: occurredAt },
-    organization: experienceImpact === null
-      ? state.organization
-      : {
-          ...state.organization,
-          experienceUnits: state.organization.experienceUnits + experienceImpact.units,
-          experienceHistory: [...state.organization.experienceHistory, {
+    organization: {
+      ...state.organization,
+      experienceUnits: state.organization.experienceUnits + (experienceImpact?.units ?? 0),
+      experienceHistory: experienceImpact === null ? state.organization.experienceHistory : [...state.organization.experienceHistory, {
             id: `contest-experience:${instance.id}`,
             contestInstanceId: instance.id,
             definitionId: frozenDefinition.id,
@@ -475,7 +519,28 @@ export const executeContestInstance = (
             complexity: experienceImpact.complexity,
             outcome: status as 'completed' | 'degraded',
           }],
-        },
+      externalRecognitionHistory: [...state.organization.externalRecognitionHistory, {
+        id: `external-recognition:${instance.id}`,
+        contestInstanceId: instance.id,
+        definitionId: instance.definitionId,
+        reportId,
+        awardedAt: occurredAt,
+        value: externalImpact?.recognitionValue ?? 0,
+        qualityScore: snapshot?.qualityScore ?? null,
+        incidentImpact: riskAssessment?.totalImpact ?? 0,
+        outcome: status,
+      }],
+      cooperationOpportunities: externalImpact?.opportunityGenerated ? [...state.organization.cooperationOpportunities, {
+        id: `cooperation-opportunity:${instance.id}`,
+        recognitionRecordId: `external-recognition:${instance.id}`,
+        contestInstanceId: instance.id,
+        reportId,
+        createdAt: occurredAt,
+        category: 'general',
+        recognitionValue: externalImpact.recognitionValue,
+        status: 'available',
+      }] : state.organization.cooperationOpportunities,
+    },
     rng: riskRng ?? state.rng,
     contests: {
       ...state.contests,

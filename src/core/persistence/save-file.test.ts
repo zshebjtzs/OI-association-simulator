@@ -115,7 +115,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(6);
+    expect(migrated.value.schemaVersion).toBe(7);
     expect(migrated.value.gameState.timeline).toEqual({
       phase: 'free',
       scheduledTasks: [],
@@ -146,8 +146,8 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(6);
-    expect(migrated.value.gameState.organization).toEqual({ personnel: [], experienceUnits: 0, experienceHistory: [] });
+    expect(migrated.value.schemaVersion).toBe(7);
+    expect(migrated.value.gameState.organization).toEqual({ personnel: [], experienceUnits: 0, experienceHistory: [], externalRecognitionHistory: [], cooperationOpportunities: [] });
     expect(migrated.value.gameState.competition).toEqual({ problemSettingProjects: [] });
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
@@ -174,7 +174,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(6);
+    expect(migrated.value.schemaVersion).toBe(7);
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
 
@@ -193,9 +193,11 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(6);
+    expect(migrated.value.schemaVersion).toBe(7);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
+    expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
+    expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
 
@@ -213,9 +215,29 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(6);
+    expect(migrated.value.schemaVersion).toBe(7);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
+    expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
+    expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
+  });
+  it('migrates version six saves without inventing historical external influence', () => {
+    const state = createState();
+    const legacyState = {
+      ...state,
+      organization: { personnel: state.organization.personnel, experienceUnits: 0, experienceHistory: [] },
+      contests: { instances: [], reports: [] },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 6,
+      savedAt: '2026-12-06T01:00:00.000Z',
+      gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(7);
+    expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
+    expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
   });
 
 });

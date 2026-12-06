@@ -10,6 +10,7 @@ import type {
   ContestState,
   ProblemSettingSnapshot,
   ContestRiskAssessment,
+  ContestExternalImpactRules,
 } from './types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -101,17 +102,30 @@ const isEvaluationDimensionDefinition = (
   isNonEmptyString(value.label) &&
   evaluationSources.includes(value.source as (typeof evaluationSources)[number]);
 
+const isValidExternalImpactRules = (value: unknown): value is ContestExternalImpactRules =>
+  isRecord(value) &&
+  hasExactKeys(value, ['qualityBaseline', 'qualityWeight', 'completedBonus', 'degradedPenalty', 'notHeldPenalty', 'incidentPenaltyPerImpact', 'maxChange', 'cooperationOpportunityThreshold']) &&
+  typeof value.qualityBaseline === 'number' && Number.isFinite(value.qualityBaseline) && value.qualityBaseline >= 0 && value.qualityBaseline <= 100 &&
+  typeof value.qualityWeight === 'number' && Number.isFinite(value.qualityWeight) && value.qualityWeight >= 0 && value.qualityWeight <= 1 &&
+  typeof value.completedBonus === 'number' && Number.isFinite(value.completedBonus) && value.completedBonus >= 0 && value.completedBonus <= 10 &&
+  typeof value.degradedPenalty === 'number' && Number.isFinite(value.degradedPenalty) && value.degradedPenalty >= 0 && value.degradedPenalty <= 10 &&
+  typeof value.notHeldPenalty === 'number' && Number.isFinite(value.notHeldPenalty) && value.notHeldPenalty >= 0 && value.notHeldPenalty <= 10 &&
+  typeof value.incidentPenaltyPerImpact === 'number' && Number.isFinite(value.incidentPenaltyPerImpact) && value.incidentPenaltyPerImpact >= 0 && value.incidentPenaltyPerImpact <= 10 &&
+  typeof value.maxChange === 'number' && Number.isSafeInteger(value.maxChange) && value.maxChange >= 1 && value.maxChange <= 10 &&
+  typeof value.cooperationOpportunityThreshold === 'number' && Number.isSafeInteger(value.cooperationOpportunityThreshold) && value.cooperationOpportunityThreshold >= 1 && value.cooperationOpportunityThreshold <= value.maxChange;
+
 export const isValidContestDefinition = (value: unknown): value is ContestDefinition => {
   if (
     !isRecord(value) ||
     !hasExactKeys(value, [
-      'id', 'name', 'calendarEntryId', 'evaluationDimensions', 'riskRules', 'experienceRules',
+      'id', 'name', 'calendarEntryId', 'evaluationDimensions', 'riskRules', 'experienceRules', 'externalImpactRules',
     ]) ||
     !isNonEmptyString(value.id) ||
     !isNonEmptyString(value.name) ||
     !isNonEmptyString(value.calendarEntryId) ||
     !isValidRiskRules(value.riskRules) ||
     !isValidExperienceRules(value.experienceRules) ||
+    !isValidExternalImpactRules(value.externalImpactRules) ||
     !isDenseArray(value.evaluationDimensions) ||
     value.evaluationDimensions.length < 2 ||
     !value.evaluationDimensions.every(isEvaluationDimensionDefinition)
@@ -341,6 +355,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
       'qualityAssessment',
       'riskAssessment',
       'experienceImpact',
+      'externalImpact',
       'longTermImpacts',
       'notes',
     ]) ||
@@ -361,6 +376,12 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
     new Set(value.performance.issueCodes).size !== value.performance.issueCodes.length ||
     (value.qualityAssessment !== null && !isQualityAssessment(value.qualityAssessment)) ||
     (value.riskAssessment !== null && !isRiskAssessment(value.riskAssessment)) ||
+    (value.externalImpact !== null && (
+      !isRecord(value.externalImpact) ||
+      !hasExactKeys(value.externalImpact, ['recognitionValue', 'opportunityGenerated']) ||
+      typeof value.externalImpact.recognitionValue !== 'number' || !Number.isSafeInteger(value.externalImpact.recognitionValue) || value.externalImpact.recognitionValue < -10 || value.externalImpact.recognitionValue > 10 ||
+      typeof value.externalImpact.opportunityGenerated !== 'boolean'
+    )) ||
     (value.experienceImpact !== null && (
       !isRecord(value.experienceImpact) ||
       !hasExactKeys(value.experienceImpact, ['units', 'qualityScore', 'scale', 'complexity', 'outcomeMultiplier']) ||
@@ -398,7 +419,16 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   const experienceImpacts = (value.longTermImpacts as readonly Record<string, unknown>[]).filter(
     (impact) => impact.category === 'organizational-experience',
   );
+  const recognitionImpacts = (value.longTermImpacts as readonly Record<string, unknown>[]).filter(
+    (impact) => impact.category === 'external-recognition',
+  );
+  const opportunityImpacts = (value.longTermImpacts as readonly Record<string, unknown>[]).filter(
+    (impact) => impact.category === 'cooperation-opportunity',
+  );
   if (
+    (value.externalImpact === null && (recognitionImpacts.length !== 0 || opportunityImpacts.length !== 0)) ||
+    (value.externalImpact !== null && (recognitionImpacts.length !== 1 || recognitionImpacts[0]?.value !== (value.externalImpact as Record<string, unknown>).recognitionValue ||
+      opportunityImpacts.length !== ((value.externalImpact as Record<string, unknown>).opportunityGenerated ? 1 : 0))) ||
     (value.experienceImpact === null && experienceImpacts.length !== 0) ||
     (value.experienceImpact !== null &&
       (experienceImpacts.length !== 1 ||
@@ -435,7 +465,12 @@ export const isValidContestState = (value: unknown): value is ContestState => {
 };
 
 
-/** Validate v5 contest data after adding neutral v6 experience metadata. */
+const defaultExternalImpactRules = {
+  qualityBaseline: 70, qualityWeight: 0.1, completedBonus: 1, degradedPenalty: 1,
+  notHeldPenalty: 2, incidentPenaltyPerImpact: 0.5, maxChange: 5, cooperationOpportunityThreshold: 3,
+} as const;
+
+/** Validate v5 contest data after adding neutral v6 experience metadata and v7 defaults. */
 export const isValidContestStateV5 = (value: unknown): boolean => {
   if (!isRecord(value) || !hasExactKeys(value, ['instances', 'reports']) ||
       !isDenseArray(value.instances) || !isDenseArray(value.reports)) return false;
@@ -446,23 +481,18 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
       ...instance,
       definitionSnapshot: {
         ...instance.definitionSnapshot,
-        experienceRules: {
-          ...instance.definitionSnapshot.experienceRules,
-          riskReductionPerUnit: 0.005,
-          maxRiskReduction: 0.25,
-        },
+        experienceRules: { ...instance.definitionSnapshot.experienceRules, riskReductionPerUnit: 0.005, maxRiskReduction: 0.25 },
+        externalImpactRules: defaultExternalImpactRules,
       },
     };
   });
   const reports = value.reports.map((report) => {
-    if (!isRecord(report) || report.riskAssessment === null || !isRecord(report.riskAssessment)) return report;
+    if (!isRecord(report)) return report;
+    if (report.riskAssessment === null || !isRecord(report.riskAssessment)) return { ...report, externalImpact: null };
     return {
       ...report,
-      riskAssessment: {
-        ...report.riskAssessment,
-        applicableExperienceUnits: 0,
-        experienceRiskMultiplier: 1,
-      },
+      riskAssessment: { ...report.riskAssessment, applicableExperienceUnits: 0, experienceRiskMultiplier: 1 },
+      externalImpact: null,
     };
   });
   return isValidContestState({ instances, reports });
@@ -480,8 +510,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
         ...instance.definitionSnapshot,
         riskRules: {
           probabilityBySeverity: { low: 0.08, medium: 0.2, high: 0.4 },
-          verifiedMultiplier: 0.65,
-          skippedMultiplier: 1,
+          verifiedMultiplier: 0.65, skippedMultiplier: 1,
           impactBySeverity: { low: 1, medium: 3, high: 6 },
         },
         experienceRules: {
@@ -489,11 +518,12 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
           qualityWeight: 5, completedMultiplier: 1, degradedMultiplier: 0.75,
           riskReductionPerUnit: 0.005, maxRiskReduction: 0.25,
         },
+        externalImpactRules: defaultExternalImpactRules,
       },
     };
   });
   const reports = value.reports.map((report) =>
-    isRecord(report) ? { ...report, riskAssessment: null, experienceImpact: null } : report,
+    isRecord(report) ? { ...report, riskAssessment: null, experienceImpact: null, externalImpact: null } : report,
   );
   return isValidContestState({ instances, reports });
 };
