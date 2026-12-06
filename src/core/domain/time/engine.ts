@@ -73,13 +73,27 @@ const cloneTask = (task: ScheduledTask): ScheduledTask => ({
   outcome: task.outcome ? { ...task.outcome } : null,
 });
 
-const isValidDecision = (decision: PendingDecision, taskId: string): boolean =>
-  decision.taskId === taskId &&
-  decision.id.trim().length > 0 &&
-  decision.title.trim().length > 0 &&
-  decision.choices.length > 0 &&
-  new Set(decision.choices.map((choice) => choice.id)).size === decision.choices.length &&
-  decision.choices.every((choice) => choice.id.trim().length > 0 && choice.label.trim().length > 0);
+const isValidDecision = (value: unknown, taskId: string): value is PendingDecision => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const decision = value as PendingDecision;
+  return (
+    decision.taskId === taskId &&
+    typeof decision.id === 'string' &&
+    decision.id.trim().length > 0 &&
+    typeof decision.title === 'string' &&
+    decision.title.trim().length > 0 &&
+    typeof decision.description === 'string' &&
+    Array.isArray(decision.choices) &&
+    decision.choices.length > 0 &&
+    decision.choices.every((choice) =>
+      typeof choice.id === 'string' &&
+      choice.id.trim().length > 0 &&
+      typeof choice.label === 'string' &&
+      choice.label.trim().length > 0,
+    ) &&
+    new Set(decision.choices.map((choice) => choice.id)).size === decision.choices.length
+  );
+};
 
 const pauseForError = (
   state: GameState,
@@ -99,7 +113,6 @@ const pauseForError = (
       resolution: {
         ...resolution,
         pendingDecision: null,
-        decisionResponse: null,
         error: { taskId, message },
       },
     },
@@ -193,7 +206,11 @@ const runResolution = (
     }
 
     if (resolution.nextTaskIndex >= resolution.taskOrder.length) {
-      return completeMonth(state, occurredAt);
+      const completed = completeMonth(state, occurredAt);
+      if (!completed.ok) {
+        return ok(pauseForError(state, resolution.id, completed.error.message, occurredAt));
+      }
+      return completed;
     }
 
     const taskId = resolution.taskOrder[resolution.nextTaskIndex];
@@ -223,10 +240,15 @@ const runResolution = (
 
     let execution: TaskExecutionResult;
     try {
+      // Task executors must be deterministic and side-effect-free. State changes are committed only after a typed result returns.
       execution = executor(state, task, { dependencies, decision });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Unknown task execution error.';
       return ok(pauseForError(state, task.id, message, occurredAt));
+    }
+
+    if (!execution || typeof execution !== 'object' || !('kind' in execution)) {
+      return ok(pauseForError(state, task.id, 'Task executor returned an invalid result.', occurredAt));
     }
 
     if (execution.kind === 'decision-required') {
@@ -251,6 +273,10 @@ const runResolution = (
     }
 
     if (
+      (execution.kind !== 'completed' && execution.kind !== 'business-failure') ||
+      !execution.nextState ||
+      !execution.nextState.meta ||
+      !execution.nextState.time ||
       execution.nextState.meta.id !== state.meta.id ||
       !sameMonth(execution.nextState.time, state.time)
     ) {
