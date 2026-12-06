@@ -584,6 +584,7 @@ export const isValidContestState = (value: unknown): value is ContestState => {
       if (report.participation.expectedDemand !== rules.expectedParticipants ||
           report.participation.minimumDemand !== Math.max(0, rules.expectedParticipants - rules.maxDeviation) ||
           report.participation.maximumDemand !== rules.expectedParticipants + rules.maxDeviation) return false;
+      if (report.performance.status === 'not-held') return usage === null || usage.source === 'historical-unavailable';
       if (!usage || usage.source === 'historical-unavailable') return usage !== null;
       if (usage.participants === null ||
           usage.participants !== report.participation.registeredParticipants ||
