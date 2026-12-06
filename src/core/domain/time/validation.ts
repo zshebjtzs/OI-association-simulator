@@ -26,6 +26,22 @@ const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): 
     actual.every((key) => typeof key === 'string' && keys.includes(key));
 };
 
+const isDenseArray = (value: unknown): value is unknown[] => {
+  if (!Array.isArray(value)) return false;
+  const keys = Reflect.ownKeys(value);
+  return (
+    keys.length === value.length + 1 &&
+    keys.includes('length') &&
+    Object.keys(value).length === value.length &&
+    Array.from({ length: value.length }, (_, index) => Object.hasOwn(value, index)).every(Boolean)
+  );
+};
+
+const isStrictGameTime = (value: unknown): value is GameTime =>
+  isPlainRecord(value) &&
+  hasExactKeys(value, ['year', 'month']) &&
+  isValidGameTime(value);
+
 export const isJsonValue = (value: unknown, seen = new Set<object>()): boolean => {
   if (value === null || typeof value === 'string' || typeof value === 'boolean') return true;
   if (typeof value === 'number') return Number.isFinite(value);
@@ -35,12 +51,7 @@ export const isJsonValue = (value: unknown, seen = new Set<object>()): boolean =
   seen.add(value);
 
   if (Array.isArray(value)) {
-    const keys = Reflect.ownKeys(value);
-    const hasOnlyIndicesAndLength =
-      keys.length === value.length + 1 &&
-      keys.includes('length') &&
-      Array.from({ length: value.length }, (_, index) => Object.hasOwn(value, index)).every(Boolean);
-    const valid = hasOnlyIndicesAndLength && value.every((item) => isJsonValue(item, seen));
+    const valid = isDenseArray(value) && value.every((item) => isJsonValue(item, seen));
     seen.delete(value);
     return valid;
   }
@@ -58,7 +69,7 @@ export const isJsonValue = (value: unknown, seen = new Set<object>()): boolean =
 
 const isString = (value: unknown): value is string => typeof value === 'string';
 const isStringArray = (value: unknown): value is readonly string[] =>
-  Array.isArray(value) && value.every(isString);
+  isDenseArray(value) && value.every(isString);
 
 const isDecisionChoice = (value: unknown): value is DecisionChoice =>
   isPlainRecord(value) &&
@@ -78,7 +89,7 @@ const isPendingDecision = (value: unknown): value is PendingDecision =>
   isString(value.title) &&
   value.title.trim().length > 0 &&
   isString(value.description) &&
-  Array.isArray(value.choices) &&
+  isDenseArray(value.choices) &&
   value.choices.length > 0 &&
   value.choices.every(isDecisionChoice) &&
   new Set(value.choices.map((choice) => choice.id)).size === value.choices.length;
@@ -119,12 +130,12 @@ export const isValidScheduledTask = (value: unknown): value is ScheduledTask => 
   return (
     isString(value.id) &&
     value.id.trim().length > 0 &&
-    isValidGameTime(value.due) &&
+    isStrictGameTime(value.due) &&
     isString(value.kind) &&
     value.kind.trim().length > 0 &&
     typeof value.priority === 'number' &&
     Number.isFinite(value.priority) &&
-    Array.isArray(value.dependencies) &&
+    isDenseArray(value.dependencies) &&
     value.dependencies.every(isTaskDependency) &&
     new Set(value.dependencies.map((dependency) => dependency.taskId)).size === value.dependencies.length &&
     isJsonValue(value.payload) &&
@@ -175,17 +186,17 @@ const isMonthlyResolution = (value: unknown): value is MonthlyResolution => {
     ]) ||
     !isString(value.id) ||
     value.id.trim().length === 0 ||
-    !isValidGameTime(value.targetTime) ||
-    !Array.isArray(value.planSnapshot) ||
+    !isStrictGameTime(value.targetTime) ||
+    !isDenseArray(value.planSnapshot) ||
     !value.planSnapshot.every(isValidScheduledTask) ||
-    !Array.isArray(value.taskOrder) ||
+    !isDenseArray(value.taskOrder) ||
     !value.taskOrder.every(isString) ||
     new Set(value.taskOrder).size !== value.taskOrder.length ||
     typeof value.nextTaskIndex !== 'number' ||
     !Number.isInteger(value.nextTaskIndex) ||
     value.nextTaskIndex < 0 ||
     value.nextTaskIndex > value.taskOrder.length ||
-    !Array.isArray(value.results) ||
+    !isDenseArray(value.results) ||
     !value.results.every(isTaskExecutionRecord) ||
     new Set(value.results.map((result) => result.taskId)).size !== value.results.length ||
     (value.pendingDecision !== null && !isPendingDecision(value.pendingDecision)) ||
@@ -238,7 +249,7 @@ const isMonthlyReport = (value: unknown): value is MonthlyReport => {
     value.month > 12 ||
     !isStringArray(value.completedTaskIds) ||
     !isStringArray(value.businessFailedTaskIds) ||
-    !Array.isArray(value.taskResults) ||
+    !isDenseArray(value.taskResults) ||
     !value.taskResults.every(isTaskExecutionRecord) ||
     !isString(value.summary)
   ) {
@@ -285,11 +296,11 @@ export const isValidTimeEngineState = (value: unknown): value is TimeEngineState
       value.phase !== 'resolving' &&
       value.phase !== 'awaiting-decision' &&
       value.phase !== 'error-paused') ||
-    !Array.isArray(value.scheduledTasks) ||
+    !isDenseArray(value.scheduledTasks) ||
     !value.scheduledTasks.every(isValidScheduledTask) ||
-    !Array.isArray(value.monthlyReports) ||
+    !isDenseArray(value.monthlyReports) ||
     !value.monthlyReports.every(isMonthlyReport) ||
-    !Array.isArray(value.seasonArchives) ||
+    !isDenseArray(value.seasonArchives) ||
     !value.seasonArchives.every(isSeasonArchive) ||
     (value.resolution !== null && !isMonthlyResolution(value.resolution))
   ) {
