@@ -82,7 +82,7 @@ const createContest = (state: GameState): GameState => {
 
 const createExecutor = () =>
   createProblemSettingTaskExecutor(
-    createContestTaskExecutor([noipContestDefinition]),
+    createContestTaskExecutor(),
   );
 
 const advance = (state: GameState, minute: number): GameState => {
@@ -131,6 +131,7 @@ describe('contest lifecycle', () => {
     expect(instance).toMatchObject({
       id: 'noip-2027',
       definitionId: 'noip',
+      definitionSnapshot: noipContestDefinition,
       seasonId: '2027-2028',
       scheduledAt: { year: 2027, month: 11 },
       problemSettingProjectId: 'noip-problem-set-2027',
@@ -190,6 +191,7 @@ describe('contest lifecycle', () => {
     expect(instance?.status).toBe('not-held');
     expect(report).toMatchObject({
       performance: { status: 'not-held', issueCodes: ['problem-setting-not-ready'] },
+      problemSettingStatus: 'planned',
       problemSettingSnapshot: null,
       qualityAssessment: null,
     });
