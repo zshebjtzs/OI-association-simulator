@@ -10,9 +10,24 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   ...vue.configs['flat/recommended'],
   {
+    files: ['**/*.vue'],
+    languageOptions: {
+      parserOptions: {
+        parser: tseslint.parser,
+      },
+    },
+  },
+  {
     files: ['**/*.{js,ts,vue}'],
-    languageOptions: { globals: { ...globals.browser, ...globals.node } },
-    rules: { 'vue/multi-word-component-names': 'off' },
+    languageOptions: {
+      globals: {
+        ...globals.browser,
+        ...globals.node,
+      },
+    },
+    rules: {
+      'vue/multi-word-component-names': 'off',
+    },
   },
   prettier,
 );
