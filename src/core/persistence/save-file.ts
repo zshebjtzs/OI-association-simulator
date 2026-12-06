@@ -777,7 +777,7 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
       return err({ code: 'invalid-save', message: 'Version 8 save data does not match its schema.' });
     }
     current = {
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      schemaVersion: 9,
       savedAt: current.savedAt,
       gameState: upgradeV8GameState(current.gameState as Record<string, unknown>),
     };
