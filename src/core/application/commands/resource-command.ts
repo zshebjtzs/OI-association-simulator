@@ -82,5 +82,5 @@ export const executeResourceCommand = (
     return releaseResourceReservation(state, input.reservationId, input.occurredAt);
   }
 
-  return err({ code: 'invalid-command', message: \`Unknown resource command: \${input.type}\` });
+  return err({ code: 'invalid-command', message: `Unknown resource command: ${input.type}` });
 };

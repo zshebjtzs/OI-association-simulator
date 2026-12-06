@@ -72,7 +72,7 @@ export const isValidResourceState = (
   if (new Set(pools.map((pool) => pool.id)).size !== pools.length) return false;
   if (new Set(reservations.map((reservation) => reservation.id)).size !== reservations.length) return false;
   if (new Set(reservations.map((reservation) =>
-    \`\${reservation.resourcePoolId}:\${reservation.contestInstanceId}\`,
+    `${reservation.resourcePoolId}:${reservation.contestInstanceId}`,
   )).size !== reservations.length) return false;
 
   const usageByPoolMonth = new Map<string, number>();
@@ -89,7 +89,7 @@ export const isValidResourceState = (
       return false;
     }
 
-    const monthKey = \`\${pool.id}:\${contest.scheduledAt.year}-\${contest.scheduledAt.month}\`;
+    const monthKey = `${pool.id}:${contest.scheduledAt.year}-${contest.scheduledAt.month}`;
     if (reservation.status !== 'released') {
       const used = (usageByPoolMonth.get(monthKey) ?? 0) + reservation.units;
       if (!Number.isSafeInteger(used) || used > pool.capacityUnits) return false;
