@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { createNewGame } from '../../domain/new-game';
+import { createProblemSettingProject, startProblemSettingProject } from '../../domain/competition/problem-setting/engine';
+import type { ProblemSettingRules } from '../../domain/competition/problem-setting/types';
+import { executeContestCommand } from './contest-command';
+
+const rules: ProblemSettingRules = {
+  quality: {
+    skillWeight: 0.6,
+    stabilityWeight: 0.4,
+    leaderInfluence: 0.3,
+    durationBonusPerMonth: 0,
+    maxDurationBonusMonths: 2,
+    randomAmplitude: 0,
+  },
+  difficulty: { easy: 30, medium: 50, hard: 20, randomShift: 0 },
+  defects: {
+    probability: { data: 0, statement: 0, difficulty: 0, quality: 0 },
+    severityWeights: { low: 0.5, medium: 0.3, high: 0.2 },
+    stabilityMitigation: 0,
+  },
+  verification: {
+    detectionProbability: { low: 1, medium: 1, high: 1 },
+    verificationCostUnits: 1,
+    correctionCostUnits: 1,
+  },
+};
+
+const createState = () => {
+  const game = createNewGame({
+    id: 'contest-command-test',
+    createdAt: '2026-12-06T00:00:00.000Z',
+    initialTime: { year: 2027, month: 9 },
+    associationName: '赛事命令测试协会',
+    rngSeed: 123,
+    initialPersonnel: [{ id: 'setter', name: '命题人', problemSettingSkill: 80, stability: 85 }],
+  });
+  if (!game.ok) throw new Error('Test fixture creation failed.');
+  const project = createProblemSettingProject(game.value, {
+    id: 'noip-project',
+    competitionId: 'noip',
+    title: 'NOIP 命题项目',
+    teamMemberIds: ['setter'],
+    leaderId: 'setter',
+    durationMonths: 1,
+    rules,
+  }, '2026-12-06T01:00:00.000Z');
+  if (!project.ok) throw new Error(project.error.message);
+  const started = startProblemSettingProject(project.value, 'noip-project', '2026-12-06T01:01:00.000Z');
+  if (!started.ok) throw new Error(started.error.message);
+  return started.value;
+};
+
+describe('contest application commands', () => {
+  it('creates a fixed-calendar contest instance through a validated command', () => {
+    const result = executeContestCommand(createState(), {
+      type: 'contest.create-instance',
+      definitionId: 'noip',
+      instance: {
+        id: 'noip-2027',
+        seasonStartYear: 2027,
+        problemSettingProjectId: 'noip-project',
+      },
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.contests.instances[0]?.scheduledAt).toEqual({ year: 2027, month: 11 });
+    expect(result.value.timeline.scheduledTasks.find((task) => task.kind === 'system.contest.execute')).toBeDefined();
+    expect(result.value.timeline.scheduledTasks.find((task) => task.kind === 'system.contest.execute')?.dependencies).toEqual([
+      { taskId: 'problem-setting:noip-project', kind: 'hard' },
+    ]);
+  });
+
+  it('rejects malformed commands and unknown definitions', () => {
+    const state = createState();
+    expect(executeContestCommand(state, { type: 'contest.create-instance' })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-command' },
+    });
+    expect(executeContestCommand(state, {
+      type: 'contest.create-instance',
+      definitionId: 'unknown',
+      instance: { id: 'x', seasonStartYear: 2027, problemSettingProjectId: 'noip-project' },
+      occurredAt: '2026-12-06T01:01:00.000Z',
+    })).toMatchObject({
+      ok: false,
+      error: { code: 'invalid-command' },
+    });
+  });
+});

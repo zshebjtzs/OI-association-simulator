@@ -1,0 +1,346 @@
+import { err, ok, type Result } from '../../shared/result';
+import type { GameState } from '../game-state';
+import { getCoreOiCalendar, getSeasonIdentity } from '../time/types';
+import { addSystemScheduledTask } from '../time/schedule';
+import type {
+  ContestDefinition,
+  ContestInstance,
+  ContestInstanceInput,
+  ContestPostmortemReport,
+  ContestQualityAssessment,
+  ProblemSettingSnapshot,
+} from './types';
+import { isValidContestDefinition } from './validation';
+
+export type ContestError =
+  | { readonly code: 'time-not-free'; readonly message: string }
+  | { readonly code: 'invalid-timestamp'; readonly message: string }
+  | { readonly code: 'invalid-definition'; readonly message: string }
+  | { readonly code: 'invalid-instance'; readonly message: string }
+  | { readonly code: 'duplicate-instance'; readonly message: string }
+  | { readonly code: 'problem-setting-not-found'; readonly message: string }
+  | { readonly code: 'problem-setting-mismatch'; readonly message: string }
+  | { readonly code: 'problem-setting-not-started'; readonly message: string }
+  | { readonly code: 'problem-setting-too-late'; readonly message: string }
+  | { readonly code: 'calendar-entry-not-found'; readonly message: string }
+  | { readonly code: 'invalid-instance-state'; readonly message: string }
+  | { readonly code: 'instance-not-due'; readonly message: string }
+  | { readonly code: 'schedule-error'; readonly message: string };
+
+const monthIndex = (time: { readonly year: number; readonly month: number }): number =>
+  time.year * 12 + time.month;
+
+const isIsoTimestamp = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  !Number.isNaN(Date.parse(value)) &&
+  new Date(value).toISOString() === value;
+
+const snapshotProblemSetting = (project: NonNullable<GameState['competition']['problemSettingProjects'][number]>): ProblemSettingSnapshot => {
+  if (!project.result) throw new Error('A ready problem-setting project must contain a result.');
+  return {
+    projectId: project.id,
+    qualityScore: project.result.qualityScore,
+    difficultyDistribution: { ...project.result.difficultyDistribution },
+    defects: project.result.defects.map((defect) => ({ ...defect })),
+    verificationStatus: project.verificationStatus,
+    resourceCostUnits: project.resourceCostUnits,
+  };
+};
+
+const createQualityAssessment = (
+  definition: ContestDefinition,
+  snapshot: ProblemSettingSnapshot,
+): ContestQualityAssessment => {
+  const defectCounts = {
+    latent: snapshot.defects.filter((defect) => defect.status === 'latent').length,
+    discovered: snapshot.defects.filter((defect) => defect.status === 'discovered').length,
+    fixed: snapshot.defects.filter((defect) => defect.status === 'fixed').length,
+  };
+
+  const dimensions = definition.evaluationDimensions.map((dimension) => {
+    switch (dimension.source) {
+      case 'problem-setting-quality':
+        return {
+          id: dimension.id,
+          label: dimension.label,
+          evidence: { kind: 'score' as const, value: snapshot.qualityScore },
+        };
+      case 'verification-status':
+        return {
+          id: dimension.id,
+          label: dimension.label,
+          evidence: { kind: 'status' as const, value: snapshot.verificationStatus },
+        };
+      case 'defect-exposure':
+        return {
+          id: dimension.id,
+          label: dimension.label,
+          evidence: { kind: 'defect-counts' as const, ...defectCounts },
+        };
+    }
+  });
+
+  return {
+    dimensions,
+    overview: `命题质量评分 ${snapshot.qualityScore}；验题状态：${snapshot.verificationStatus}；潜在缺陷 ${defectCounts.latent} 项，已修复 ${defectCounts.fixed} 项。`,
+  };
+};
+
+export const createContestInstance = (
+  state: GameState,
+  definition: ContestDefinition,
+  input: ContestInstanceInput,
+  occurredAt: string,
+): Result<GameState, ContestError> => {
+  if (state.timeline.phase !== 'free') {
+    return err({ code: 'time-not-free', message: 'Contest instances can only be created during free management.' });
+  }
+  if (!isIsoTimestamp(occurredAt)) {
+    return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
+  }
+  if (!isValidContestDefinition(definition)) {
+    return err({ code: 'invalid-definition', message: 'Contest definition is invalid.' });
+  }
+  if (
+    typeof input.id !== 'string' ||
+    input.id.trim().length === 0 ||
+    !Number.isSafeInteger(input.seasonStartYear) ||
+    input.seasonStartYear < 1 ||
+    typeof input.problemSettingProjectId !== 'string' ||
+    input.problemSettingProjectId.trim().length === 0
+  ) {
+    return err({ code: 'invalid-instance', message: 'Contest instance input is invalid.' });
+  }
+
+  const instanceId = input.id.trim();
+  if (
+    state.contests.instances.some((instance) =>
+      instance.id === instanceId ||
+      (instance.definitionId === definition.id &&
+        instance.seasonId === `${input.seasonStartYear}-${input.seasonStartYear + 1}`),
+    )
+  ) {
+    return err({ code: 'duplicate-instance', message: 'A contest instance already exists for this ID or definition and season.' });
+  }
+
+  const project = state.competition.problemSettingProjects.find(
+    (item) => item.id === input.problemSettingProjectId.trim(),
+  );
+  if (!project) {
+    return err({ code: 'problem-setting-not-found', message: 'The linked problem-setting project does not exist.' });
+  }
+  if (project.competitionId !== definition.id) {
+    return err({ code: 'problem-setting-mismatch', message: 'The problem-setting project belongs to a different competition definition.' });
+  }
+
+  const calendarEntry = getCoreOiCalendar(input.seasonStartYear).find(
+    (entry) => entry.id === definition.calendarEntryId,
+  );
+  if (!calendarEntry) {
+    return err({ code: 'calendar-entry-not-found', message: 'The contest definition does not reference a valid core OI calendar entry.' });
+  }
+
+  const scheduledAt = { year: calendarEntry.year, month: calendarEntry.month };
+  const problemSettingTaskId = `problem-setting:${project.id}`;
+  const problemSettingTask = state.timeline.scheduledTasks.find(
+    (task) => task.id === problemSettingTaskId &&
+      task.kind === 'system.problem-setting.complete' &&
+      typeof task.payload === 'object' &&
+      task.payload !== null &&
+      !Array.isArray(task.payload) &&
+      (task.payload as { readonly projectId?: unknown }).projectId === project.id,
+  );
+  const preparationTaskMatchesProject =
+    project.status === 'working'
+      ? problemSettingTask?.status === 'planned' && problemSettingTask.outcome === null
+      : problemSettingTask?.status === 'completed' && problemSettingTask.outcome?.kind === 'completed';
+  if (!problemSettingTask || project.status === 'planned' || !preparationTaskMatchesProject) {
+    return err({
+      code: 'problem-setting-not-started',
+      message: 'The linked problem-setting project must have a matching active or completed system task before scheduling the contest.',
+    });
+  }
+  if (
+    problemSettingTask.status === 'planned' &&
+    monthIndex(problemSettingTask.due) < monthIndex(state.time)
+  ) {
+    return err({
+      code: 'problem-setting-too-late',
+      message: 'The linked problem-setting project has an overdue completion task.',
+    });
+  }
+  if (monthIndex(problemSettingTask.due) > monthIndex(scheduledAt)) {
+    return err({
+      code: 'problem-setting-too-late',
+      message: 'The linked problem-setting project is scheduled to finish after the fixed contest date.',
+    });
+  }
+
+  const seasonId = getSeasonIdentity({ year: input.seasonStartYear, month: 9 }).id;
+  const instance: ContestInstance = {
+    id: instanceId,
+    definitionId: definition.id,
+    definitionSnapshot: {
+      ...definition,
+      evaluationDimensions: definition.evaluationDimensions.map((dimension) => ({ ...dimension })),
+    },
+    seasonId,
+    seasonStartYear: input.seasonStartYear,
+    calendarEntryId: definition.calendarEntryId,
+    scheduledAt,
+    problemSettingProjectId: project.id,
+    status: 'planned',
+    resultReportId: null,
+  };
+
+  const scheduled = addSystemScheduledTask(state, {
+    id: `contest:${instance.id}`,
+    due: scheduledAt,
+    kind: 'system.contest.execute',
+    priority: 0,
+    dependencies: [{ taskId: problemSettingTaskId, kind: 'hard' }],
+    payload: { contestInstanceId: instance.id },
+  }, occurredAt);
+  if (!scheduled.ok) {
+    return err({ code: 'schedule-error', message: scheduled.error.message });
+  }
+
+  return ok({
+    ...scheduled.value,
+    contests: {
+      ...scheduled.value.contests,
+      instances: [...scheduled.value.contests.instances, instance],
+    },
+  });
+};
+
+export const executeContestInstance = (
+  state: GameState,
+  instanceId: string,
+  definition: ContestDefinition,
+  occurredAt: string,
+): Result<GameState, ContestError> => {
+  if (!isIsoTimestamp(occurredAt)) {
+    return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
+  }
+  if (!isValidContestDefinition(definition)) {
+    return err({ code: 'invalid-definition', message: 'Contest definition is invalid.' });
+  }
+
+  const instance = state.contests.instances.find((item) => item.id === instanceId);
+  if (!instance || instance.status !== 'planned' || instance.definitionId !== definition.id) {
+    return err({ code: 'invalid-instance-state', message: 'The contest instance is missing, already executed, or has a mismatched definition.' });
+  }
+  if (
+    instance.scheduledAt.year !== state.time.year ||
+    instance.scheduledAt.month !== state.time.month
+  ) {
+    return err({ code: 'instance-not-due', message: 'The contest instance is not scheduled for the current month.' });
+  }
+
+  const project = state.competition.problemSettingProjects.find(
+    (item) => item.id === instance.problemSettingProjectId,
+  );
+  if (!project) {
+    return err({ code: 'problem-setting-not-found', message: 'The linked problem-setting project no longer exists.' });
+  }
+  if (project.competitionId !== definition.id) {
+    return err({ code: 'problem-setting-mismatch', message: 'The linked problem-setting project belongs to another competition.' });
+  }
+  if (project.status === 'ready' && project.result === null) {
+    return err({ code: 'invalid-instance-state', message: 'A ready problem-setting project must contain a result.' });
+  }
+
+  const reportId = `contest-report:${instance.id}`;
+  if (state.contests.reports.some((report) => report.id === reportId)) {
+    return err({ code: 'invalid-instance-state', message: 'A postmortem report already exists for this contest instance.' });
+  }
+
+  const isExecutable = project.status === 'ready' && project.result !== null;
+
+  let status: 'completed' | 'degraded' | 'not-held';
+  let snapshot: ProblemSettingSnapshot | null = null;
+  let qualityAssessment: ContestQualityAssessment | null = null;
+  let issueCodes: string[] = [];
+  const notes: ContestPostmortemReport['notes'][number][] = [];
+
+  if (!isExecutable) {
+    status = 'not-held';
+    issueCodes = ['problem-setting-not-ready'];
+    notes.push({
+      kind: 'fact',
+      text: `关联命题项目 ${instance.problemSettingProjectId} 在计划执行时未达到可用状态。`,
+    });
+    notes.push({
+      kind: 'assessment',
+      text: '赛事未进入正常执行，未生成赛事质量评价。',
+    });
+  } else {
+    snapshot = snapshotProblemSetting(project);
+    qualityAssessment = createQualityAssessment(definition, snapshot);
+    const latentDefects = snapshot.defects.filter((defect) => defect.status === 'latent').length;
+
+    if (snapshot.verificationStatus === 'skipped') issueCodes.push('verification-skipped');
+    if (latentDefects > 0) issueCodes.push('latent-defects-present');
+
+    status = issueCodes.length > 0 ? 'degraded' : 'completed';
+    notes.push({
+      kind: 'fact',
+      text: `赛事读取了命题项目 ${project.id} 的已保存结果，命题质量评分为 ${snapshot.qualityScore}。`,
+    });
+    notes.push({
+      kind: 'fact',
+      text: `验题状态为 ${snapshot.verificationStatus}；潜在缺陷 ${latentDefects} 项，已修复缺陷 ${snapshot.defects.filter((defect) => defect.status === 'fixed').length} 项。`,
+    });
+    notes.push({
+      kind: 'assessment',
+      text: status === 'completed'
+        ? '命题成果已完成验题或无遗留潜在缺陷，赛事按计划完成。'
+        : '赛事使用了仍存在质量控制风险的命题成果，按降级完成记录。',
+    });
+    if (snapshot.verificationStatus === 'skipped' || latentDefects > 0) {
+      notes.push({
+        kind: 'inference',
+        text: '未完成验题或仍存在潜在缺陷，可能降低正式赛事中的题目可靠性；本报告保留该风险，不将其视为已修复。',
+      });
+    }
+  }
+
+  const performance = {
+    status,
+    scheduledAt: { ...instance.scheduledAt },
+    completedAt: { ...state.time },
+    issueCodes,
+  } as const;
+  const report: ContestPostmortemReport = {
+    id: reportId,
+    contestInstanceId: instance.id,
+    definitionId: instance.definitionId,
+    generatedAt: occurredAt,
+    problemSettingProjectId: instance.problemSettingProjectId,
+    problemSettingStatus: project.status,
+    problemSettingSnapshot: snapshot,
+    performance,
+    qualityAssessment,
+    longTermImpacts: [],
+    notes,
+  };
+
+  const updatedInstance: ContestInstance = {
+    ...instance,
+    status,
+    resultReportId: reportId,
+  };
+
+  return ok({
+    ...state,
+    meta: { ...state.meta, updatedAt: occurredAt },
+    contests: {
+      ...state.contests,
+      instances: state.contests.instances.map((item) =>
+        item.id === instance.id ? updatedInstance : item,
+      ),
+      reports: [...state.contests.reports, report],
+    },
+  });
+};

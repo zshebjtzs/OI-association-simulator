@@ -6,12 +6,14 @@ import type { TimeEngineState } from '../domain/time/types';
 import { isValidRngState } from '../domain/shared/rng';
 import { createInitialCompetitionState } from '../domain/competition/problem-setting/types';
 import { isValidCompetitionState } from '../domain/competition/problem-setting/validation';
+import { createInitialContestState } from '../domain/contest/types';
+import { isValidContestState } from '../domain/contest/validation';
 import { createInitialOrganizationState } from '../domain/organization/types';
 import { isValidOrganizationState } from '../domain/organization/validation';
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 3;
+export const CURRENT_SAVE_SCHEMA_VERSION = 4;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -84,7 +86,7 @@ const isValidGameStateV2 = (value: unknown): boolean => {
   );
 };
 
-const hasConsistentProblemSettingTasks = (gameState: GameState): boolean => {
+const hasConsistentProblemSettingTasks = (gameState: Pick<GameState, 'organization' | 'competition' | 'timeline'>): boolean => {
   const personnelIds = new Set(gameState.organization.personnel.map((person) => person.id));
 
   for (const project of gameState.competition.problemSettingProjects) {
@@ -151,7 +153,114 @@ const hasConsistentProblemSettingTasks = (gameState: GameState): boolean => {
   return true;
 };
 
-export const isValidGameState = (value: unknown): value is GameState => {
+const hasConsistentContestTasks = (gameState: GameState): boolean => {
+  for (const instance of gameState.contests.instances) {
+    const relatedTasks = gameState.timeline.scheduledTasks.filter((task) => {
+      if (
+        task.kind !== 'system.contest.execute' ||
+        typeof task.payload !== 'object' ||
+        task.payload === null ||
+        Array.isArray(task.payload)
+      ) {
+        return false;
+      }
+      return (task.payload as { readonly contestInstanceId?: unknown }).contestInstanceId === instance.id;
+    });
+
+    const relatedReports = gameState.contests.reports.filter(
+      (report) => report.contestInstanceId === instance.id,
+    );
+
+    if (relatedTasks.length !== 1) return false;
+    const task = relatedTasks[0];
+    if (
+      !task ||
+      task.id !== `contest:${instance.id}` ||
+      task.due.year !== instance.scheduledAt.year ||
+      task.due.month !== instance.scheduledAt.month ||
+      task.dependencies.length !== 1 ||
+      task.dependencies[0]?.kind !== 'hard' ||
+      task.dependencies[0]?.taskId !== `problem-setting:${instance.problemSettingProjectId}`
+    ) {
+      return false;
+    }
+
+    if (instance.status === 'planned') {
+      if (task.status !== 'planned' || task.outcome !== null || instance.resultReportId !== null || relatedReports.length !== 0) {
+        return false;
+      }
+    } else {
+      if (relatedReports.length !== 1 || instance.resultReportId === null) return false;
+      const report = relatedReports[0];
+      const reportDimensionsMatch =
+        report?.qualityAssessment === null ||
+        (report?.qualityAssessment !== null &&
+          report?.qualityAssessment !== undefined &&
+          report.qualityAssessment.dimensions.length === instance.definitionSnapshot.evaluationDimensions.length &&
+          report.qualityAssessment.dimensions.every((dimension, index) => {
+            const definition = instance.definitionSnapshot.evaluationDimensions[index];
+            return definition !== undefined &&
+              dimension.id === definition.id &&
+              dimension.label === definition.label;
+          }));
+      if (
+        !report ||
+        !reportDimensionsMatch ||
+        report.id !== instance.resultReportId ||
+        report.definitionId !== instance.definitionId ||
+        report.problemSettingProjectId !== instance.problemSettingProjectId ||
+        (report.problemSettingSnapshot !== null &&
+          report.problemSettingSnapshot.projectId !== instance.problemSettingProjectId) ||
+        report.problemSettingStatus !== gameState.competition.problemSettingProjects.find(
+          (project) => project.id === instance.problemSettingProjectId,
+        )?.status ||
+        report.performance.scheduledAt.year !== instance.scheduledAt.year ||
+        report.performance.scheduledAt.month !== instance.scheduledAt.month ||
+        report.performance.completedAt.year !== instance.scheduledAt.year ||
+        report.performance.completedAt.month !== instance.scheduledAt.month ||
+        report.performance.status !== instance.status ||
+        (instance.status === 'not-held'
+          ? task.status !== 'business-failed' || task.outcome?.kind !== 'business-failed'
+          : task.status !== 'completed' || task.outcome?.kind !== 'completed')
+      ) {
+        return false;
+      }
+    }
+
+    const project = gameState.competition.problemSettingProjects.find(
+      (item) => item.id === instance.problemSettingProjectId,
+    );
+    if (!project || project.competitionId !== instance.definitionId) return false;
+  }
+
+  for (const task of gameState.timeline.scheduledTasks) {
+    if (task.kind !== 'system.contest.execute') continue;
+    if (
+      typeof task.payload !== 'object' ||
+      task.payload === null ||
+      Array.isArray(task.payload)
+    ) {
+      return false;
+    }
+    const instanceId = (task.payload as { readonly contestInstanceId?: unknown }).contestInstanceId;
+    if (
+      typeof instanceId !== 'string' ||
+      !gameState.contests.instances.some((instance) => instance.id === instanceId) ||
+      task.id !== `contest:${instanceId}`
+    ) {
+      return false;
+    }
+  }
+
+  return gameState.contests.reports.every((report) => {
+    const instance = gameState.contests.instances.find(
+      (item) => item.id === report.contestInstanceId,
+    );
+    return instance !== undefined && instance.resultReportId === report.id;
+  });
+};
+
+const isValidGameStateV3 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
     !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'rng']) ||
@@ -163,16 +272,39 @@ export const isValidGameState = (value: unknown): value is GameState => {
     return false;
   }
 
-  const gameState = value as unknown as GameState;
-  const timeline = gameState.timeline;
-  const gameTime = gameState.time;
-  const resolution = timeline.resolution;
+  const gameState = value as unknown as Pick<GameState, 'time' | 'timeline' | 'organization' | 'competition'>;
+  const resolution = gameState.timeline.resolution;
   const timelineMatchesGameTime =
     resolution === null ||
-    (resolution.targetTime.year === gameTime.year &&
-      resolution.targetTime.month === gameTime.month);
+    (resolution.targetTime.year === gameState.time.year &&
+      resolution.targetTime.month === gameState.time.month);
 
   return timelineMatchesGameTime && hasConsistentProblemSettingTasks(gameState);
+};
+
+export const isValidGameState = (value: unknown): value is GameState => {
+  if (
+    !isPlainRecord(value) ||
+    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+    !hasValidCoreFields(value) ||
+    !isValidTimeEngineState(value.timeline) ||
+    !isValidOrganizationState(value.organization) ||
+    !isValidCompetitionState(value.competition) ||
+    !isValidContestState(value.contests)
+  ) {
+    return false;
+  }
+
+  const gameState = value as unknown as GameState;
+  const resolution = gameState.timeline.resolution;
+  const timelineMatchesGameTime =
+    resolution === null ||
+    (resolution.targetTime.year === gameState.time.year &&
+      resolution.targetTime.month === gameState.time.month);
+
+  return timelineMatchesGameTime &&
+    hasConsistentProblemSettingTasks(gameState) &&
+    hasConsistentContestTasks(gameState);
 };
 
 const isValidSaveEnvelope = (value: unknown, version: number): value is Record<string, unknown> =>
@@ -195,8 +327,14 @@ const isValidSaveFileV1 = (value: unknown): value is {
 const isValidSaveFileV2 = (value: unknown): value is {
   readonly schemaVersion: 2;
   readonly savedAt: string;
-  readonly gameState: Omit<GameState, 'organization' | 'competition'>;
+  readonly gameState: Omit<GameState, 'organization' | 'competition' | 'contests'>;
 } => isValidSaveEnvelope(value, 2) && isValidGameStateV2(value.gameState);
+
+const isValidSaveFileV3 = (value: unknown): value is {
+  readonly schemaVersion: 3;
+  readonly savedAt: string;
+  readonly gameState: Omit<GameState, 'contests'>;
+} => isValidSaveEnvelope(value, 3) && isValidGameStateV3(value.gameState);
 
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
@@ -217,8 +355,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
 
 /**
  * Ordered migrations:
- * v1 adds the monthly timeline; v2 adds empty organization and competition roots.
- * No initial personnel, resources, or business projects are invented.
+ * v1 adds the monthly timeline; v2 adds organization and problem-setting roots;
+ * v3 adds the contest root. Migrations never invent personnel, contests, or results.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -248,12 +386,27 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
     }
 
     current = {
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      schemaVersion: 3,
       savedAt: current.savedAt,
       gameState: {
         ...current.gameState,
         organization: createInitialOrganizationState(),
         competition: createInitialCompetitionState(),
+      },
+    };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 3) {
+    if (!isValidSaveFileV3(current)) {
+      return err({ code: 'invalid-save', message: 'Version 3 save data does not match its schema.' });
+    }
+
+    current = {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: current.savedAt,
+      gameState: {
+        ...current.gameState,
+        contests: createInitialContestState(),
       },
     };
   }
