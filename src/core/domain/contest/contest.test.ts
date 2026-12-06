@@ -942,11 +942,14 @@ describe('contest lifecycle', () => {
       void resourceRequirements;
       return { ...instance, definitionSnapshot: legacyDefinition };
     });
+    const { capacityOverrides, ...legacyResources } = scheduled.resources;
+    void capacityOverrides;
     const legacySave = {
       schemaVersion: 12,
       savedAt: '2026-12-06T01:04:00.000Z',
       gameState: {
         ...scheduled,
+        resources: legacyResources,
         contests: { ...scheduled.contests, instances: legacyInstances as never },
       },
     };
