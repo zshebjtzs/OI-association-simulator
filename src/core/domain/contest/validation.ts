@@ -54,17 +54,26 @@ const isEvaluationDimensionDefinition = (
   isNonEmptyString(value.label) &&
   evaluationSources.includes(value.source as (typeof evaluationSources)[number]);
 
-export const isValidContestDefinition = (value: unknown): value is ContestDefinition =>
-  isRecord(value) &&
-  hasExactKeys(value, ['id', 'name', 'calendarEntryId', 'evaluationDimensions']) &&
-  isNonEmptyString(value.id) &&
-  isNonEmptyString(value.name) &&
-  isNonEmptyString(value.calendarEntryId) &&
-  isDenseArray(value.evaluationDimensions) &&
-  value.evaluationDimensions.length >= 2 &&
-  value.evaluationDimensions.every(isEvaluationDimensionDefinition) &&
-  new Set(value.evaluationDimensions.map((dimension) => dimension.id)).size === value.evaluationDimensions.length &&
-  new Set(value.evaluationDimensions.map((dimension) => dimension.source)).size === value.evaluationDimensions.length;
+export const isValidContestDefinition = (value: unknown): value is ContestDefinition => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ['id', 'name', 'calendarEntryId', 'evaluationDimensions']) ||
+    !isNonEmptyString(value.id) ||
+    !isNonEmptyString(value.name) ||
+    !isNonEmptyString(value.calendarEntryId) ||
+    !isDenseArray(value.evaluationDimensions) ||
+    value.evaluationDimensions.length < 2 ||
+    !value.evaluationDimensions.every(isEvaluationDimensionDefinition)
+  ) {
+    return false;
+  }
+
+  const dimensions = value.evaluationDimensions as ContestEvaluationDimensionDefinition[];
+  return (
+    new Set(dimensions.map((dimension) => dimension.id)).size === dimensions.length &&
+    new Set(dimensions.map((dimension) => dimension.source)).size === dimensions.length
+  );
+};
 
 const isContestInstance = (value: unknown): value is ContestInstance => {
   if (
@@ -150,7 +159,8 @@ const isProblemSettingSnapshot = (value: unknown): value is ProblemSettingSnapsh
     return false;
   }
 
-  return new Set(value.defects.map((defect: unknown) => (defect as { readonly id: string }).id)).size === value.defects.length;
+  const defects = value.defects as readonly { readonly id: string }[];
+  return new Set(defects.map((defect) => defect.id)).size === defects.length;
 };
 
 const isQualityDimension = (value: unknown): value is ContestQualityDimension => {
@@ -183,14 +193,21 @@ const isQualityDimension = (value: unknown): value is ContestQualityDimension =>
     );
 };
 
-const isQualityAssessment = (value: unknown): value is ContestQualityAssessment =>
-  isRecord(value) &&
-  hasExactKeys(value, ['dimensions', 'overview']) &&
-  isDenseArray(value.dimensions) &&
-  value.dimensions.length >= 2 &&
-  value.dimensions.every(isQualityDimension) &&
-  new Set(value.dimensions.map((dimension) => dimension.id)).size === value.dimensions.length &&
-  isNonEmptyString(value.overview);
+const isQualityAssessment = (value: unknown): value is ContestQualityAssessment => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ['dimensions', 'overview']) ||
+    !isDenseArray(value.dimensions) ||
+    value.dimensions.length < 2 ||
+    !value.dimensions.every(isQualityDimension) ||
+    !isNonEmptyString(value.overview)
+  ) {
+    return false;
+  }
+
+  const dimensions = value.dimensions as readonly ContestQualityDimension[];
+  return new Set(dimensions.map((dimension) => dimension.id)).size === dimensions.length;
+};
 
 const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   if (
@@ -251,14 +268,24 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   );
 };
 
-export const isValidContestState = (value: unknown): value is ContestState =>
-  isRecord(value) &&
-  hasExactKeys(value, ['instances', 'reports']) &&
-  isDenseArray(value.instances) &&
-  value.instances.every(isContestInstance) &&
-  new Set(value.instances.map((instance) => instance.id)).size === value.instances.length &&
-  new Set(value.instances.map((instance) => `${instance.definitionId}:${instance.seasonId}`)).size === value.instances.length &&
-  isDenseArray(value.reports) &&
-  value.reports.every(isContestReport) &&
-  new Set(value.reports.map((report) => report.id)).size === value.reports.length &&
-  new Set(value.reports.map((report) => report.contestInstanceId)).size === value.reports.length;
+export const isValidContestState = (value: unknown): value is ContestState => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ['instances', 'reports']) ||
+    !isDenseArray(value.instances) ||
+    !value.instances.every(isContestInstance) ||
+    !isDenseArray(value.reports) ||
+    !value.reports.every(isContestReport)
+  ) {
+    return false;
+  }
+
+  const instances = value.instances as readonly ContestInstance[];
+  const reports = value.reports as readonly ContestPostmortemReport[];
+  return (
+    new Set(instances.map((instance) => instance.id)).size === instances.length &&
+    new Set(instances.map((instance) => `${instance.definitionId}:${instance.seasonId}`)).size === instances.length &&
+    new Set(reports.map((report) => report.id)).size === reports.length &&
+    new Set(reports.map((report) => report.contestInstanceId)).size === reports.length
+  );
+};
