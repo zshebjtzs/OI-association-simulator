@@ -142,6 +142,7 @@ export const createContestInstance = (
     definitionId: definition.id,
     seasonId,
     seasonStartYear: input.seasonStartYear,
+    calendarEntryId: definition.calendarEntryId,
     scheduledAt,
     problemSettingProjectId: project.id,
     status: 'planned',
