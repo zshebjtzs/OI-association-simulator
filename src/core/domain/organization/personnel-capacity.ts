@@ -82,7 +82,7 @@ export const hasPersonnelStaffingShortfall = (
     ? [time]
     : [...new Map(contests.instances
       .filter((instance) => instance.status === 'planned')
-      .map((instance) => [monthIndex(instance.scheduledAt), instance.scheduledAt])).values()];
+      .map((instance) => [monthIndex(instance.scheduledAt), instance.scheduledAt] as const)).values()];
   return months.some((month) => {
     const capacity = getPersonnelCapacityForMonth(organization, month);
     return capacity.members.some((member) =>

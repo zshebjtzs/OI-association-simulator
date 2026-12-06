@@ -198,7 +198,7 @@ const isContestInstance = (value: unknown): value is ContestInstance => {
     !isGameTime(value.scheduledAt) ||
     !isNonEmptyString(value.problemSettingProjectId) ||
     !isDenseArray(value.staffingAssignments) || !value.staffingAssignments.every(isContestStaffingAssignment) ||
-    new Set(value.staffingAssignments.map((item) => `${(item as { personnelId: string }).personnelId}:${(item as { role: string }).role}`)).size !== value.staffingAssignments.length ||
+    new Set(value.staffingAssignments.map((item) => JSON.stringify([(item as { personnelId: string }).personnelId, (item as { role: string }).role]))).size !== value.staffingAssignments.length ||
     !['planned', 'completed', 'degraded', 'not-held'].includes(String(value.status)) ||
     (value.resultReportId !== null && !isNonEmptyString(value.resultReportId))
   ) {
@@ -539,6 +539,7 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
         !isRecord(instance.definitionSnapshot.experienceRules)) return instance;
     return {
       ...instance,
+      staffingAssignments: [],
       definitionSnapshot: {
         ...instance.definitionSnapshot,
         resourceRequirements: [],
@@ -572,6 +573,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
     if (!isRecord(instance) || !isRecord(instance.definitionSnapshot)) return instance;
     return {
       ...instance,
+      staffingAssignments: [],
       definitionSnapshot: {
         ...instance.definitionSnapshot,
         resourceRequirements: [],

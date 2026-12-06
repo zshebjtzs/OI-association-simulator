@@ -525,7 +525,7 @@ const upgradeV17GameState = (value: Record<string, unknown>): Record<string, unk
 
 const isValidGameStateV17 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.organization) || !isPlainRecord(value.contests) ||
-      !Array.isArray(value.contests.instances) || Object.hasOwn(value.organization, 'personnelContestRoleProfiles') ||
+      !Array.isArray(value.organization.personnel) || !Array.isArray(value.contests.instances) || Object.hasOwn(value.organization, 'personnelContestRoleProfiles') ||
       value.contests.instances.some((instance) => !isPlainRecord(instance) || Object.hasOwn(instance, 'staffingAssignments'))) return false;
   return isValidGameState(upgradeV17GameState(value));
 };
@@ -720,7 +720,9 @@ const hasConsistentPersonnelStaffing = (gameState: GameState): boolean => {
       if (instance.status !== 'planned') continue;
       if (!rolesByPersonnel.get(assignment.personnelId)?.has(assignment.role)) return false;
       const key = `${assignment.personnelId}:${instance.scheduledAt.year}-${instance.scheduledAt.month}`;
-      loads.set(key, (loads.get(key) ?? 0) + assignment.units);
+      const nextLoad = (loads.get(key) ?? 0) + assignment.units;
+      if (!Number.isSafeInteger(nextLoad)) return false;
+      loads.set(key, nextLoad);
     }
   }
   for (const [key, load] of loads) {
