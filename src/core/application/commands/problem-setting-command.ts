@@ -41,6 +41,19 @@ export type ProblemSettingCommandError =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
+  const actual = Reflect.ownKeys(value);
+  return actual.length === keys.length &&
+    actual.every((key) => typeof key === 'string' && keys.includes(key));
+};
+
+const isDenseStringArray = (value: unknown): value is readonly string[] =>
+  Array.isArray(value) &&
+  Reflect.ownKeys(value).length === value.length + 1 &&
+  Object.keys(value).length === value.length &&
+  Array.from({ length: value.length }, (_, index) => Object.hasOwn(value, index)).every(Boolean) &&
+  value.every((item) => typeof item === 'string');
+
 export const executeProblemSettingCommand = (
   state: GameState,
   input: unknown,
@@ -53,11 +66,19 @@ export const executeProblemSettingCommand = (
     case 'problem-setting.create': {
       if (
         !isRecord(input.project) ||
+        !hasExactKeys(input.project, [
+          'id',
+          'competitionId',
+          'title',
+          'teamMemberIds',
+          'leaderId',
+          'durationMonths',
+          'rules',
+        ]) ||
         typeof input.project.id !== 'string' ||
         typeof input.project.competitionId !== 'string' ||
         typeof input.project.title !== 'string' ||
-        !Array.isArray(input.project.teamMemberIds) ||
-        !input.project.teamMemberIds.every((id) => typeof id === 'string') ||
+        !isDenseStringArray(input.project.teamMemberIds) ||
         typeof input.project.leaderId !== 'string' ||
         typeof input.project.durationMonths !== 'number' ||
         !Number.isSafeInteger(input.project.durationMonths) ||
