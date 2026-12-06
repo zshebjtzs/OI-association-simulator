@@ -227,3 +227,20 @@ Before merging a feature:
 - Are ordinary content definitions data-driven where appropriate?
 - Does the feature create a meaningful player decision and explain its outcome?
 - Does it respect the organizational resilience and anti-dominant-strategy principles in Issues #9 and #18?
+
+
+## 12. Contest resource requirements
+
+Contest definitions declare abstract resource requirements by category (`personnel`, `equipment`, `venue`). A contest instance freezes these requirements in its definition snapshot so later template changes cannot rewrite an existing contest's preparation contract.
+
+Resource pools remain independently managed in `ResourcesState`. Players reserve capacity for a planned contest through resource commands. A requirement may be covered by reservations from multiple pools of the same category; released reservations and reservations from other categories do not count.
+
+At execution time, the contest domain compares the frozen requirements with active reservations:
+- Fully covered requirements allow the existing contest simulation to proceed.
+- Any shortfall creates a normal `not-held` business result with `resources-not-ready`; it must not pause the monthly engine.
+- The postmortem records required, reserved, and missing abstract units by category.
+- Reservations are released for `not-held` outcomes and fulfilled for completed/degraded outcomes.
+
+Capacity units are abstract, configurable game parameters. They do not claim a direct conversion to real staff headcount, computers, seats, or venue size. The first NOIP values are prototype defaults, not final balance rules.
+
+Save schema v13 adds `resourceRequirements` to contest definition snapshots. The v12 → v13 migration assigns an empty list to historical snapshots rather than inferring past demand.

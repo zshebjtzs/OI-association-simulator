@@ -8,6 +8,12 @@ export const noipContestDefinition: ContestDefinition = {
   id: 'noip',
   name: '全国青少年信息学奥林匹克联赛（NOIP）',
   calendarEntryId: 'noip',
+  // Abstract prototype capacity units; balance values are intentionally configurable.
+  resourceRequirements: [
+    { kind: 'personnel', units: 2 },
+    { kind: 'equipment', units: 1 },
+    { kind: 'venue', units: 1 },
+  ],
   evaluationDimensions: [
     { id: 'problem-setting-quality', label: '命题质量', source: 'problem-setting-quality' },
     { id: 'verification-status', label: '质量控制', source: 'verification-status' },

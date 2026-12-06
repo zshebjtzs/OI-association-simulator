@@ -57,10 +57,16 @@ export interface ContestExperienceRules {
   readonly maxRiskReduction: number;
 }
 
+export interface ContestResourceRequirement {
+  readonly kind: 'personnel' | 'equipment' | 'venue';
+  readonly units: number;
+}
+
 export interface ContestDefinition {
   readonly id: string;
   readonly name: string;
   readonly calendarEntryId: string;
+  readonly resourceRequirements: readonly ContestResourceRequirement[];
   readonly evaluationDimensions: readonly ContestEvaluationDimensionDefinition[];
   readonly riskRules: ContestRiskRules;
   readonly experienceRules: ContestExperienceRules;

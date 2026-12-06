@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createContestTaskExecutor } from '../../application/tasks/contest-task';
 import { createProblemSettingTaskExecutor } from '../../application/tasks/problem-setting-task';
 import { executeContestCommand } from './contest-command';
+import { executeResourceCommand } from './resource-command';
 import { executeCooperationCommand } from './cooperation-command';
 import { executeCooperationOutcomeCommand } from './cooperation-outcome-command';
 import { executeFinanceCommand } from './finance-command';
@@ -12,6 +13,7 @@ import { advanceMonth } from '../../domain/time/engine';
 import { createProblemSettingProject, startProblemSettingProject, verifyProblemSettingProject } from '../../domain/competition/problem-setting/engine';
 import type { ProblemSettingRules } from '../../domain/competition/problem-setting/types';
 import { createSaveFile, deserializeSaveFile, serializeSaveFile } from '../../persistence/save-file';
+import { noipContestDefinition } from '../../../data/competitions/noip';
 
 const rules: ProblemSettingRules = {
   quality: { skillWeight: 0.7, stabilityWeight: 0.3, leaderInfluence: 0.5, durationBonusPerMonth: 0, maxDurationBonusMonths: 2, randomAmplitude: 0 },
@@ -40,6 +42,29 @@ const createOpportunityState = (): GameState => {
     occurredAt: '2026-12-06T01:03:00.000Z',
   });
   if (!scheduled.ok) throw new Error(scheduled.error.message);
+  let prepared = scheduled.value;
+  for (const [index, requirement] of noipContestDefinition.resourceRequirements.entries()) {
+    const poolId = `noip-${requirement.kind}-pool`;
+    const created = executeResourceCommand(prepared, {
+      type: 'resource.create-pool',
+      id: poolId,
+      kind: requirement.kind,
+      name: `NOIP ${requirement.kind} capacity`,
+      capacityUnits: requirement.units,
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    if (!created.ok) throw new Error(created.error.message);
+    const reserved = executeResourceCommand(created.value, {
+      type: 'resource.reserve-for-contest',
+      reservationId: `noip-${requirement.kind}-reservation`,
+      resourcePoolId: poolId,
+      contestInstanceId: 'noip-2027',
+      units: requirement.units,
+      occurredAt: `2026-12-06T01:03:${String(11 + index).padStart(2, '0')}.000Z`,
+    });
+    if (!reserved.ok) throw new Error(reserved.error.message);
+    prepared = reserved.value;
+  }
   const executor = createProblemSettingTaskExecutor(createContestTaskExecutor());
   const advance = (state: GameState, minute: number): GameState => {
     const result = advanceMonth(state, `2026-12-06T01:${String(minute).padStart(2, '0')}:00.000Z`, executor);
@@ -164,7 +189,7 @@ describe('cooperation opportunity commands', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(12);
+    expect(migrated.value.schemaVersion).toBe(13);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'available', decidedAt: null, resolvedAt: null,
     });
@@ -205,7 +230,7 @@ describe('cooperation opportunity commands', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(12);
+    expect(migrated.value.schemaVersion).toBe(13);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'pursuing',
       decidedAt: '2026-12-06T01:07:00.000Z',
