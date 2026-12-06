@@ -15,7 +15,7 @@ import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizati
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 16;
+export const CURRENT_SAVE_SCHEMA_VERSION = 17;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -499,6 +499,26 @@ const upgradeV13GameState = (value: Record<string, unknown>): Record<string, unk
   };
 };
 
+const upgradeV16GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const contests = value.contests as Record<string, unknown>;
+  return {
+    ...value,
+    contests: {
+      ...contests,
+      instances: (contests.instances as Array<Record<string, unknown>>).map((instance) => ({ ...instance, definitionSnapshot: { ...(instance.definitionSnapshot as Record<string, unknown>), demandRules: { expectedParticipants: 0, maxDeviation: 0 } } })),
+      reports: (contests.reports as Array<Record<string, unknown>>).map((report) => ({ ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null } })),
+    },
+  };
+};
+
+const isValidGameStateV16 = (value: unknown): boolean => {
+  if (!isPlainRecord(value) || !isPlainRecord(value.resources) || !hasExactKeys(value.resources, ['pools', 'reservations', 'capacityOverrides', 'personnelSupplyMode']) ||
+      !isPlainRecord(value.contests) || !Array.isArray(value.contests.instances) || !Array.isArray(value.contests.reports) ||
+      value.contests.instances.some((instance) => !isPlainRecord(instance) || !isPlainRecord(instance.definitionSnapshot) || Object.hasOwn(instance.definitionSnapshot, 'demandRules')) ||
+      value.contests.reports.some((report) => !isPlainRecord(report) || Object.hasOwn(report, 'participation'))) return false;
+  return isValidGameState(upgradeV16GameState(value));
+};
+
 const isValidGameStateV13 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
@@ -508,7 +528,7 @@ const isValidGameStateV13 = (value: unknown): boolean => {
     !isPlainRecord(value.organization) ||
     !isValidOrganizationStateV14(value.organization)
   ) return false;
-  return isValidGameState(upgradeV15GameState(upgradeV14GameState(upgradeV13GameState(value))));
+  return isValidGameStateV16(upgradeV15GameState(upgradeV14GameState(upgradeV13GameState(value))));
 };
 
 const upgradeV14GameState = (value: Record<string, unknown>): Record<string, unknown> => {
@@ -535,12 +555,12 @@ const upgradeV15GameState = (value: Record<string, unknown>): Record<string, unk
 const isValidGameStateV14 = (value: unknown): boolean =>
   isPlainRecord(value) && isPlainRecord(value.organization) &&
   isValidOrganizationStateV14(value.organization) &&
-  isValidGameState(upgradeV15GameState(upgradeV14GameState(value)));
+  isValidGameStateV16(upgradeV15GameState(upgradeV14GameState(value)));
 
 const isValidGameStateV15 = (value: unknown): boolean =>
   isPlainRecord(value) && isPlainRecord(value.resources) &&
   hasExactKeys(value.resources, ['pools', 'reservations', 'capacityOverrides']) &&
-  isValidGameState(upgradeV15GameState(value));
+  isValidGameStateV16(upgradeV15GameState(value));
 
 const isValidGameStateV4 = (value: unknown): boolean => {
   if (
@@ -792,6 +812,10 @@ const isValidSaveFileV15 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 15) &&
   isValidGameStateV15((value as { gameState: unknown }).gameState);
 
+const isValidSaveFileV16 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 16) &&
+  isValidGameStateV16((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -820,7 +844,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v12 adds resource requirement snapshots as empty arrays without inferring historical contest demand;
  * v13 adds an empty monthly resource-capacity override list without inferring historical supply;
  * v14 adds zero-capacity personnel service profiles without inferring historical operational ability;
- * v15 adds personnel supply source mode while preserving historical manual resource semantics.
+ * v15 adds personnel service profiles; v16 adds personnel supply source mode;
+ * v17 adds contest demand rules and participation facts, marking historical counts unavailable.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -1027,7 +1052,12 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
 
   if (isPlainRecord(current) && current.schemaVersion === 15) {
     if (!isValidSaveFileV15(current)) return err({ code: 'invalid-save', message: 'Version 15 save data does not match its schema.' });
-    current = { schemaVersion: CURRENT_SAVE_SCHEMA_VERSION, savedAt: current.savedAt, gameState: upgradeV15GameState(current.gameState as Record<string, unknown>) };
+    current = { schemaVersion: 16, savedAt: current.savedAt, gameState: upgradeV15GameState(current.gameState as Record<string, unknown>) };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 16) {
+    if (!isValidSaveFileV16(current)) return err({ code: 'invalid-save', message: 'Version 16 save data does not match its schema.' });
+    current = { schemaVersion: 17, savedAt: current.savedAt, gameState: upgradeV16GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {

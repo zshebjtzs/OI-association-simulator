@@ -14,6 +14,8 @@ export const noipContestDefinition: ContestDefinition = {
     { kind: 'equipment', units: 1 },
     { kind: 'venue', units: 1 },
   ],
+  // Prototype gameplay parameters, not a claim about real NOIP enrollment.
+  demandRules: { expectedParticipants: 1000, maxDeviation: 200 },
   evaluationDimensions: [
     { id: 'problem-setting-quality', label: '命题质量', source: 'problem-setting-quality' },
     { id: 'verification-status', label: '质量控制', source: 'verification-status' },
