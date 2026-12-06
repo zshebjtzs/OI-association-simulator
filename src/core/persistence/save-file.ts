@@ -8,11 +8,11 @@ import { createInitialCompetitionState } from '../domain/competition/problem-set
 import { isValidCompetitionState } from '../domain/competition/problem-setting/validation';
 import { createInitialContestState } from '../domain/contest/types';
 import { isValidContestState, isValidContestStateV4, isValidContestStateV5 } from '../domain/contest/validation';
-import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizationStateV5, isValidOrganizationStateV6 } from '../domain/organization/validation';
+import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizationStateV5, isValidOrganizationStateV6, isValidOrganizationStateV7 } from '../domain/organization/validation';
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 7;
+export const CURRENT_SAVE_SCHEMA_VERSION = 8;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -359,7 +359,28 @@ const isValidGameStateV6 = (value: unknown): boolean => {
       !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
       !hasValidCoreFields(value) || !isValidTimeEngineState(value.timeline) ||
       !isValidOrganizationStateV6(value.organization) || !isValidCompetitionState(value.competition)) return false;
-  return isValidGameState(upgradeV6GameState(value));
+  return isValidGameStateV7(upgradeV6GameState(value));
+};
+
+const upgradeV7GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const legacyOrganization = isPlainRecord(value.organization) ? value.organization : {};
+  const opportunities = Array.isArray(legacyOrganization.cooperationOpportunities)
+    ? legacyOrganization.cooperationOpportunities.map((item) =>
+        isPlainRecord(item) ? { ...item, decidedAt: null } : item,
+      )
+    : legacyOrganization.cooperationOpportunities;
+  return {
+    ...value,
+    organization: { ...legacyOrganization, cooperationOpportunities: opportunities },
+  };
+};
+
+const isValidGameStateV7 = (value: unknown): boolean => {
+  if (!isPlainRecord(value) ||
+      !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+      !hasValidCoreFields(value) || !isValidTimeEngineState(value.timeline) ||
+      !isValidOrganizationStateV7(value.organization) || !isValidCompetitionState(value.competition)) return false;
+  return isValidGameState(upgradeV7GameState(value));
 };
 
 const isValidGameStateV4 = (value: unknown): boolean => {
@@ -505,6 +526,12 @@ const isValidSaveFileV6 = (value: unknown): value is {
   readonly gameState: Record<string, unknown>;
 } => isValidSaveEnvelope(value, 6) && isValidGameStateV6((value as { gameState: unknown }).gameState);
 
+const isValidSaveFileV7 = (value: unknown): value is {
+  readonly schemaVersion: 7;
+  readonly savedAt: string;
+  readonly gameState: Record<string, unknown>;
+} => isValidSaveEnvelope(value, 7) && isValidGameStateV7((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -525,7 +552,7 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
 /**
  * Ordered migrations:
  * v1 adds the monthly timeline; v2 adds organization and problem-setting roots;
- * v3 adds the contest root; v6 adds external influence history without inventing past outcomes.
+ * v3 adds the contest root; v6 adds external influence; v7 adds opportunity decision metadata without inventing decisions.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -636,9 +663,20 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
       return err({ code: 'invalid-save', message: 'Version 6 save data does not match its schema.' });
     }
     current = {
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      schemaVersion: 7,
       savedAt: current.savedAt,
       gameState: upgradeV6GameState(current.gameState as Record<string, unknown>),
+    };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 7) {
+    if (!isValidSaveFileV7(current)) {
+      return err({ code: 'invalid-save', message: 'Version 7 save data does not match its schema.' });
+    }
+    current = {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: current.savedAt,
+      gameState: upgradeV7GameState(current.gameState as Record<string, unknown>),
     };
   }
 

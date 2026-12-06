@@ -539,6 +539,7 @@ export const executeContestInstance = (
         category: 'general',
         recognitionValue: externalImpact.recognitionValue,
         status: 'available',
+        decidedAt: null,
       }] : state.organization.cooperationOpportunities,
     },
     rng: riskRng ?? state.rng,
