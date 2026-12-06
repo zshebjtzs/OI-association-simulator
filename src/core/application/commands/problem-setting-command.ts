@@ -8,6 +8,7 @@ import {
 } from '../../domain/competition/problem-setting/engine';
 import type { ProblemSettingError } from '../../domain/competition/problem-setting/engine';
 import type { ProblemSettingProjectInput } from '../../domain/competition/problem-setting/types';
+import { isValidProblemSettingRules } from '../../domain/competition/problem-setting/validation';
 
 export type ProblemSettingCommand =
   | {
@@ -52,7 +53,15 @@ export const executeProblemSettingCommand = (
     case 'problem-setting.create': {
       if (
         !isRecord(input.project) ||
+        typeof input.project.id !== 'string' ||
+        typeof input.project.competitionId !== 'string' ||
+        typeof input.project.title !== 'string' ||
         !Array.isArray(input.project.teamMemberIds) ||
+        !input.project.teamMemberIds.every((id) => typeof id === 'string') ||
+        typeof input.project.leaderId !== 'string' ||
+        typeof input.project.durationMonths !== 'number' ||
+        !Number.isSafeInteger(input.project.durationMonths) ||
+        !isValidProblemSettingRules(input.project.rules) ||
         typeof input.occurredAt !== 'string'
       ) {
         return err({
