@@ -5,6 +5,7 @@ import type {
   DefectType,
   DifficultyDistribution,
   VerificationStatus,
+  ProblemSettingStatus,
 } from '../competition/problem-setting/types';
 
 export type ContestOutcomeStatus = 'completed' | 'degraded' | 'not-held';
@@ -107,7 +108,7 @@ export interface ContestPostmortemReport {
   readonly definitionId: string;
   readonly generatedAt: string;
   readonly problemSettingProjectId: string;
-  readonly problemSettingStatus: 'planned' | 'working' | 'awaiting-verification' | 'awaiting-corrections' | 'ready' | null;
+  readonly problemSettingStatus: ProblemSettingStatus;
   readonly problemSettingSnapshot: ProblemSettingSnapshot | null;
   readonly performance: ContestPerformance;
   readonly qualityAssessment: ContestQualityAssessment | null;
