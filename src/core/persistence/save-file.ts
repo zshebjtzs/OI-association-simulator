@@ -16,8 +16,19 @@ export type SaveError =
   | { readonly code: 'invalid-json'; readonly message: string }
   | { readonly code: 'unsupported-version'; readonly message: string };
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
+const isPlainRecord = (value: unknown): value is Record<string, unknown> => {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+};
+
+const hasExactKeys = (value: Record<string, unknown>, expected: readonly string[]): boolean => {
+  const actual = Reflect.ownKeys(value);
+  return (
+    actual.length === expected.length &&
+    actual.every((key) => typeof key === 'string' && expected.includes(key))
+  );
+};
 
 const isIsoDate = (value: unknown): value is string =>
   typeof value === 'string' &&
@@ -25,7 +36,16 @@ const isIsoDate = (value: unknown): value is string =>
   new Date(value).toISOString() === value;
 
 export const isValidGameState = (value: unknown): value is GameState => {
-  if (!isRecord(value) || !isRecord(value.meta) || !isRecord(value.association)) return false;
+  if (
+    !isPlainRecord(value) ||
+    !hasExactKeys(value, ['meta', 'time', 'association', 'rng']) ||
+    !isPlainRecord(value.meta) ||
+    !hasExactKeys(value.meta, ['id', 'createdAt', 'updatedAt']) ||
+    !isPlainRecord(value.association) ||
+    !hasExactKeys(value.association, ['name'])
+  ) {
+    return false;
+  }
 
   return (
     typeof value.meta.id === 'string' &&
@@ -40,7 +60,9 @@ export const isValidGameState = (value: unknown): value is GameState => {
 };
 
 export const isValidSaveFile = (value: unknown): value is SaveFile => {
-  if (!isRecord(value)) return false;
+  if (!isPlainRecord(value) || !hasExactKeys(value, ['schemaVersion', 'savedAt', 'gameState'])) {
+    return false;
+  }
 
   return (
     value.schemaVersion === CURRENT_SAVE_SCHEMA_VERSION &&
@@ -68,7 +90,7 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * so there are currently no historical migrations to apply.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
-  if (!isRecord(value) || typeof value.schemaVersion !== 'number') {
+  if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
     return err({ code: 'invalid-save', message: 'Save data has no valid schema version.' });
   }
 
