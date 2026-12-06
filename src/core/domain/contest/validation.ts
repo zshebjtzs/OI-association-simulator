@@ -517,7 +517,8 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   const status = value.performance.status;
   const participation = value.participation as ContestParticipationResult;
   if (participation.source === 'simulated' && ((status === 'not-held' && participation.registeredParticipants !== null) || ((status === 'completed' || status === 'degraded') && participation.registeredParticipants === null))) return false;
-  if ((status === 'not-held' && value.resourceUsage !== null) ||
+  if ((status === 'not-held' && value.resourceUsage !== null &&
+       (value.resourceUsage as ContestResourceUsageAssessment).source !== 'historical-unavailable') ||
       ((status === 'completed' || status === 'degraded') && value.resourceUsage === null)) return false;
   const hasAssessment = value.qualityAssessment !== null;
   const hasSnapshot = value.problemSettingSnapshot !== null;
