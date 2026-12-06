@@ -24,7 +24,7 @@ describe('resource ledger save migration', () => {
 
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(14);
+    expect(migrated.value.schemaVersion).toBe(15);
     expect(migrated.value.gameState.resources).toEqual({ pools: [], reservations: [], capacityOverrides: [] });
   });
   it('migrates v12 saves by adding an empty requirement list to historical contest snapshots', () => {
@@ -48,7 +48,7 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(14);
+    expect(migrated.value.schemaVersion).toBe(15);
     expect(migrated.value.gameState.resources).toEqual({ pools: [], reservations: [], capacityOverrides: [] });
   });
 
@@ -77,10 +77,42 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(14);
+    expect(migrated.value.schemaVersion).toBe(15);
     expect(migrated.value.gameState.resources).toEqual({
       pools: [pool], reservations: [], capacityOverrides: [],
     });
+  });
+
+  it('migrates v14 personnel records with zero operational capacity and preserves their problem-setting attributes', () => {
+    const created = createNewGame({
+      id: 'personnel-v14-migration',
+      createdAt: '2026-12-06T00:00:00.000Z',
+      initialTime: { year: 2027, month: 9 },
+      associationName: '人员迁移测试协会',
+      rngSeed: 20261206,
+      initialPersonnel: [{ id: 'legacy-member', name: '历史成员', problemSettingSkill: 88, stability: 76 }],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = created.value.organization;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
+    const legacyGameState = { ...created.value, organization: legacyOrganization };
+    const migrated = migrateSaveFile({
+      schemaVersion: 14,
+      savedAt: '2026-12-06T02:00:00.000Z',
+      gameState: legacyGameState,
+    });
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(15);
+    expect(migrated.value.gameState.organization.personnel).toEqual([
+      { id: 'legacy-member', name: '历史成员', problemSettingSkill: 88, stability: 76 },
+    ]);
+    expect(migrated.value.gameState.organization.personnelServiceProfiles).toEqual([
+      { personnelId: 'legacy-member', contestSupportCapacityUnits: 0 },
+    ]);
+    expect(migrated.value.gameState.organization.personnelAvailabilityOverrides).toEqual([]);
   });
 
 });
