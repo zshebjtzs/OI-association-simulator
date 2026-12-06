@@ -1,3 +1,4 @@
+import type { TimeEngineState } from './time/types';
 import type { GameTime } from './shared/game-time';
 import type { RngState } from './shared/rng';
 
@@ -14,6 +15,7 @@ export interface AssociationState {
 export interface GameState {
   readonly meta: GameMeta;
   readonly time: GameTime;
+  readonly timeline: TimeEngineState;
   readonly association: AssociationState;
   readonly rng: RngState;
 }
