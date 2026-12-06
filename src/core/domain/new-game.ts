@@ -4,6 +4,7 @@ import { createInitialTimeEngineState } from './time/types';
 import { createInitialOrganizationState, type PersonnelMember } from './organization/types';
 import { isValidOrganizationState } from './organization/validation';
 import { createInitialCompetitionState } from './competition/problem-setting/types';
+import { createInitialContestState } from './contest/types';
 import { isValidGameTime, type GameTime } from './shared/game-time';
 import { createRng, type RngState } from './shared/rng';
 
@@ -72,6 +73,7 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
     association: { name: associationName },
     organization: initialOrganization,
     competition: createInitialCompetitionState(),
+    contests: createInitialContestState(),
     rng,
   });
 };
