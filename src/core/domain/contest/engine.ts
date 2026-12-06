@@ -472,6 +472,7 @@ export const executeContestInstance = (
     riskAssessment,
     experienceImpact,
     externalImpact,
+    financialSettlementId: null,
     longTermImpacts: [
       ...(experienceImpact === null ? [] : [{
         id: `impact:experience:${instance.id}`,

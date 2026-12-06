@@ -1,4 +1,4 @@
-import type { FinanceState, PartnershipCashTransaction } from './types';
+import type { ContestSettlementTransaction, FinanceState, PartnershipCashTransaction } from './types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -29,6 +29,21 @@ const isPartnershipCashTransaction = (value: unknown): value is PartnershipCashT
   typeof value.amount === 'number' && Number.isSafeInteger(value.amount) && value.amount > 0 &&
   isIsoTimestamp(value.occurredAt);
 
+const isContestSettlementTransaction = (value: unknown): value is ContestSettlementTransaction =>
+  isRecord(value) &&
+  hasExactKeys(value, ['kind', 'id', 'contestInstanceId', 'reportId', 'revenue', 'directCosts', 'occurredAt']) &&
+  value.kind === 'contest-settlement' &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
+  typeof value.reportId === 'string' && value.reportId.trim().length > 0 &&
+  typeof value.revenue === 'number' && Number.isSafeInteger(value.revenue) && value.revenue >= 0 &&
+  typeof value.directCosts === 'number' && Number.isSafeInteger(value.directCosts) && value.directCosts >= 0 &&
+  (value.revenue > 0 || value.directCosts > 0) &&
+  isIsoTimestamp(value.occurredAt);
+
+const isFinanceTransaction = (value: unknown): value is FinanceState['transactions'][number] =>
+  isPartnershipCashTransaction(value) || isContestSettlementTransaction(value);
+
 export const isValidFinanceState = (value: unknown): value is FinanceState => {
   if (!isRecord(value) ||
       !hasExactKeys(value, ['openingBalance', 'transactions']) ||
@@ -36,18 +51,22 @@ export const isValidFinanceState = (value: unknown): value is FinanceState => {
       !Number.isSafeInteger(value.openingBalance) ||
       value.openingBalance < 0 ||
       !isDenseArray(value.transactions) ||
-      !value.transactions.every(isPartnershipCashTransaction) ||
+      !value.transactions.every(isFinanceTransaction) ||
       new Set(value.transactions.map((item) => (item as PartnershipCashTransaction).id)).size !== value.transactions.length) {
     return false;
   }
 
   let balance = value.openingBalance;
   let previousTimestamp = Number.NEGATIVE_INFINITY;
-  for (const transaction of value.transactions as readonly PartnershipCashTransaction[]) {
+  for (const transaction of value.transactions as FinanceState['transactions']) {
     const timestamp = Date.parse(transaction.occurredAt);
     if (timestamp < previousTimestamp) return false;
     previousTimestamp = timestamp;
-    if (transaction.direction === 'inflow') {
+    if ('kind' in transaction) {
+      const availableAfterRevenue = balance + transaction.revenue;
+      if (!Number.isSafeInteger(availableAfterRevenue) || transaction.directCosts > availableAfterRevenue) return false;
+      balance = availableAfterRevenue - transaction.directCosts;
+    } else if (transaction.direction === 'inflow') {
       balance += transaction.amount;
       if (!Number.isSafeInteger(balance)) return false;
     } else {

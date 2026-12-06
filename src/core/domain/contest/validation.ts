@@ -356,6 +356,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
       'riskAssessment',
       'experienceImpact',
       'externalImpact',
+      'financialSettlementId',
       'longTermImpacts',
       'notes',
     ]) ||
@@ -376,6 +377,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
     new Set(value.performance.issueCodes).size !== value.performance.issueCodes.length ||
     (value.qualityAssessment !== null && !isQualityAssessment(value.qualityAssessment)) ||
     (value.riskAssessment !== null && !isRiskAssessment(value.riskAssessment)) ||
+    (value.financialSettlementId !== null && !isNonEmptyString(value.financialSettlementId)) ||
     (value.externalImpact !== null && (
       !isRecord(value.externalImpact) ||
       !hasExactKeys(value.externalImpact, ['recognitionValue', 'opportunityGenerated']) ||
@@ -488,11 +490,14 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
   });
   const reports = value.reports.map((report) => {
     if (!isRecord(report)) return report;
-    if (report.riskAssessment === null || !isRecord(report.riskAssessment)) return { ...report, externalImpact: null };
+    if (report.riskAssessment === null || !isRecord(report.riskAssessment)) {
+      return { ...report, externalImpact: null, financialSettlementId: null };
+    }
     return {
       ...report,
       riskAssessment: { ...report.riskAssessment, applicableExperienceUnits: 0, experienceRiskMultiplier: 1 },
       externalImpact: null,
+      financialSettlementId: null,
     };
   });
   return isValidContestState({ instances, reports });
@@ -523,7 +528,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
     };
   });
   const reports = value.reports.map((report) =>
-    isRecord(report) ? { ...report, riskAssessment: null, experienceImpact: null, externalImpact: null } : report,
+    isRecord(report) ? { ...report, riskAssessment: null, experienceImpact: null, externalImpact: null, financialSettlementId: null } : report,
   );
   return isValidContestState({ instances, reports });
 };
