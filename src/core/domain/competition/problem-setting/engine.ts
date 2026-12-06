@@ -1,8 +1,7 @@
 import { err, ok, type Result } from '../../../shared/result';
 import type { GameState } from '../../game-state';
 import { nextFloat, type RngState } from '../../shared/rng';
-import { replaceFutureSchedule } from '../../time/schedule';
-import type { ScheduledTaskInput } from '../../time/types';
+import { addSystemScheduledTask } from '../../time/schedule';
 import type {
   DefectSeverity,
   DefectType,
@@ -262,27 +261,14 @@ export const startProblemSettingProject = (
   }
 
   const dueAt = addMonths(state.time, project.durationMonths);
-  const plannedTasks: ScheduledTaskInput[] = state.timeline.scheduledTasks
-    .filter((task) => task.status === 'planned' && !task.kind.startsWith('system.'))
-    .map((task) => ({
-      id: task.id,
-      due: task.due,
-      kind: task.kind,
-      priority: task.priority,
-      dependencies: task.dependencies,
-      payload: task.payload,
-    }));
-
-  plannedTasks.push({
+  const scheduled = addSystemScheduledTask(state, {
     id: `problem-setting:${project.id}`,
     due: dueAt,
     kind: 'system.problem-setting.complete',
     priority: 0,
     dependencies: [],
     payload: { projectId: project.id },
-  });
-
-  const scheduled = replaceFutureSchedule(state, plannedTasks, occurredAt);
+  }, occurredAt);
   if (!scheduled.ok) {
     return err({ code: 'schedule-error', message: scheduled.error.message });
   }
