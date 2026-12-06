@@ -2,7 +2,9 @@ import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
 import { isValidGameTime, type GameTime } from '../shared/game-time';
 import type { ResourceKind, ResourcesState } from './types';
-import { getPersonnelResourceCapacity, getPersonnelResourceReservedUnits, hasPersonnelResourceSupplyShortfall, getResourcePoolCapacity } from './capacity';
+import { getPersonnelResourceCapacity, getPersonnelResourceReservedUnits, hasPersonnelResourceSupplyShortfall, getResourcePoolCapacity, getResourcePoolOperationalCapacity } from './capacity';
+import { calculateCashBalance } from '../finance/ledger';
+import type { ResourceMaintenanceAssessment, ResourceMaintenancePoolCost } from './types';
 
 export type ResourceError =
   | { readonly code: 'invalid-timestamp'; readonly message: string }
@@ -20,14 +22,19 @@ export type ResourceError =
   | { readonly code: 'capacity-change-time-reversed'; readonly message: string }
   | { readonly code: 'reservation-not-found'; readonly message: string }
   | { readonly code: 'reservation-not-releasable'; readonly message: string }
-  | { readonly code: 'invalid-personnel-supply-mode'; readonly message: string };
+  | { readonly code: 'invalid-personnel-supply-mode'; readonly message: string }
+  | { readonly code: 'invalid-maintenance-cost'; readonly message: string }
+  | { readonly code: 'maintenance-already-assessed'; readonly message: string };
 
 export interface CreateResourcePoolInput {
   readonly id: string;
   readonly kind: ResourceKind;
   readonly name: string;
   readonly capacityUnits: number;
+  readonly monthlyMaintenanceCostPerUnit?: number;
 }
+
+export interface SetResourceMaintenanceRateInput { readonly resourcePoolId: string; readonly costPerUnit: number; }
 
 export interface SetPersonnelSupplyModeInput { readonly mode: 'manual' | 'organization'; }
 
@@ -64,7 +71,9 @@ export const createResourcePool = (
     typeof input.id !== 'string' || input.id.trim().length === 0 ||
     typeof input.name !== 'string' || input.name.trim().length === 0 ||
     !['personnel', 'equipment', 'venue'].includes(input.kind) ||
-    !Number.isSafeInteger(input.capacityUnits) || input.capacityUnits <= 0
+    !Number.isSafeInteger(input.capacityUnits) || input.capacityUnits <= 0 ||
+    !Number.isSafeInteger(input.monthlyMaintenanceCostPerUnit ?? 0) || (input.monthlyMaintenanceCostPerUnit ?? 0) < 0 ||
+    (input.kind === 'personnel' && (input.monthlyMaintenanceCostPerUnit ?? 0) !== 0)
   ) {
     return err({ code: 'invalid-pool', message: 'Resource pool requires an ID, name, supported kind, and positive safe-integer capacity.' });
   }
@@ -83,9 +92,69 @@ export const createResourcePool = (
         kind: input.kind,
         name: input.name.trim(),
         capacityUnits: input.capacityUnits,
+        monthlyMaintenanceCostPerUnit: input.monthlyMaintenanceCostPerUnit ?? 0,
         createdAt: occurredAt,
       }],
     },
+  });
+};
+
+
+export const setResourceMaintenanceRate = (state: GameState, input: SetResourceMaintenanceRateInput, occurredAt: string): Result<GameState, ResourceError> => {
+  if (!isIsoTimestamp(occurredAt) || Date.parse(occurredAt) < Date.parse(state.meta.updatedAt)) return err({ code: 'invalid-timestamp', message: 'Maintenance-rate updates must not predate the latest game update.' });
+  if (typeof input.resourcePoolId !== 'string' || input.resourcePoolId.trim().length === 0 || !Number.isSafeInteger(input.costPerUnit) || input.costPerUnit < 0) {
+    return err({ code: 'invalid-maintenance-cost', message: 'A maintenance rate requires a pool ID and a non-negative safe-integer cost per capacity unit.' });
+  }
+  const pool = state.resources.pools.find((item) => item.id === input.resourcePoolId.trim());
+  if (!pool) return err({ code: 'pool-not-found', message: 'The referenced resource pool does not exist.' });
+  if (pool.kind === 'personnel' && input.costPerUnit !== 0) return err({ code: 'invalid-maintenance-cost', message: 'Personnel service is charged through contest staffing, not recurring resource maintenance.' });
+  return ok({
+    ...state,
+    meta: { ...state.meta, updatedAt: occurredAt },
+    resources: { ...state.resources, pools: state.resources.pools.map((item) => item.id === pool.id ? { ...item, monthlyMaintenanceCostPerUnit: input.costPerUnit } : item) },
+  });
+};
+
+export const assessMonthlyResourceMaintenance = (state: GameState, targetTime: GameTime, occurredAt: string): Result<GameState, ResourceError> => {
+  if (state.timeline.phase !== 'free') return err({ code: 'invalid-timestamp', message: 'Maintenance is assessed before monthly resolution starts.' });
+  if (!isIsoTimestamp(occurredAt) || Date.parse(occurredAt) < Date.parse(state.meta.updatedAt)) return err({ code: 'invalid-timestamp', message: 'Maintenance assessment timestamp must not predate the latest game update.' });
+  if (!isValidGameTime(targetTime) || targetTime.year !== state.time.year || targetTime.month !== state.time.month) return err({ code: 'invalid-timestamp', message: 'Maintenance can only be assessed for the current game month.' });
+  if (state.resources.maintenanceAssessments.some((item) => item.year === targetTime.year && item.month === targetTime.month)) return err({ code: 'maintenance-already-assessed', message: 'Resource maintenance has already been assessed for this month.' });
+
+  const poolBreakdown: ResourceMaintenancePoolCost[] = [];
+  for (const pool of state.resources.pools) {
+    if (pool.kind === 'personnel') continue;
+    const capacityUnits = getResourcePoolCapacity(state.resources, pool.id, targetTime);
+    if (capacityUnits === null) return err({ code: 'invalid-maintenance-cost', message: 'A resource pool could not be resolved during maintenance assessment.' });
+    const amount = capacityUnits * pool.monthlyMaintenanceCostPerUnit;
+    if (!Number.isSafeInteger(amount)) return err({ code: 'invalid-maintenance-cost', message: 'A resource pool maintenance cost exceeds the safe integer range.' });
+    poolBreakdown.push({ resourcePoolId: pool.id, capacityUnits, costPerUnit: pool.monthlyMaintenanceCostPerUnit, amount });
+  }
+  const totalDue = poolBreakdown.reduce((sum, item) => sum + item.amount, 0);
+  if (!Number.isSafeInteger(totalDue)) return err({ code: 'invalid-maintenance-cost', message: 'Total monthly resource maintenance cost exceeds the safe integer range.' });
+  const availableCash = calculateCashBalance(state.finance);
+  if (!Number.isSafeInteger(availableCash) || availableCash < 0) return err({ code: 'invalid-maintenance-cost', message: 'The finance ledger does not contain a valid non-negative cash balance.' });
+
+  const paidAmount = Math.min(availableCash, totalDue);
+  const shortfall = totalDue - paidAmount;
+  const capacityFactor = totalDue === 0 || shortfall === 0 ? 1 : Math.max(0.5, 0.5 + 0.5 * paidAmount / totalDue);
+  const id = `resource-maintenance:${targetTime.year}-${String(targetTime.month).padStart(2, '0')}`;
+  const status: ResourceMaintenanceAssessment['status'] = shortfall === 0 ? 'maintained' : paidAmount === 0 ? 'deferred' : 'partial';
+  const assessment: ResourceMaintenanceAssessment = {
+    id, year: targetTime.year, month: targetTime.month, poolBreakdown, totalDue, paidAmount, shortfall,
+    status, capacityFactor, transactionId: paidAmount > 0 ? id : null, assessedAt: occurredAt,
+  };
+  if (state.finance.transactions.some((item) => item.id === id)) return err({ code: 'maintenance-already-assessed', message: 'A maintenance transaction already exists for this month.' });
+  const finance = paidAmount > 0 ? {
+    ...state.finance,
+    transactions: [...state.finance.transactions, {
+      kind: 'resource-maintenance' as const, id, assessmentId: id,
+      year: targetTime.year, month: targetTime.month, amount: paidAmount, occurredAt,
+    }],
+  } : state.finance;
+  return ok({
+    ...state, meta: { ...state.meta, updatedAt: occurredAt }, finance,
+    resources: { ...state.resources, maintenanceAssessments: [...state.resources.maintenanceAssessments, assessment] },
   });
 };
 
@@ -218,7 +287,7 @@ export const reserveResourceForContest = (
     })
     .reduce((sum, item) => sum + item.units, 0);
 
-  const capacityUnits = getResourcePoolCapacity(state.resources, pool.id, contest.scheduledAt);
+  const capacityUnits = getResourcePoolOperationalCapacity(state.resources, pool.id, contest.scheduledAt, usedUnits);
   if (capacityUnits === null || !Number.isSafeInteger(usedUnits + input.units) || usedUnits + input.units > capacityUnits) {
     return err({ code: 'insufficient-capacity', message: 'The requested reservation exceeds this pool’s capacity for the contest month.' });
   }

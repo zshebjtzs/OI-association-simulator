@@ -302,3 +302,13 @@ A not-held contest has no actual participation, resource usage, or operating cos
 The report's calculated operating cost is a required component of the eventual contest direct-cost settlement. The financial ledger still records one aggregate direct-cost amount; this slice does not create a second cash transaction for the same resource cost. Monthly fixed maintenance charges, unpaid liabilities, debt, bankruptcy, and resource suspension are deliberately deferred until insufficient-cash behavior is designed.
 
 Save schema v19 adds frozen operating-cost rules and resource-usage report data. The v18 → v19 migration assigns neutral rates and marks all historical resource usage as unavailable.
+
+
+## M3.2.16 — Resource operating costs and maintenance
+
+- Equipment and venue pools may define a non-negative monthly maintenance cost per configured capacity unit. Personnel service remains charged through contest staffing assignments, avoiding duplicate personnel costs.
+- At the start of each monthly resolution, the engine freezes the current month's pool capacities and maintenance rates, then pays as much as the available cash balance permits. Payment is recorded as a dedicated finance-ledger transaction.
+- Underfunded maintenance creates no debt and never makes cash negative. The unpaid share reduces equipment and venue operational capacity proportionally, with a 50% floor. Existing reservations are grandfathered; reduced capacity constrains only additional reservations.
+- The next month is assessed independently. Full payment restores capacity to 100%. Historical assessments remain immutable snapshots.
+- SaveFile v20 migrates v19 pools with a zero maintenance rate and an empty assessment history. No historical costs or outcomes are inferred.
+- Maintenance is an operating constraint, not a contest-quality score; it does not directly alter quality, experience, or external recognition.

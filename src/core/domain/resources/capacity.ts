@@ -13,6 +13,26 @@ export const getResourcePoolCapacity = (resources: ResourcesState, resourcePoolI
   return override?.capacityUnits ?? pool.capacityUnits;
 };
 
+export const getResourcePoolMaintenanceFactor = (resources: ResourcesState, resourcePoolId: string, time: GameTime): number => {
+  const pool = resources.pools.find((item) => item.id === resourcePoolId);
+  if (!pool || pool.kind === 'personnel') return 1;
+  return resources.maintenanceAssessments.find((item) =>
+    item.year === time.year && item.month === time.month,
+  )?.capacityFactor ?? 1;
+};
+
+/** Existing commitments are grandfathered; the reduced capacity limits only new reservations. */
+export const getResourcePoolOperationalCapacity = (
+  resources: ResourcesState,
+  resourcePoolId: string,
+  time: GameTime,
+  committedUnits = 0,
+): number | null => {
+  const configuredCapacity = getResourcePoolCapacity(resources, resourcePoolId, time);
+  if (configuredCapacity === null) return null;
+  return Math.max(committedUnits, Math.ceil(configuredCapacity * getResourcePoolMaintenanceFactor(resources, resourcePoolId, time)));
+};
+
 export const getConfiguredResourceKindCapacity = (resources: ResourcesState, kind: ResourceKind, time: GameTime): number =>
   resources.pools.filter((pool) => pool.kind === kind)
     .reduce((total, pool) => total + (getResourcePoolCapacity(resources, pool.id, time) ?? 0), 0);

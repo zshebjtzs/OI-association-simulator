@@ -1,127 +1,119 @@
 import type { ContestState } from '../contest/types';
 import { isValidGameTime, type GameTime } from '../shared/game-time';
-import type { ResourceCapacityOverride, ResourcePool, ResourcesState, ResourceReservation } from './types';
+import type { ResourceCapacityOverride, ResourceMaintenanceAssessment, ResourceMaintenancePoolCost, ResourcePool, ResourcesState, ResourceReservation } from './types';
 import { getPersonnelResourceCapacity, getPersonnelResourceReservedUnits, getResourcePoolCapacity } from './capacity';
 import type { OrganizationState } from '../organization/types';
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value);
-
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
   const actual = Reflect.ownKeys(value);
-  return actual.length === keys.length &&
-    actual.every((key) => typeof key === 'string' && keys.includes(key));
+  return actual.length === keys.length && actual.every((key) => typeof key === 'string' && keys.includes(key));
 };
-
-const isDenseArray = (value: unknown): value is unknown[] =>
-  Array.isArray(value) &&
-  Reflect.ownKeys(value).length === value.length + 1 &&
-  Object.keys(value).length === value.length &&
+const isDenseArray = (value: unknown): value is unknown[] => Array.isArray(value) &&
+  Reflect.ownKeys(value).length === value.length + 1 && Object.keys(value).length === value.length &&
   Array.from({ length: value.length }, (_, index) => Object.hasOwn(value, index)).every(Boolean);
-
-const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim().length > 0;
-
-const isIsoTimestamp = (value: unknown): value is string =>
-  typeof value === 'string' &&
-  !Number.isNaN(Date.parse(value)) &&
-  new Date(value).toISOString() === value;
+const isNonEmptyString = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
+const isIsoTimestamp = (value: unknown): value is string => typeof value === 'string' &&
+  !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
 
 const isResourcePool = (value: unknown): value is ResourcePool =>
-  isRecord(value) &&
-  hasExactKeys(value, ['id', 'kind', 'name', 'capacityUnits', 'createdAt']) &&
-  isNonEmptyString(value.id) &&
-  (value.kind === 'personnel' || value.kind === 'equipment' || value.kind === 'venue') &&
-  isNonEmptyString(value.name) &&
-  typeof value.capacityUnits === 'number' &&
-  Number.isSafeInteger(value.capacityUnits) &&
-  value.capacityUnits > 0 &&
-  isIsoTimestamp(value.createdAt);
+  isRecord(value) && hasExactKeys(value, ['id', 'kind', 'name', 'capacityUnits', 'monthlyMaintenanceCostPerUnit', 'createdAt']) &&
+  isNonEmptyString(value.id) && (value.kind === 'personnel' || value.kind === 'equipment' || value.kind === 'venue') &&
+  isNonEmptyString(value.name) && typeof value.capacityUnits === 'number' && Number.isSafeInteger(value.capacityUnits) && value.capacityUnits > 0 &&
+  typeof value.monthlyMaintenanceCostPerUnit === 'number' && Number.isSafeInteger(value.monthlyMaintenanceCostPerUnit) && value.monthlyMaintenanceCostPerUnit >= 0 &&
+  (value.kind !== 'personnel' || value.monthlyMaintenanceCostPerUnit === 0) && isIsoTimestamp(value.createdAt);
 
 const isResourceCapacityOverride = (value: unknown): value is ResourceCapacityOverride =>
-  isRecord(value) &&
-  hasExactKeys(value, ['resourcePoolId', 'year', 'month', 'capacityUnits', 'updatedAt']) &&
-  isNonEmptyString(value.resourcePoolId) &&
-  isValidGameTime({ year: value.year, month: value.month }) &&
-  typeof value.capacityUnits === 'number' &&
-  Number.isSafeInteger(value.capacityUnits) &&
-  value.capacityUnits >= 0 &&
-  isIsoTimestamp(value.updatedAt);
+  isRecord(value) && hasExactKeys(value, ['resourcePoolId', 'year', 'month', 'capacityUnits', 'updatedAt']) &&
+  isNonEmptyString(value.resourcePoolId) && isValidGameTime({ year: value.year, month: value.month }) &&
+  typeof value.capacityUnits === 'number' && Number.isSafeInteger(value.capacityUnits) && value.capacityUnits >= 0 && isIsoTimestamp(value.updatedAt);
 
 const isResourceReservation = (value: unknown): value is ResourceReservation =>
-  isRecord(value) &&
-  hasExactKeys(value, [
-    'id', 'resourcePoolId', 'contestInstanceId', 'units', 'reservedAt', 'status', 'resolvedAt',
-  ]) &&
-  isNonEmptyString(value.id) &&
-  isNonEmptyString(value.resourcePoolId) &&
-  isNonEmptyString(value.contestInstanceId) &&
-  typeof value.units === 'number' &&
-  Number.isSafeInteger(value.units) &&
-  value.units > 0 &&
-  isIsoTimestamp(value.reservedAt) &&
+  isRecord(value) && hasExactKeys(value, ['id', 'resourcePoolId', 'contestInstanceId', 'units', 'reservedAt', 'status', 'resolvedAt']) &&
+  isNonEmptyString(value.id) && isNonEmptyString(value.resourcePoolId) && isNonEmptyString(value.contestInstanceId) &&
+  typeof value.units === 'number' && Number.isSafeInteger(value.units) && value.units > 0 && isIsoTimestamp(value.reservedAt) &&
   (value.status === 'reserved' || value.status === 'released' || value.status === 'fulfilled') &&
-  (value.status === 'reserved'
-    ? value.resolvedAt === null
-    : isIsoTimestamp(value.resolvedAt) && Date.parse(value.resolvedAt) >= Date.parse(value.reservedAt));
+  (value.status === 'reserved' ? value.resolvedAt === null : isIsoTimestamp(value.resolvedAt) && Date.parse(value.resolvedAt) >= Date.parse(value.reservedAt));
 
-export const isValidResourceState = (
-  value: unknown,
-  contests: ContestState,
-  organization: OrganizationState,
-  currentTime: GameTime,
-): value is ResourcesState => {
-  if (
-    !isRecord(value) ||
-    !hasExactKeys(value, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides']) ||
-    (value.personnelSupplyMode !== 'manual' && value.personnelSupplyMode !== 'organization') ||
-    !isDenseArray(value.pools) ||
-    !value.pools.every(isResourcePool) ||
-    !isDenseArray(value.reservations) ||
-    !value.reservations.every(isResourceReservation) ||
-    !isDenseArray(value.capacityOverrides) ||
-    !value.capacityOverrides.every(isResourceCapacityOverride)
-  ) {
-    return false;
-  }
+const isResourceMaintenancePoolCost = (value: unknown): value is ResourceMaintenancePoolCost =>
+  isRecord(value) && hasExactKeys(value, ['resourcePoolId', 'capacityUnits', 'costPerUnit', 'amount']) &&
+  isNonEmptyString(value.resourcePoolId) &&
+  typeof value.capacityUnits === 'number' && Number.isSafeInteger(value.capacityUnits) && value.capacityUnits >= 0 &&
+  typeof value.costPerUnit === 'number' && Number.isSafeInteger(value.costPerUnit) && value.costPerUnit >= 0 &&
+  typeof value.amount === 'number' && Number.isSafeInteger(value.amount) && value.amount >= 0 &&
+  Number.isSafeInteger(value.capacityUnits * value.costPerUnit) && value.amount === value.capacityUnits * value.costPerUnit;
+
+const isResourceMaintenanceAssessment = (value: unknown): value is ResourceMaintenanceAssessment => {
+  if (!isRecord(value) || !hasExactKeys(value, ['id', 'year', 'month', 'poolBreakdown', 'totalDue', 'paidAmount', 'shortfall', 'status', 'capacityFactor', 'transactionId', 'assessedAt']) ||
+      !isValidGameTime({ year: value.year, month: value.month }) || !isDenseArray(value.poolBreakdown) || !value.poolBreakdown.every(isResourceMaintenancePoolCost) ||
+      typeof value.totalDue !== 'number' || !Number.isSafeInteger(value.totalDue) || value.totalDue < 0 ||
+      typeof value.paidAmount !== 'number' || !Number.isSafeInteger(value.paidAmount) || value.paidAmount < 0 ||
+      typeof value.shortfall !== 'number' || !Number.isSafeInteger(value.shortfall) || value.shortfall < 0 ||
+      (value.status !== 'maintained' && value.status !== 'partial' && value.status !== 'deferred') ||
+      typeof value.capacityFactor !== 'number' || !Number.isFinite(value.capacityFactor) ||
+      (value.transactionId !== null && !isNonEmptyString(value.transactionId)) || !isIsoTimestamp(value.assessedAt)) return false;
+  const breakdown = value.poolBreakdown as readonly ResourceMaintenancePoolCost[];
+  const total = breakdown.reduce((sum, item) => sum + item.amount, 0);
+  const expectedStatus = value.totalDue === 0 || value.paidAmount === value.totalDue ? 'maintained' : value.paidAmount === 0 ? 'deferred' : 'partial';
+  const expectedFactor = value.totalDue === 0 || value.paidAmount === value.totalDue ? 1 : Math.max(0.5, 0.5 + 0.5 * value.paidAmount / value.totalDue);
+  return value.id === `resource-maintenance:${value.year}-${String(value.month).padStart(2, '0')}` &&
+    new Set(breakdown.map((item) => item.resourcePoolId)).size === breakdown.length &&
+    Number.isSafeInteger(total) && total === value.totalDue && value.paidAmount <= value.totalDue &&
+    value.shortfall === value.totalDue - value.paidAmount && value.status === expectedStatus &&
+    value.capacityFactor === expectedFactor && value.transactionId === (value.paidAmount > 0 ? value.id : null);
+};
+
+export const isValidResourceState = (value: unknown, contests: ContestState, organization: OrganizationState, currentTime: GameTime): value is ResourcesState => {
+  if (!isRecord(value) || !hasExactKeys(value, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides', 'maintenanceAssessments']) ||
+      (value.personnelSupplyMode !== 'manual' && value.personnelSupplyMode !== 'organization') ||
+      !isDenseArray(value.pools) || !value.pools.every(isResourcePool) ||
+      !isDenseArray(value.reservations) || !value.reservations.every(isResourceReservation) ||
+      !isDenseArray(value.capacityOverrides) || !value.capacityOverrides.every(isResourceCapacityOverride) ||
+      !isDenseArray(value.maintenanceAssessments) || !value.maintenanceAssessments.every(isResourceMaintenanceAssessment)) return false;
 
   const pools = value.pools as readonly ResourcePool[];
   const reservations = value.reservations as readonly ResourceReservation[];
-  const capacityOverrides = value.capacityOverrides as readonly ResourceCapacityOverride[];
-  if (new Set(pools.map((pool) => pool.id)).size !== pools.length) return false;
-  if (new Set(reservations.map((reservation) => reservation.id)).size !== reservations.length) return false;
-  if (new Set(capacityOverrides.map((item) => `${item.resourcePoolId}:${item.year}-${item.month}`)).size !== capacityOverrides.length) return false;
-  for (const override of capacityOverrides) {
+  const overrides = value.capacityOverrides as readonly ResourceCapacityOverride[];
+  const assessments = value.maintenanceAssessments as readonly ResourceMaintenanceAssessment[];
+  if (new Set(pools.map((pool) => pool.id)).size !== pools.length ||
+      new Set(reservations.map((item) => item.id)).size !== reservations.length ||
+      new Set(overrides.map((item) => `${item.resourcePoolId}:${item.year}-${item.month}`)).size !== overrides.length ||
+      new Set(assessments.map((item) => item.id)).size !== assessments.length ||
+      new Set(assessments.map((item) => `${item.year}-${item.month}`)).size !== assessments.length) return false;
+
+  for (const override of overrides) {
     const pool = pools.find((item) => item.id === override.resourcePoolId);
     if (!pool || Date.parse(override.updatedAt) < Date.parse(pool.createdAt)) return false;
   }
-  if (new Set(reservations.map((reservation) =>
-    `${reservation.resourcePoolId}:${reservation.contestInstanceId}`,
-  )).size !== reservations.length) return false;
+  for (const assessment of assessments) {
+    const time = { year: assessment.year, month: assessment.month };
+    const included = new Set<string>();
+    for (const item of assessment.poolBreakdown) {
+      const pool = pools.find((candidate) => candidate.id === item.resourcePoolId);
+      if (!pool || pool.kind === 'personnel' || Date.parse(pool.createdAt) > Date.parse(assessment.assessedAt) ||
+          getResourcePoolCapacity(value as unknown as ResourcesState, pool.id, time) !== item.capacityUnits) return false;
+      included.add(pool.id);
+    }
+    const expected = pools.filter((pool) => pool.kind !== 'personnel' && Date.parse(pool.createdAt) <= Date.parse(assessment.assessedAt)).map((pool) => pool.id);
+    if (expected.length !== included.size || expected.some((id) => !included.has(id))) return false;
+  }
 
   const usageByPoolMonth = new Map<string, number>();
   for (const reservation of reservations) {
     const pool = pools.find((item) => item.id === reservation.resourcePoolId);
     const contest = contests.instances.find((item) => item.id === reservation.contestInstanceId);
     if (!pool || !contest || Date.parse(reservation.reservedAt) < Date.parse(pool.createdAt)) return false;
-
-    if (
-      (reservation.status === 'reserved' && contest.status !== 'planned') ||
-      (reservation.status === 'fulfilled' && contest.status !== 'completed' && contest.status !== 'degraded') ||
-      (reservation.status === 'fulfilled' && contest.status === 'not-held')
-    ) {
-      return false;
-    }
-
-    const monthKey = `${pool.id}:${contest.scheduledAt.year}-${contest.scheduledAt.month}`;
+    if ((reservation.status === 'reserved' && contest.status !== 'planned') ||
+        (reservation.status === 'fulfilled' && contest.status !== 'completed' && contest.status !== 'degraded') ||
+        (reservation.status === 'fulfilled' && contest.status === 'not-held')) return false;
+    const key = `${pool.id}:${contest.scheduledAt.year}-${contest.scheduledAt.month}`;
     if (reservation.status !== 'released') {
-      const used = (usageByPoolMonth.get(monthKey) ?? 0) + reservation.units;
+      const used = (usageByPoolMonth.get(key) ?? 0) + reservation.units;
       const capacity = getResourcePoolCapacity(value as unknown as ResourcesState, pool.id, contest.scheduledAt);
       if (capacity === null || !Number.isSafeInteger(used) || used > capacity) return false;
-      usageByPoolMonth.set(monthKey, used);
+      usageByPoolMonth.set(key, used);
     }
   }
-
   if (value.personnelSupplyMode === 'organization' && organization !== undefined) {
     const months = new Map<string, { readonly year: number; readonly month: number }>();
     for (const reservation of reservations) {
@@ -129,7 +121,7 @@ export const isValidResourceState = (
       const pool = pools.find((item) => item.id === reservation.resourcePoolId);
       if (pool?.kind !== 'personnel') continue;
       const contest = contests.instances.find((item) => item.id === reservation.contestInstanceId);
-      if (contest && (contest.scheduledAt.year * 12 + contest.scheduledAt.month >= currentTime.year * 12 + currentTime.month)) months.set(`${contest.scheduledAt.year}-${contest.scheduledAt.month}`, contest.scheduledAt);
+      if (contest && contest.scheduledAt.year * 12 + contest.scheduledAt.month >= currentTime.year * 12 + currentTime.month) months.set(`${contest.scheduledAt.year}-${contest.scheduledAt.month}`, contest.scheduledAt);
     }
     for (const time of months.values()) {
       if (getPersonnelResourceReservedUnits(value as unknown as ResourcesState, contests, time) > getPersonnelResourceCapacity(value as unknown as ResourcesState, organization, time)) return false;

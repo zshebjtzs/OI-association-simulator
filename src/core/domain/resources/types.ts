@@ -6,6 +6,8 @@ export interface ResourcePool {
   readonly kind: ResourceKind;
   readonly name: string;
   readonly capacityUnits: number;
+  /** Monthly operating cost per configured capacity unit. Personnel is charged per contest assignment instead. */
+  readonly monthlyMaintenanceCostPerUnit: number;
   readonly createdAt: string;
 }
 
@@ -27,11 +29,33 @@ export interface ResourceReservation {
   readonly resolvedAt: string | null;
 }
 
+export interface ResourceMaintenancePoolCost {
+  readonly resourcePoolId: string;
+  readonly capacityUnits: number;
+  readonly costPerUnit: number;
+  readonly amount: number;
+}
+
+export interface ResourceMaintenanceAssessment {
+  readonly id: string;
+  readonly year: number;
+  readonly month: number;
+  readonly poolBreakdown: readonly ResourceMaintenancePoolCost[];
+  readonly totalDue: number;
+  readonly paidAmount: number;
+  readonly shortfall: number;
+  readonly status: 'maintained' | 'partial' | 'deferred';
+  readonly capacityFactor: number;
+  readonly transactionId: string | null;
+  readonly assessedAt: string;
+}
+
 export interface ResourcesState {
   readonly personnelSupplyMode: 'manual' | 'organization';
   readonly pools: readonly ResourcePool[];
   readonly reservations: readonly ResourceReservation[];
   readonly capacityOverrides: readonly ResourceCapacityOverride[];
+  readonly maintenanceAssessments: readonly ResourceMaintenanceAssessment[];
 }
 
 export const createInitialResourcesState = (): ResourcesState => ({
@@ -39,4 +63,5 @@ export const createInitialResourcesState = (): ResourcesState => ({
   pools: [],
   reservations: [],
   capacityOverrides: [],
+  maintenanceAssessments: [],
 });
