@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { executeResourceCommand } from '../../application/commands/resource-command';
-import { executePersonnelCommand } from '../../application/commands/personnel-command';
 import { createNewGame } from '../new-game';
 import type { GameState } from '../game-state';
 import type { ContestInstance } from '../contest/types';
