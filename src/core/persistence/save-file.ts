@@ -74,33 +74,32 @@ const isValidGameStateV2 = (value: unknown): boolean => {
     return false;
   }
 
-  const gameState = value as unknown as GameState;
-  const timeline = gameState.timeline;
-  const gameTime = gameState.time;
+  const timeline = value.timeline as TimeEngineState;
+  const gameTime = value.time as GameTime;
   const resolution = timeline.resolution;
-  if (
-    resolution !== null &&
-    (resolution.targetTime.year !== gameTime.year ||
-      resolution.targetTime.month !== gameTime.month)
-  ) {
-    return false;
-  }
+  return (
+    resolution === null ||
+    (resolution.targetTime.year === gameTime.year &&
+      resolution.targetTime.month === gameTime.month)
+  );
+};
 
+const hasConsistentProblemSettingTasks = (gameState: GameState): boolean => {
   const personnelIds = new Set(gameState.organization.personnel.map((person) => person.id));
+
   for (const project of gameState.competition.problemSettingProjects) {
     if (project.teamMemberIds.some((id) => !personnelIds.has(id))) return false;
 
-    const taskId = `problem-setting:${project.id}`;
-    const relatedTasks = timeline.scheduledTasks.filter((item) => {
+    const relatedTasks = gameState.timeline.scheduledTasks.filter((task) => {
       if (
-        item.kind !== 'system.problem-setting.complete' ||
-        typeof item.payload !== 'object' ||
-        item.payload === null ||
-        Array.isArray(item.payload)
+        task.kind !== 'system.problem-setting.complete' ||
+        typeof task.payload !== 'object' ||
+        task.payload === null ||
+        Array.isArray(task.payload)
       ) {
         return false;
       }
-      return (item.payload as { readonly projectId?: unknown }).projectId === project.id;
+      return (task.payload as { readonly projectId?: unknown }).projectId === project.id;
     });
 
     if (project.status === 'planned') {
@@ -110,31 +109,40 @@ const isValidGameStateV2 = (value: unknown): boolean => {
 
     if (relatedTasks.length !== 1) return false;
     const task = relatedTasks[0];
-    if (!task || task.id !== taskId) return false;
+    if (
+      !task ||
+      task.id !== `problem-setting:${project.id}` ||
+      project.dueAt === null ||
+      task.due.year !== project.dueAt.year ||
+      task.due.month !== project.dueAt.month
+    ) {
+      return false;
+    }
 
     if (project.status === 'working') {
-      if (
-        task.status !== 'planned' ||
-        project.dueAt === null ||
-        task.due.year !== project.dueAt.year ||
-        task.due.month !== project.dueAt.month
-      ) {
-        return false;
-      }
-    } else if (task.status !== 'completed') {
+      if (task.status !== 'planned' || task.outcome !== null) return false;
+    } else if (
+      task.status !== 'completed' ||
+      task.outcome?.kind !== 'completed'
+    ) {
       return false;
     }
   }
 
-  for (const task of timeline.scheduledTasks) {
+  for (const task of gameState.timeline.scheduledTasks) {
     if (task.kind !== 'system.problem-setting.complete') continue;
     if (
       typeof task.payload !== 'object' ||
       task.payload === null ||
-      Array.isArray(task.payload) ||
-      !gameState.competition.problemSettingProjects.some(
-        (project) => project.id === (task.payload as { readonly projectId?: unknown }).projectId,
-      )
+      Array.isArray(task.payload)
+    ) {
+      return false;
+    }
+    const projectId = (task.payload as { readonly projectId?: unknown }).projectId;
+    if (
+      typeof projectId !== 'string' ||
+      !gameState.competition.problemSettingProjects.some((project) => project.id === projectId) ||
+      task.id !== `problem-setting:${projectId}`
     ) {
       return false;
     }
@@ -155,14 +163,16 @@ export const isValidGameState = (value: unknown): value is GameState => {
     return false;
   }
 
-  const timeline = value.timeline as TimeEngineState;
-  const gameTime = value.time as GameTime;
+  const gameState = value as unknown as GameState;
+  const timeline = gameState.timeline;
+  const gameTime = gameState.time;
   const resolution = timeline.resolution;
-  return (
+  const timelineMatchesGameTime =
     resolution === null ||
     (resolution.targetTime.year === gameTime.year &&
-      resolution.targetTime.month === gameTime.month)
-  );
+      resolution.targetTime.month === gameTime.month);
+
+  return timelineMatchesGameTime && hasConsistentProblemSettingTasks(gameState);
 };
 
 const isValidSaveEnvelope = (value: unknown, version: number): value is Record<string, unknown> =>
