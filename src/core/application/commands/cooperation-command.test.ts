@@ -136,8 +136,14 @@ describe('cooperation opportunity commands', () => {
     void finance;
     const { partnerships, ...legacyOrganization } = state.organization;
     void partnerships;
+    const legacyReports = legacyGameState.contests.reports.map((report) => {
+      const { financialSettlementId, ...legacyReport } = report;
+      void financialSettlementId;
+      return legacyReport;
+    });
     const legacyState = {
       ...legacyGameState,
+      contests: { ...legacyGameState.contests, reports: legacyReports as never },
       organization: {
         ...legacyOrganization,
         personnel: state.organization.personnel,
@@ -173,8 +179,14 @@ describe('cooperation opportunity commands', () => {
     void finance;
     const { partnerships, ...legacyOrganization } = pursued.value.organization;
     void partnerships;
+    const legacyReports = legacyGameState.contests.reports.map((report) => {
+      const { financialSettlementId, ...legacyReport } = report;
+      void financialSettlementId;
+      return legacyReport;
+    });
     const legacyState = {
       ...legacyGameState,
+      contests: { ...legacyGameState.contests, reports: legacyReports as never },
       organization: {
         ...legacyOrganization,
         cooperationOpportunities: legacyOrganization.cooperationOpportunities.map((item) => {
