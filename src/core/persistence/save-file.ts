@@ -544,6 +544,7 @@ const hasConsistentFinance = (gameState: GameState): boolean =>
         transaction.id === `contest-settlement:${report.id}` &&
         report.financialSettlementId === transaction.id &&
         report.contestInstanceId === instance.id &&
+        Date.parse(transaction.occurredAt) >= Date.parse(report.generatedAt) &&
         instance.resultReportId === report.id;
     }
     const partnership = gameState.organization.partnerships.find((item) => item.id === transaction.partnershipId);
