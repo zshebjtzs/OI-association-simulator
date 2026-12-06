@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createProblemSettingTaskExecutor } from '../../../application/tasks/problem-setting-task';
+import { executeProblemSettingCommand } from '../../../application/commands/problem-setting-command';
 import { createNewGame } from '../../new-game';
 import type { GameState } from '../../game-state';
 import { advanceMonth } from '../../time/engine';
@@ -248,6 +249,68 @@ describe('problem setting and quality control', () => {
     expect(project?.resourceCostUnits).toBe(0);
     expect(project?.result?.defects.every((defect) => defect.status === 'latent')).toBe(true);
     expect(skipped.value.rng).toEqual(rngBefore);
+  });
+
+
+  it('completes the command-to-task-to-save vertical slice', () => {
+    const created = executeProblemSettingCommand(createState(), {
+      type: 'problem-setting.create',
+      project: {
+        id: 'problem-set-001',
+        competitionId: 'oi-contest-001',
+        title: '基础 OI 赛事命题',
+        teamMemberIds: ['setter-a', 'setter-b'],
+        leaderId: 'setter-a',
+        durationMonths: 2,
+        rules,
+      },
+      occurredAt: '2026-12-06T01:00:00.000Z',
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+
+    const started = executeProblemSettingCommand(created.value, {
+      type: 'problem-setting.start',
+      projectId: 'problem-set-001',
+      occurredAt: '2026-12-06T01:01:00.000Z',
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+
+    let current = finishPreparation(started.value);
+    const verified = executeProblemSettingCommand(current, {
+      type: 'problem-setting.verify',
+      projectId: 'problem-set-001',
+      shouldVerify: true,
+      occurredAt: '2026-12-06T02:00:00.000Z',
+    });
+    expect(verified.ok).toBe(true);
+    if (!verified.ok) return;
+    current = verified.value;
+
+    const discovered = current.competition.problemSettingProjects[0]?.result?.defects ?? [];
+    expect(discovered).toHaveLength(4);
+    for (const defect of discovered) {
+      const corrected = executeProblemSettingCommand(current, {
+        type: 'problem-setting.correct-defect',
+        projectId: 'problem-set-001',
+        defectId: defect.id,
+        occurredAt: '2026-12-06T02:01:00.000Z',
+      });
+      expect(corrected.ok).toBe(true);
+      if (!corrected.ok) return;
+      current = corrected.value;
+    }
+
+    expect(current.competition.problemSettingProjects[0]?.status).toBe('ready');
+    const save = createSaveFile(current, '2026-12-06T02:10:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
   });
 
   it('rejects saves when personnel, projects, and system tasks are inconsistent', () => {
