@@ -1082,4 +1082,31 @@ describe('contest lifecycle', () => {
     expect(migrated.value.gameState.contests.reports[0]?.performance.status).toBe('completed');
   });
 
+  it('migrates v17 saves with explicit empty personnel roles and contest staffing', () => {
+    const scheduled = createContest(startProblemSetting(createProblemSetting(createState())), false);
+    const { personnelContestRoleProfiles, ...legacyOrganization } = scheduled.organization;
+    void personnelContestRoleProfiles;
+    const legacyInstances = scheduled.contests.instances.map((instance) => {
+      const { staffingAssignments, ...legacyInstance } = instance;
+      void staffingAssignments;
+      return legacyInstance;
+    });
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 17,
+      savedAt: '2026-12-06T01:08:00.000Z',
+      gameState: {
+        ...scheduled,
+        organization: legacyOrganization,
+        contests: { ...scheduled.contests, instances: legacyInstances },
+      },
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.gameState.organization.personnelContestRoleProfiles).toEqual([
+      { personnelId: 'setter-a', roles: [] },
+    ]);
+    expect(migrated.value.gameState.contests.instances[0]?.staffingAssignments).toEqual([]);
+  });
+
 });
