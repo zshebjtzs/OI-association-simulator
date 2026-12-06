@@ -14,7 +14,7 @@
 
 ## 环境要求
 
-- Node.js 22.12 或更高的 22.x 版本
+- Node.js 22.18 或更高的 22.x 版本
 - npm（随 Node.js 安装）
 - Windows 桌面开发另需 Rust stable、Microsoft C++ Build Tools（Desktop development with C++）和 Microsoft Edge WebView2 Runtime
 
