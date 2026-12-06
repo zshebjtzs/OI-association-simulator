@@ -11,6 +11,7 @@ import type {
   SeasonArchive,
   TaskExecutionRecord,
   TaskOutcome,
+  TaskDependency,
   TimeEngineState,
 } from './types';
 
@@ -105,7 +106,7 @@ const isTaskOutcome = (value: unknown): value is TaskOutcome => {
   );
 };
 
-const isTaskDependency = (value: unknown): boolean =>
+const isTaskDependency = (value: unknown): value is TaskDependency =>
   isPlainRecord(value) &&
   hasExactKeys(value, ['taskId', 'kind']) &&
   isString(value.taskId) &&
