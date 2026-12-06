@@ -177,7 +177,10 @@ const hasConsistentContestTasks = (gameState: GameState): boolean => {
       !task ||
       task.id !== `contest:${instance.id}` ||
       task.due.year !== instance.scheduledAt.year ||
-      task.due.month !== instance.scheduledAt.month
+      task.due.month !== instance.scheduledAt.month ||
+      task.dependencies.length !== 1 ||
+      task.dependencies[0]?.kind !== 'hard' ||
+      task.dependencies[0]?.taskId !== `problem-setting:${instance.problemSettingProjectId}`
     ) {
       return false;
     }
