@@ -7,6 +7,7 @@ import type {
   PendingDecision,
   ScheduledTask,
   TaskExecutionRecord,
+  TaskOutcome,
   TaskStatus,
 } from './types';
 import { getStableTaskOrder } from './schedule';
@@ -216,6 +217,9 @@ const runResolution = (
     }
 
     const taskId = resolution.taskOrder[resolution.nextTaskIndex];
+    if (typeof taskId !== 'string') {
+      return err({ code: 'invalid-resolution', message: 'The current task index is outside the frozen task order.' });
+    }
     const task = resolution.planSnapshot.find((item) => item.id === taskId);
     if (!task) {
       return ok(pauseForError(state, taskId, 'The current task is missing from the frozen plan snapshot.', occurredAt));
@@ -293,10 +297,10 @@ const runResolution = (
       ));
     }
 
-    const status = execution.kind === 'completed' ? 'completed' : 'business-failed';
+    const status: TaskStatus = execution.kind === 'completed' ? 'completed' : 'business-failed';
     const code = execution.kind === 'completed' ? null : execution.code;
-    const outcome = { kind: status, code, message: execution.message } as const;
-    const updatedTasks = state.timeline.scheduledTasks.map((item) =>
+    const outcome: TaskOutcome = { kind: status, code, message: execution.message };
+    const updatedTasks: readonly ScheduledTask[] = state.timeline.scheduledTasks.map((item) =>
       item.id === task.id ? { ...item, status, outcome } : item,
     );
     const record: TaskExecutionRecord = {
