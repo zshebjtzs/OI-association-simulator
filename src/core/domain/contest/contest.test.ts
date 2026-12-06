@@ -51,16 +51,26 @@ const createState = (): GameState => {
   return result.value;
 };
 
-const createProblemSetting = (state: GameState): GameState => {
+const createProblemSetting = (state: GameState, durationMonths = 1): GameState => {
   const result = createProblemSettingProject(state, {
     id: 'noip-problem-set-2027',
     competitionId: 'noip',
     title: '2027 赛季 NOIP 命题项目',
     teamMemberIds: ['setter-a'],
     leaderId: 'setter-a',
-    durationMonths: 1,
+    durationMonths,
     rules,
   }, '2026-12-06T01:00:00.000Z');
+  if (!result.ok) throw new Error(result.error.message);
+  return result.value;
+};
+
+const startProblemSetting = (state: GameState): GameState => {
+  const result = startProblemSettingProject(
+    state,
+    'noip-problem-set-2027',
+    '2026-12-06T01:02:00.000Z',
+  );
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
 };
@@ -96,14 +106,7 @@ const advance = (state: GameState, minute: number): GameState => {
 };
 
 const prepareNoip = (): GameState => {
-  let state = createContest(createProblemSetting(createState()));
-  const started = startProblemSettingProject(
-    state,
-    'noip-problem-set-2027',
-    '2026-12-06T01:02:00.000Z',
-  );
-  if (!started.ok) throw new Error(started.error.message);
-  state = started.value;
+  let state = createContest(startProblemSetting(createProblemSetting(createState())));
 
   state = advance(state, 3); // September -> October
   state = advance(state, 4); // October命题完成，进入 November
@@ -124,7 +127,7 @@ const prepareNoip = (): GameState => {
 
 describe('contest lifecycle', () => {
   it('creates a NOIP season instance using the fixed OI calendar', () => {
-    const state = createContest(createProblemSetting(createState()));
+    const state = createContest(startProblemSetting(createProblemSetting(createState())));
     const instance = state.contests.instances[0];
     const task = state.timeline.scheduledTasks.find((item) => item.kind === 'system.contest.execute');
 
@@ -180,7 +183,7 @@ describe('contest lifecycle', () => {
   });
 
   it('records an explicit business failure when the linked project is not ready', () => {
-    let state = createContest(createProblemSetting(createState()));
+    let state = createContest(startProblemSetting(createProblemSetting(createState(), 2)));
     state = advance(state, 3);
     state = advance(state, 4);
     const result = advance(state, 5);
