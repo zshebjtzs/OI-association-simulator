@@ -14,12 +14,13 @@ export const createContestTaskExecutor = (
     throw new Error(`No task handler registered for "${task.kind}".`);
   }
 
-  if (!isRecord(task.payload) || typeof task.payload.contestInstanceId !== 'string') {
+  const payload = task.payload;
+  if (!isRecord(payload) || typeof payload.contestInstanceId !== 'string') {
     throw new Error('Contest task payload must contain a contestInstanceId.');
   }
 
   const instance = state.contests.instances.find(
-    (item) => item.id === task.payload.contestInstanceId,
+    (item) => item.id === payload.contestInstanceId,
   );
   if (!instance) throw new Error('The scheduled contest instance does not exist.');
 
