@@ -374,4 +374,52 @@ describe('contest lifecycle', () => {
     expect(result.organization.experienceUnits).toBe(report?.experienceImpact?.units);
   });
 
+
+  it('migrates completed version four contests without inventing past experience or risk outcomes', () => {
+    const executed = advance(prepareNoip(), 6);
+    const legacyInstances = executed.contests.instances.map((instance) => ({
+      ...instance,
+      definitionSnapshot: {
+        id: instance.definitionSnapshot.id,
+        name: instance.definitionSnapshot.name,
+        calendarEntryId: instance.definitionSnapshot.calendarEntryId,
+        evaluationDimensions: instance.definitionSnapshot.evaluationDimensions,
+      },
+    }));
+    const legacyReports = executed.contests.reports.map((report) => ({
+      id: report.id,
+      contestInstanceId: report.contestInstanceId,
+      definitionId: report.definitionId,
+      generatedAt: report.generatedAt,
+      problemSettingProjectId: report.problemSettingProjectId,
+      problemSettingStatus: report.problemSettingStatus,
+      problemSettingSnapshot: report.problemSettingSnapshot,
+      performance: report.performance,
+      qualityAssessment: report.qualityAssessment,
+      longTermImpacts: [],
+      notes: report.notes,
+    }));
+    const legacyState = {
+      ...executed,
+      organization: { personnel: executed.organization.personnel },
+      contests: { instances: legacyInstances, reports: legacyReports },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 4,
+      savedAt: '2026-12-06T01:08:00.000Z',
+      gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(5);
+    expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
+    expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
+    expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
+      riskAssessment: null,
+      experienceImpact: null,
+      longTermImpacts: [],
+    });
+    expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.riskRules).toBeDefined();
+  });
+
 });

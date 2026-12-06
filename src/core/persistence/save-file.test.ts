@@ -46,7 +46,7 @@ describe('versioned save file', () => {
 
   it('rejects incomplete game state instead of treating it as a new game', () => {
     const result = deserializeSaveFile(JSON.stringify({
-      schemaVersion: 4,
+      schemaVersion: 5,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: {},
     }));
@@ -67,7 +67,7 @@ describe('versioned save file', () => {
   it('rejects unexpected fields instead of silently dropping data', () => {
     const state = createState();
     const serialized = JSON.stringify({
-      schemaVersion: 4,
+      schemaVersion: 5,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: { ...state, futureField: { mustNotBeLost: true } },
     });
@@ -187,7 +187,7 @@ describe('versioned save file', () => {
       contests: { instances: [], reports: [] },
     };
     const migrated = deserializeSaveFile(JSON.stringify({
-      schemaVersion: 4,
+      schemaVersion: 5,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: legacyState,
     }));

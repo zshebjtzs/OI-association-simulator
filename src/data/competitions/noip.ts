@@ -2,7 +2,7 @@ import type { ContestDefinition } from '../../core/domain/contest/types';
 
 /**
  * First concrete contest template. Evaluation dimensions expose evidence only;
- * they intentionally do not lock a final metric set, weighting, or aggregate score.
+ * risk and experience rules are explicit, versioned inputs to the contest simulation.
  */
 export const noipContestDefinition: ContestDefinition = {
   id: 'noip',
