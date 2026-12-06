@@ -297,6 +297,7 @@ export const createContestInstance = (
     calendarEntryId: definition.calendarEntryId,
     scheduledAt,
     problemSettingProjectId: project.id,
+    staffingAssignments: [],
     status: 'planned',
     resultReportId: null,
   };

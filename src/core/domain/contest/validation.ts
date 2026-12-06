@@ -1,5 +1,6 @@
 import { isValidGameTime } from '../shared/game-time';
 import { getCoreOiCalendar } from '../time/types';
+import { CONTEST_PERSONNEL_ROLES } from '../organization/types';
 import type {
   ContestEvaluationDimensionDefinition,
   ContestParticipationResult,
@@ -163,6 +164,11 @@ export const isValidContestDefinition = (value: unknown): value is ContestDefini
   );
 };
 
+const isContestStaffingAssignment = (value: unknown): boolean =>
+  isRecord(value) && hasExactKeys(value, ['personnelId', 'role', 'units', 'assignedAt']) &&
+  isNonEmptyString(value.personnelId) && CONTEST_PERSONNEL_ROLES.includes(value.role as (typeof CONTEST_PERSONNEL_ROLES)[number]) &&
+  typeof value.units === 'number' && Number.isSafeInteger(value.units) && value.units > 0 && isIsoTimestamp(value.assignedAt);
+
 const isContestInstance = (value: unknown): value is ContestInstance => {
   if (
     !isRecord(value) ||
@@ -175,6 +181,7 @@ const isContestInstance = (value: unknown): value is ContestInstance => {
       'calendarEntryId',
       'scheduledAt',
       'problemSettingProjectId',
+      'staffingAssignments',
       'status',
       'resultReportId',
     ]) ||
@@ -190,6 +197,8 @@ const isContestInstance = (value: unknown): value is ContestInstance => {
     !isNonEmptyString(value.calendarEntryId) ||
     !isGameTime(value.scheduledAt) ||
     !isNonEmptyString(value.problemSettingProjectId) ||
+    !isDenseArray(value.staffingAssignments) || !value.staffingAssignments.every(isContestStaffingAssignment) ||
+    new Set(value.staffingAssignments.map((item) => `${(item as { personnelId: string }).personnelId}:${(item as { role: string }).role}`)).size !== value.staffingAssignments.length ||
     !['planned', 'completed', 'degraded', 'not-held'].includes(String(value.status)) ||
     (value.resultReportId !== null && !isNonEmptyString(value.resultReportId))
   ) {
