@@ -23,6 +23,7 @@ describe('createNewGame', () => {
     expect(result.value.timeline.phase).toBe('free');
     expect(result.value.organization.personnel).toEqual([]);
     expect(result.value.competition.problemSettingProjects).toEqual([]);
+    expect(result.value.contests).toEqual({ instances: [], reports: [] });
   });
 
   it('accepts scenario-provided personnel and rejects malformed initial rosters', () => {
