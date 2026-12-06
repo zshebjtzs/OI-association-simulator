@@ -84,7 +84,7 @@ const createContest = (state: GameState): GameState => {
       seasonStartYear: 2027,
       problemSettingProjectId: 'noip-problem-set-2027',
     },
-    occurredAt: '2026-12-06T01:01:00.000Z',
+    occurredAt: '2026-12-06T01:03:00.000Z',
   });
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
@@ -194,7 +194,7 @@ describe('contest lifecycle', () => {
     expect(instance?.status).toBe('not-held');
     expect(report).toMatchObject({
       performance: { status: 'not-held', issueCodes: ['problem-setting-not-ready'] },
-      problemSettingStatus: 'planned',
+      problemSettingStatus: 'awaiting-verification',
       problemSettingSnapshot: null,
       qualityAssessment: null,
     });
