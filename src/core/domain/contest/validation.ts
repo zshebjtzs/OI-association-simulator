@@ -249,7 +249,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
     !isNonEmptyString(value.definitionId) ||
     !isIsoTimestamp(value.generatedAt) ||
     !isNonEmptyString(value.problemSettingProjectId) ||
-    (value.problemSettingStatus !== null && !['planned', 'working', 'awaiting-verification', 'awaiting-corrections', 'ready'].includes(String(value.problemSettingStatus))) ||
+    !['planned', 'working', 'awaiting-verification', 'awaiting-corrections', 'ready'].includes(String(value.problemSettingStatus)) ||
     (value.problemSettingSnapshot !== null && !isProblemSettingSnapshot(value.problemSettingSnapshot)) ||
     !isRecord(value.performance) ||
     !hasExactKeys(value.performance, ['status', 'scheduledAt', 'completedAt', 'issueCodes']) ||
@@ -283,9 +283,8 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   const status = value.performance.status;
   const hasAssessment = value.qualityAssessment !== null;
   const hasSnapshot = value.problemSettingSnapshot !== null;
-  const hasProjectStatus = value.problemSettingStatus !== null;
   return (
-    (status === 'not-held' && !hasAssessment && !hasSnapshot && hasProjectStatus) ||
+    (status === 'not-held' && !hasAssessment && !hasSnapshot && value.problemSettingStatus !== 'ready') ||
     ((status === 'completed' || status === 'degraded') && hasAssessment && hasSnapshot && value.problemSettingStatus === 'ready')
   );
 };
