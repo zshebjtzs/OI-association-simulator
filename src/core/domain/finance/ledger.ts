@@ -23,12 +23,11 @@ export type PartnershipCashFlowError =
   | { readonly code: 'insufficient-funds'; readonly message: string };
 
 export const calculateCashBalance = (finance: FinanceState): number =>
-  finance.transactions.reduce(
-    (balance, transaction) => 'kind' in transaction
-      ? balance + transaction.revenue - transaction.directCosts
-      : balance + (transaction.direction === 'inflow' ? transaction.amount : -transaction.amount),
-    finance.openingBalance,
-  );
+  finance.transactions.reduce((balance, transaction) => {
+    if ('kind' in transaction && transaction.kind === 'contest-settlement') return balance + transaction.revenue - transaction.directCosts;
+    if ('kind' in transaction && transaction.kind === 'resource-maintenance') return balance - transaction.amount;
+    return balance + (transaction.direction === 'inflow' ? transaction.amount : -transaction.amount);
+  }, finance.openingBalance);
 
 const isIsoTimestamp = (value: string): boolean =>
   !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;

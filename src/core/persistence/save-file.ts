@@ -16,7 +16,7 @@ import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizati
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 19;
+export const CURRENT_SAVE_SCHEMA_VERSION = 20;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -556,19 +556,39 @@ const upgradeV18GameState = (value: Record<string, unknown>): Record<string, unk
   };
 };
 
+const upgradeV19GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const resources = value.resources as Record<string, unknown>;
+  return {
+    ...value,
+    resources: {
+      ...resources,
+      pools: (resources.pools as Array<Record<string, unknown>>).map((pool) => ({ ...pool, monthlyMaintenanceCostPerUnit: 0 })),
+      maintenanceAssessments: [],
+    },
+  };
+};
+
+const isValidGameStateV19 = (value: unknown): boolean => {
+  if (!isPlainRecord(value) || !isPlainRecord(value.resources) ||
+      !hasExactKeys(value.resources, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides']) ||
+      !Array.isArray(value.resources.pools) ||
+      value.resources.pools.some((pool) => !isPlainRecord(pool) || Object.hasOwn(pool, 'monthlyMaintenanceCostPerUnit'))) return false;
+  return isValidGameState(upgradeV19GameState(value));
+};
+
 const isValidGameStateV18 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.contests) ||
       !Array.isArray(value.contests.instances) || !Array.isArray(value.contests.reports) ||
       value.contests.instances.some((instance) => !isPlainRecord(instance) || !isPlainRecord(instance.definitionSnapshot) || Object.hasOwn(instance.definitionSnapshot, 'operatingCostRules')) ||
       value.contests.reports.some((report) => !isPlainRecord(report) || Object.hasOwn(report, 'resourceUsage'))) return false;
-  return isValidGameState(upgradeV18GameState(value));
+  return isValidGameStateV19(upgradeV18GameState(value));
 };
 
 const isValidGameStateV17 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.organization) || !isPlainRecord(value.contests) ||
       !Array.isArray(value.organization.personnel) || !Array.isArray(value.contests.instances) || Object.hasOwn(value.organization, 'personnelContestRoleProfiles') ||
       value.contests.instances.some((instance) => !isPlainRecord(instance) || Object.hasOwn(instance, 'staffingAssignments'))) return false;
-  return isValidGameState(upgradeV18GameState(upgradeV17GameState(value)));
+  return isValidGameStateV19(upgradeV18GameState(upgradeV17GameState(value)));
 };
 
 const isValidGameStateV16 = (value: unknown): boolean => {
@@ -712,7 +732,7 @@ const hasConsistentExternalInfluence = (gameState: GameState): boolean => {
 
 const hasConsistentFinance = (gameState: GameState): boolean =>
   gameState.finance.transactions.every((transaction) => {
-    if ('kind' in transaction) {
+    if ('kind' in transaction && transaction.kind === 'contest-settlement') {
       const report = gameState.contests.reports.find((item) => item.id === transaction.reportId);
       const instance = gameState.contests.instances.find((item) => item.id === transaction.contestInstanceId);
       return report !== undefined && instance !== undefined &&
@@ -722,6 +742,12 @@ const hasConsistentFinance = (gameState: GameState): boolean =>
         Date.parse(transaction.occurredAt) >= Date.parse(report.generatedAt) &&
         instance.resultReportId === report.id;
     }
+    if ('kind' in transaction && transaction.kind === 'resource-maintenance') {
+      const assessment = gameState.resources.maintenanceAssessments.find((item) => item.id === transaction.assessmentId);
+      return assessment !== undefined && assessment.transactionId === transaction.id &&
+        assessment.year === transaction.year && assessment.month === transaction.month &&
+        assessment.paidAmount === transaction.amount && assessment.assessedAt === transaction.occurredAt;
+    }
     const partnership = gameState.organization.partnerships.find((item) => item.id === transaction.partnershipId);
     if (!partnership || partnership.status !== 'active' || Date.parse(transaction.occurredAt) < Date.parse(partnership.formedAt)) return false;
     const opportunity = gameState.organization.cooperationOpportunities.find((item) => item.id === partnership.opportunityId);
@@ -729,27 +755,22 @@ const hasConsistentFinance = (gameState: GameState): boolean =>
     const report = gameState.contests.reports.find((item) => item.id === partnership.reportId);
     const instance = gameState.contests.instances.find((item) => item.id === partnership.contestInstanceId);
     return opportunity !== undefined && opportunity.status === 'established' &&
-      opportunity.resolvedAt === partnership.formedAt &&
-      opportunity.recognitionRecordId === partnership.recognitionRecordId &&
-      opportunity.contestInstanceId === partnership.contestInstanceId &&
-      opportunity.reportId === partnership.reportId &&
+      opportunity.resolvedAt === partnership.formedAt && opportunity.recognitionRecordId === partnership.recognitionRecordId &&
+      opportunity.contestInstanceId === partnership.contestInstanceId && opportunity.reportId === partnership.reportId &&
       recognition !== undefined && recognition.contestInstanceId === partnership.contestInstanceId &&
-      recognition.reportId === partnership.reportId &&
-      report !== undefined && report.contestInstanceId === partnership.contestInstanceId &&
-      report.id === partnership.reportId &&
+      recognition.reportId === partnership.reportId && report !== undefined &&
+      report.contestInstanceId === partnership.contestInstanceId && report.id === partnership.reportId &&
       instance !== undefined && instance.resultReportId === report.id;
   }) &&
-  gameState.contests.reports.every((report) => {
-    if (report.financialSettlementId === null) {
-      return !gameState.finance.transactions.some((transaction) =>
-        'kind' in transaction && transaction.reportId === report.id,
-      );
-    }
-    return gameState.finance.transactions.some((transaction) =>
-      'kind' in transaction && transaction.id === report.financialSettlementId &&
-      transaction.reportId === report.id && transaction.contestInstanceId === report.contestInstanceId,
-    );
-  });
+  gameState.contests.reports.every((report) => report.financialSettlementId === null
+    ? !gameState.finance.transactions.some((transaction) => 'kind' in transaction && transaction.kind === 'contest-settlement' && transaction.reportId === report.id)
+    : gameState.finance.transactions.some((transaction) => 'kind' in transaction && transaction.kind === 'contest-settlement' &&
+        transaction.id === report.financialSettlementId && transaction.reportId === report.id && transaction.contestInstanceId === report.contestInstanceId)) &&
+  gameState.resources.maintenanceAssessments.every((assessment) => assessment.transactionId === null
+    ? !gameState.finance.transactions.some((transaction) => 'kind' in transaction && transaction.kind === 'resource-maintenance' && transaction.assessmentId === assessment.id)
+    : gameState.finance.transactions.some((transaction) => 'kind' in transaction && transaction.kind === 'resource-maintenance' &&
+        transaction.id === assessment.transactionId && transaction.assessmentId === assessment.id &&
+        transaction.amount === assessment.paidAmount && transaction.occurredAt === assessment.assessedAt));
 
 const hasConsistentPersonnelStaffing = (gameState: GameState): boolean => {
   const personnelIds = new Set(gameState.organization.personnel.map((person) => person.id));
@@ -914,6 +935,10 @@ const isValidSaveFileV18 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 18) &&
   isValidGameStateV18((value as { gameState: unknown }).gameState);
 
+const isValidSaveFileV19 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 19) &&
+  isValidGameStateV19((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -945,7 +970,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v15 adds personnel service profiles; v16 adds personnel supply source mode;
  * v17 adds contest demand rules and participation facts, marking historical counts unavailable;
  * v18 adds empty personnel role profiles and contest staffing lists without inferring historical assignments;
- * v19 adds contest operating-cost rules and marks pre-existing resource usage as historically unavailable.
+ * v19 adds contest operating-cost rules and marks pre-existing resource usage as historically unavailable;
+ * v20 adds equipment/venue maintenance rates and an empty assessment history without inventing past charges.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -1168,6 +1194,11 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
   if (isPlainRecord(current) && current.schemaVersion === 18) {
     if (!isValidSaveFileV18(current)) return err({ code: 'invalid-save', message: 'Version 18 save data does not match its schema.' });
     current = { schemaVersion: 19, savedAt: current.savedAt, gameState: upgradeV18GameState(current.gameState as Record<string, unknown>) };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 19) {
+    if (!isValidSaveFileV19(current)) return err({ code: 'invalid-save', message: 'Version 19 save data does not match its schema.' });
+    current = { schemaVersion: 20, savedAt: current.savedAt, gameState: upgradeV19GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {

@@ -11,6 +11,7 @@ import type {
   TaskStatus,
 } from './types';
 import { getStableTaskOrder } from './schedule';
+import { assessMonthlyResourceMaintenance } from '../resources/engine';
 
 export type TimeEngineError =
   | { readonly code: 'time-not-free'; readonly message: string }
@@ -147,6 +148,10 @@ const completeMonth = (state: GameState, occurredAt: string): Result<GameState, 
     .filter((result) => result.status === 'business-failed')
     .map((result) => result.taskId);
 
+  const maintenance = state.resources.maintenanceAssessments.find((item) => item.year === targetTime.year && item.month === targetTime.month);
+  const maintenanceSummary = maintenance
+    ? `资源维护：应付 ${maintenance.totalDue}，已支付 ${maintenance.paidAmount}，未支付 ${maintenance.shortfall}；设备与场地容量系数 ${Math.round(maintenance.capacityFactor * 100)}%。`
+    : '资源维护：本月没有可结算的维护记录。';
   const report = {
     id: reportId,
     year: targetTime.year,
@@ -154,7 +159,7 @@ const completeMonth = (state: GameState, occurredAt: string): Result<GameState, 
     completedTaskIds,
     businessFailedTaskIds,
     taskResults: results.map((result) => ({ ...result })),
-    summary: `本月结算完成：完成 ${completedTaskIds.length} 项，业务未能正常完成 ${businessFailedTaskIds.length} 项。`,
+    summary: `本月结算完成：完成 ${completedTaskIds.length} 项，业务未能正常完成 ${businessFailedTaskIds.length} 项。 ${maintenanceSummary}`,
   };
 
   const monthlyReports = [...state.timeline.monthlyReports, report];
@@ -353,10 +358,13 @@ export const advanceMonth = (
     });
   }
 
-  const dueTasks = state.timeline.scheduledTasks.filter(
-    (task) => task.status === 'planned' && sameMonth(task.due, state.time),
+  const maintenance = assessMonthlyResourceMaintenance(state, state.time, occurredAt);
+  if (!maintenance.ok) return err({ code: 'invalid-resolution', message: maintenance.error.message });
+  const preparedState = maintenance.value;
+  const dueTasks = preparedState.timeline.scheduledTasks.filter(
+    (task) => task.status === 'planned' && sameMonth(task.due, preparedState.time),
   );
-  const order = getStableTaskOrder(dueTasks, state.timeline.scheduledTasks);
+  const order = getStableTaskOrder(dueTasks, preparedState.timeline.scheduledTasks);
   if (!order.ok) {
     return err({ code: 'invalid-resolution', message: order.error.message });
   }
@@ -374,9 +382,9 @@ export const advanceMonth = (
   };
 
   const resolvingState: GameState = {
-    ...state,
-    meta: { ...state.meta, updatedAt: occurredAt },
-    timeline: { ...state.timeline, phase: 'resolving', resolution },
+    ...preparedState,
+    meta: { ...preparedState.meta, updatedAt: occurredAt },
+    timeline: { ...preparedState.timeline, phase: 'resolving', resolution },
   };
 
   return runResolution(resolvingState, occurredAt, executor);
