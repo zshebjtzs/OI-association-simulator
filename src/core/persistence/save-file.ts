@@ -2,8 +2,10 @@ import { err, ok, type Result } from '../shared/result';
 import type { GameState } from '../domain/game-state';
 import { isValidGameTime } from '../domain/shared/game-time';
 import { isValidRngState } from '../domain/shared/rng';
+import { createInitialTimeEngineState } from '../domain/time/types';
+import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 1;
+export const CURRENT_SAVE_SCHEMA_VERSION = 2;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -35,7 +37,7 @@ const isIsoDate = (value: unknown): value is string =>
   !Number.isNaN(Date.parse(value)) &&
   new Date(value).toISOString() === value;
 
-export const isValidGameState = (value: unknown): value is GameState => {
+const isValidGameStateV1 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
     !hasExactKeys(value, ['meta', 'time', 'association', 'rng']) ||
@@ -43,10 +45,10 @@ export const isValidGameState = (value: unknown): value is GameState => {
     !hasExactKeys(value.meta, ['id', 'createdAt', 'updatedAt']) ||
     !isPlainRecord(value.time) ||
     !hasExactKeys(value.time, ['year', 'month']) ||
-    !isPlainRecord(value.rng) ||
-    !hasExactKeys(value.rng, ['algorithm', 'seed', 'state', 'draws']) ||
     !isPlainRecord(value.association) ||
-    !hasExactKeys(value.association, ['name'])
+    !hasExactKeys(value.association, ['name']) ||
+    !isPlainRecord(value.rng) ||
+    !hasExactKeys(value.rng, ['algorithm', 'seed', 'state', 'draws'])
   ) {
     return false;
   }
@@ -63,17 +65,58 @@ export const isValidGameState = (value: unknown): value is GameState => {
   );
 };
 
-export const isValidSaveFile = (value: unknown): value is SaveFile => {
-  if (!isPlainRecord(value) || !hasExactKeys(value, ['schemaVersion', 'savedAt', 'gameState'])) {
+export const isValidGameState = (value: unknown): value is GameState => {
+  if (
+    !isPlainRecord(value) ||
+    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'rng']) ||
+    !isPlainRecord(value.meta) ||
+    !hasExactKeys(value.meta, ['id', 'createdAt', 'updatedAt']) ||
+    !isPlainRecord(value.time) ||
+    !hasExactKeys(value.time, ['year', 'month']) ||
+    !isPlainRecord(value.association) ||
+    !hasExactKeys(value.association, ['name']) ||
+    !isPlainRecord(value.rng) ||
+    !hasExactKeys(value.rng, ['algorithm', 'seed', 'state', 'draws'])
+  ) {
     return false;
   }
 
   return (
-    value.schemaVersion === CURRENT_SAVE_SCHEMA_VERSION &&
-    isIsoDate(value.savedAt) &&
-    isValidGameState(value.gameState)
+    typeof value.meta.id === 'string' &&
+    value.meta.id.trim().length > 0 &&
+    isIsoDate(value.meta.createdAt) &&
+    isIsoDate(value.meta.updatedAt) &&
+    isValidGameTime(value.time) &&
+    typeof value.association.name === 'string' &&
+    value.association.name.trim().length > 0 &&
+    isValidRngState(value.rng) &&
+    isValidTimeEngineState(value.timeline)
   );
 };
+
+const isValidSaveEnvelope = (value: unknown, version: number): value is Record<string, unknown> => {
+  return (
+    isPlainRecord(value) &&
+    hasExactKeys(value, ['schemaVersion', 'savedAt', 'gameState']) &&
+    value.schemaVersion === version &&
+    isIsoDate(value.savedAt)
+  );
+};
+
+const isValidSaveFileV1 = (value: unknown): value is {
+  readonly schemaVersion: 1;
+  readonly savedAt: string;
+  readonly gameState: {
+    readonly meta: GameState['meta'];
+    readonly time: GameState['time'];
+    readonly association: GameState['association'];
+    readonly rng: GameState['rng'];
+  };
+} =>
+  isValidSaveEnvelope(value, 1) && isValidGameStateV1(value.gameState);
+
+export const isValidSaveFile = (value: unknown): value is SaveFile =>
+  isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
 export const createSaveFile = (gameState: GameState, savedAt: string): Result<SaveFile, SaveError> => {
   const candidate: SaveFile = {
@@ -90,12 +133,28 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
 };
 
 /**
- * Central migration entry point. Version 1 is the first persisted schema,
- * so there are currently no historical migrations to apply.
+ * Ordered save migration entry point. Version 1 predates the persisted
+ * time-engine state; migration adds an empty Free timeline without guessing
+ * any game-specific schedule or business data.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
     return err({ code: 'invalid-save', message: 'Save data has no valid schema version.' });
+  }
+
+  if (value.schemaVersion === 1) {
+    if (!isValidSaveFileV1(value)) {
+      return err({ code: 'invalid-save', message: 'Version 1 save data does not match its schema.' });
+    }
+
+    return ok({
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: value.savedAt,
+      gameState: {
+        ...value.gameState,
+        timeline: createInitialTimeEngineState(),
+      },
+    });
   }
 
   if (value.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {
