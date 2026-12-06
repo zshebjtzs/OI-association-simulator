@@ -141,6 +141,7 @@ const validatePlan = (tasks: readonly ScheduledTask[]): Result<void, ScheduleErr
   }
 
   for (const task of tasks) {
+    if (task.status !== 'planned') continue;
     for (const dependency of task.dependencies as readonly TaskDependency[]) {
       const prerequisite = byId.get(dependency.taskId);
       if (!prerequisite) {
