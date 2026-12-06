@@ -2,10 +2,14 @@ import { err, ok, type Result } from '../shared/result';
 import type { GameState } from '../domain/game-state';
 import { isValidGameTime } from '../domain/shared/game-time';
 import { isValidRngState } from '../domain/shared/rng';
+import { createInitialCompetitionState } from '../domain/competition/problem-setting/types';
+import { isValidCompetitionState } from '../domain/competition/problem-setting/validation';
+import { createInitialOrganizationState } from '../domain/organization/types';
+import { isValidOrganizationState } from '../domain/organization/validation';
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 2;
+export const CURRENT_SAVE_SCHEMA_VERSION = 3;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -26,10 +30,8 @@ const isPlainRecord = (value: unknown): value is Record<string, unknown> => {
 
 const hasExactKeys = (value: Record<string, unknown>, expected: readonly string[]): boolean => {
   const actual = Reflect.ownKeys(value);
-  return (
-    actual.length === expected.length &&
-    actual.every((key) => typeof key === 'string' && expected.includes(key))
-  );
+  return actual.length === expected.length &&
+    actual.every((key) => typeof key === 'string' && expected.includes(key));
 };
 
 const isIsoDate = (value: unknown): value is string =>
@@ -37,78 +39,72 @@ const isIsoDate = (value: unknown): value is string =>
   !Number.isNaN(Date.parse(value)) &&
   new Date(value).toISOString() === value;
 
-const isValidGameStateV1 = (value: unknown): boolean => {
+const hasValidCoreFields = (value: Record<string, unknown>): boolean =>
+  isPlainRecord(value.meta) &&
+  hasExactKeys(value.meta, ['id', 'createdAt', 'updatedAt']) &&
+  typeof value.meta.id === 'string' &&
+  value.meta.id.trim().length > 0 &&
+  isIsoDate(value.meta.createdAt) &&
+  isIsoDate(value.meta.updatedAt) &&
+  isPlainRecord(value.time) &&
+  hasExactKeys(value.time, ['year', 'month']) &&
+  isValidGameTime(value.time) &&
+  isPlainRecord(value.association) &&
+  hasExactKeys(value.association, ['name']) &&
+  typeof value.association.name === 'string' &&
+  value.association.name.trim().length > 0 &&
+  isPlainRecord(value.rng) &&
+  hasExactKeys(value.rng, ['algorithm', 'seed', 'state', 'draws']) &&
+  isValidRngState(value.rng);
+
+const isValidGameStateV1 = (value: unknown): boolean =>
+  isPlainRecord(value) &&
+  hasExactKeys(value, ['meta', 'time', 'association', 'rng']) &&
+  hasValidCoreFields(value);
+
+const isValidGameStateV2 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'association', 'rng']) ||
-    !isPlainRecord(value.meta) ||
-    !hasExactKeys(value.meta, ['id', 'createdAt', 'updatedAt']) ||
-    !isPlainRecord(value.time) ||
-    !hasExactKeys(value.time, ['year', 'month']) ||
-    !isPlainRecord(value.association) ||
-    !hasExactKeys(value.association, ['name']) ||
-    !isPlainRecord(value.rng) ||
-    !hasExactKeys(value.rng, ['algorithm', 'seed', 'state', 'draws'])
+    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'rng']) ||
+    !hasValidCoreFields(value) ||
+    !isValidTimeEngineState(value.timeline)
   ) {
     return false;
   }
 
+  const resolution = value.timeline.resolution;
   return (
-    typeof value.meta.id === 'string' &&
-    value.meta.id.trim().length > 0 &&
-    isIsoDate(value.meta.createdAt) &&
-    isIsoDate(value.meta.updatedAt) &&
-    isValidGameTime(value.time) &&
-    typeof value.association.name === 'string' &&
-    value.association.name.trim().length > 0 &&
-    isValidRngState(value.rng)
+    resolution === null ||
+    (resolution.targetTime.year === value.time.year &&
+      resolution.targetTime.month === value.time.month)
   );
 };
 
 export const isValidGameState = (value: unknown): value is GameState => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'rng']) ||
-    !isPlainRecord(value.meta) ||
-    !hasExactKeys(value.meta, ['id', 'createdAt', 'updatedAt']) ||
-    !isPlainRecord(value.time) ||
-    !hasExactKeys(value.time, ['year', 'month']) ||
-    !isPlainRecord(value.association) ||
-    !hasExactKeys(value.association, ['name']) ||
-    !isPlainRecord(value.rng) ||
-    !hasExactKeys(value.rng, ['algorithm', 'seed', 'state', 'draws'])
+    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'rng']) ||
+    !hasValidCoreFields(value) ||
+    !isValidTimeEngineState(value.timeline) ||
+    !isValidOrganizationState(value.organization) ||
+    !isValidCompetitionState(value.competition)
   ) {
     return false;
   }
 
-  if (!isValidTimeEngineState(value.timeline)) return false;
-  const activeResolution = value.timeline.resolution;
-  const resolutionMatchesCurrentMonth =
-    activeResolution === null ||
-    (activeResolution.targetTime.year === value.time.year &&
-      activeResolution.targetTime.month === value.time.month);
-
+  const resolution = value.timeline.resolution;
   return (
-    typeof value.meta.id === 'string' &&
-    value.meta.id.trim().length > 0 &&
-    isIsoDate(value.meta.createdAt) &&
-    isIsoDate(value.meta.updatedAt) &&
-    isValidGameTime(value.time) &&
-    typeof value.association.name === 'string' &&
-    value.association.name.trim().length > 0 &&
-    isValidRngState(value.rng) &&
-    resolutionMatchesCurrentMonth
+    resolution === null ||
+    (resolution.targetTime.year === value.time.year &&
+      resolution.targetTime.month === value.time.month)
   );
 };
 
-const isValidSaveEnvelope = (value: unknown, version: number): value is Record<string, unknown> => {
-  return (
-    isPlainRecord(value) &&
-    hasExactKeys(value, ['schemaVersion', 'savedAt', 'gameState']) &&
-    value.schemaVersion === version &&
-    isIsoDate(value.savedAt)
-  );
-};
+const isValidSaveEnvelope = (value: unknown, version: number): value is Record<string, unknown> =>
+  isPlainRecord(value) &&
+  hasExactKeys(value, ['schemaVersion', 'savedAt', 'gameState']) &&
+  value.schemaVersion === version &&
+  isIsoDate(value.savedAt);
 
 const isValidSaveFileV1 = (value: unknown): value is {
   readonly schemaVersion: 1;
@@ -119,8 +115,13 @@ const isValidSaveFileV1 = (value: unknown): value is {
     readonly association: GameState['association'];
     readonly rng: GameState['rng'];
   };
-} =>
-  isValidSaveEnvelope(value, 1) && isValidGameStateV1(value.gameState);
+} => isValidSaveEnvelope(value, 1) && isValidGameStateV1(value.gameState);
+
+const isValidSaveFileV2 = (value: unknown): value is {
+  readonly schemaVersion: 2;
+  readonly savedAt: string;
+  readonly gameState: Omit<GameState, 'organization' | 'competition'>;
+} => isValidSaveEnvelope(value, 2) && isValidGameStateV2(value.gameState);
 
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
@@ -140,42 +141,61 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
 };
 
 /**
- * Ordered save migration entry point. Version 1 predates the persisted
- * time-engine state; migration adds an empty Free timeline without guessing
- * any game-specific schedule or business data.
+ * Ordered migrations:
+ * v1 adds the monthly timeline; v2 adds empty organization and competition roots.
+ * No initial personnel, resources, or business projects are invented.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
     return err({ code: 'invalid-save', message: 'Save data has no valid schema version.' });
   }
 
-  if (value.schemaVersion === 1) {
-    if (!isValidSaveFileV1(value)) {
+  let current: unknown = value;
+
+  if (isPlainRecord(current) && current.schemaVersion === 1) {
+    if (!isValidSaveFileV1(current)) {
       return err({ code: 'invalid-save', message: 'Version 1 save data does not match its schema.' });
     }
 
-    return ok({
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
-      savedAt: value.savedAt,
+    current = {
+      schemaVersion: 2,
+      savedAt: current.savedAt,
       gameState: {
-        ...value.gameState,
+        ...current.gameState,
         timeline: createInitialTimeEngineState(),
       },
-    });
+    };
   }
 
-  if (value.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {
+  if (isPlainRecord(current) && current.schemaVersion === 2) {
+    if (!isValidSaveFileV2(current)) {
+      return err({ code: 'invalid-save', message: 'Version 2 save data does not match its schema.' });
+    }
+
+    current = {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: current.savedAt,
+      gameState: {
+        ...current.gameState,
+        organization: createInitialOrganizationState(),
+        competition: createInitialCompetitionState(),
+      },
+    };
+  }
+
+  if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {
+    const version = isPlainRecord(current) ? current.schemaVersion : 'unknown';
     return err({
       code: 'unsupported-version',
-      message: `Save schema version ${value.schemaVersion} is not supported.`,
+      message: `Save schema version ${String(version)} is not supported.`,
     });
   }
 
-  if (!isValidSaveFile(value)) {
+  if (!isValidSaveFile(current)) {
     return err({ code: 'invalid-save', message: 'Save data does not match the current schema.' });
   }
 
-  return ok(value);
+  return ok(current);
 };
 
 export const serializeSaveFile = (saveFile: SaveFile): Result<string, SaveError> => {
