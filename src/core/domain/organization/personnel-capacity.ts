@@ -76,10 +76,19 @@ export const getPersonnelStaffingLoadForMonth = (
 export const hasPersonnelStaffingShortfall = (
   contests: ContestState,
   organization: OrganizationState,
-  time: GameTime,
+  time?: GameTime,
 ): boolean => {
-  const capacity = getPersonnelCapacityForMonth(organization, time);
-  return capacity.members.some((member) => getPersonnelStaffingLoadForMonth(contests, member.personnelId, time) > member.capacityUnits);
+  const months = time
+    ? [time]
+    : [...new Map(contests.instances
+      .filter((instance) => instance.status === 'planned')
+      .map((instance) => [monthIndex(instance.scheduledAt), instance.scheduledAt])).values()];
+  return months.some((month) => {
+    const capacity = getPersonnelCapacityForMonth(organization, month);
+    return capacity.members.some((member) =>
+      getPersonnelStaffingLoadForMonth(contests, member.personnelId, month) > member.capacityUnits,
+    );
+  });
 };
 
 export const setPersonnelContestRoles = (
