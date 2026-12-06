@@ -63,6 +63,29 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
   return ok(candidate);
 };
 
+/**
+ * Central migration entry point. Version 1 is the first persisted schema,
+ * so there are currently no historical migrations to apply.
+ */
+export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
+  if (!isRecord(value) || typeof value.schemaVersion !== 'number') {
+    return err({ code: 'invalid-save', message: 'Save data has no valid schema version.' });
+  }
+
+  if (value.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {
+    return err({
+      code: 'unsupported-version',
+      message: `Save schema version ${value.schemaVersion} is not supported.`,
+    });
+  }
+
+  if (!isValidSaveFile(value)) {
+    return err({ code: 'invalid-save', message: 'Save data does not match the current schema.' });
+  }
+
+  return ok(value);
+};
+
 export const serializeSaveFile = (saveFile: SaveFile): Result<string, SaveError> => {
   if (!isValidSaveFile(saveFile)) {
     return err({ code: 'invalid-save', message: 'Cannot serialize an invalid save file.' });
@@ -79,20 +102,5 @@ export const deserializeSaveFile = (serialized: string): Result<SaveFile, SaveEr
     return err({ code: 'invalid-json', message: 'Save data is not valid JSON.' });
   }
 
-  if (!isRecord(parsed) || typeof parsed.schemaVersion !== 'number') {
-    return err({ code: 'invalid-save', message: 'Save data has no valid schema version.' });
-  }
-
-  if (parsed.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {
-    return err({
-      code: 'unsupported-version',
-      message: `Save schema version ${parsed.schemaVersion} is not supported.`,
-    });
-  }
-
-  if (!isValidSaveFile(parsed)) {
-    return err({ code: 'invalid-save', message: 'Save data does not match the current schema.' });
-  }
-
-  return ok(parsed);
+  return migrateSaveFile(parsed);
 };
