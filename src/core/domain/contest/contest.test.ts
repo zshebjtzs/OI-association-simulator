@@ -554,15 +554,23 @@ describe('contest lifecycle', () => {
   it('migrates version five contest reports without changing historical risk outcomes', () => {
     const executed = advance(prepareNoip(), 6);
     const legacyInstances = executed.contests.instances.map((instance) => {
-      const { riskReductionPerUnit: _perUnit, maxRiskReduction: _max, ...experienceRules } = instance.definitionSnapshot.experienceRules;
+      const { riskReductionPerUnit, maxRiskReduction, ...experienceRules } = instance.definitionSnapshot.experienceRules;
+      void riskReductionPerUnit;
+      void maxRiskReduction;
       return { ...instance, definitionSnapshot: { ...instance.definitionSnapshot, experienceRules } };
     });
     const legacyReports = executed.contests.reports.map((report) => {
       if (report.riskAssessment === null) return report;
-      const { applicableExperienceUnits: _units, experienceRiskMultiplier: _multiplier, ...riskAssessment } = report.riskAssessment;
+      const { applicableExperienceUnits, experienceRiskMultiplier, ...riskAssessment } = report.riskAssessment;
+      void applicableExperienceUnits;
+      void experienceRiskMultiplier;
       return { ...report, riskAssessment };
     });
-    const legacyHistory = executed.organization.experienceHistory.map(({ definitionId: _definitionId, ...record }) => record);
+    const legacyHistory = executed.organization.experienceHistory.map((record) => {
+      const { definitionId, ...legacyRecord } = record;
+      void definitionId;
+      return legacyRecord;
+    });
     const legacySave = {
       schemaVersion: 5,
       savedAt: '2026-12-06T01:08:00.000Z',
