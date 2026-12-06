@@ -240,6 +240,41 @@ describe('contest lifecycle', () => {
     expect(first.rng).toEqual(second.rng);
   });
 
+
+  it('rejects contest scheduling before preparation starts or after its deadline', () => {
+    const unstarted = createProblemSetting(createState());
+    const unstartedResult = executeContestCommand(unstarted, {
+      type: 'contest.create-instance',
+      definitionId: 'noip',
+      instance: {
+        id: 'noip-unstarted',
+        seasonStartYear: 2027,
+        problemSettingProjectId: 'noip-problem-set-2027',
+      },
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(unstartedResult).toMatchObject({
+      ok: false,
+      error: { code: 'problem-setting-not-started' },
+    });
+
+    const lateProject = startProblemSetting(createProblemSetting(createState(), 3));
+    const lateResult = executeContestCommand(lateProject, {
+      type: 'contest.create-instance',
+      definitionId: 'noip',
+      instance: {
+        id: 'noip-too-late',
+        seasonStartYear: 2027,
+        problemSettingProjectId: 'noip-problem-set-2027',
+      },
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(lateResult).toMatchObject({
+      ok: false,
+      error: { code: 'problem-setting-too-late' },
+    });
+  });
+
   it('rejects a problem-setting project linked to another competition', () => {
     const state = createProblemSetting(createState());
     const mismatch = {
