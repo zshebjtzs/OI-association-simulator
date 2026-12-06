@@ -4,6 +4,7 @@ import type { GameState } from '../../domain/game-state';
 export type GameCommand = {
   readonly type: 'association.rename';
   readonly name: string;
+  readonly occurredAt: string;
 };
 
 export type CommandError =
@@ -13,6 +14,11 @@ export type CommandError =
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const isIsoDate = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  !Number.isNaN(Date.parse(value)) &&
+  new Date(value).toISOString() === value;
 
 export const executeCommand = (
   state: GameState,
@@ -26,10 +32,10 @@ export const executeCommand = (
     return err({ code: 'unknown-command', message: `Unknown command: ${input.type}` });
   }
 
-  if (typeof input.name !== 'string') {
+  if (typeof input.name !== 'string' || !isIsoDate(input.occurredAt)) {
     return err({
       code: 'invalid-payload',
-      message: 'association.rename requires a string name.',
+      message: 'association.rename requires a string name and ISO timestamp.',
     });
   }
 
@@ -43,7 +49,7 @@ export const executeCommand = (
 
   return ok({
     ...state,
-    meta: { ...state.meta, updatedAt: new Date(state.meta.updatedAt).toISOString() },
+    meta: { ...state.meta, updatedAt: input.occurredAt },
     association: { ...state.association, name },
   });
 };
