@@ -42,8 +42,9 @@ describe('resource ledger save migration', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const { capacityOverrides, ...legacyResources } = created.value.resources;
+    const { capacityOverrides, personnelSupplyMode, ...legacyResources } = created.value.resources;
     void capacityOverrides;
+    void personnelSupplyMode;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = created.value.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -108,7 +109,9 @@ describe('resource ledger save migration', () => {
     const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = created.value.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
-    const legacyGameState = { ...created.value, organization: legacyOrganization };
+    const { personnelSupplyMode, ...legacyResources } = created.value.resources;
+    void personnelSupplyMode;
+    const legacyGameState = { ...created.value, organization: legacyOrganization, resources: legacyResources };
     const migrated = migrateSaveFile({
       schemaVersion: 14,
       savedAt: '2026-12-06T02:00:00.000Z',
