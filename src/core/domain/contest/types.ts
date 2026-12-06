@@ -29,6 +29,22 @@ export interface ContestRiskRules {
   readonly impactBySeverity: Readonly<Record<DefectSeverity, number>>;
 }
 
+export interface ContestExternalImpactRules {
+  readonly qualityBaseline: number;
+  readonly qualityWeight: number;
+  readonly completedBonus: number;
+  readonly degradedPenalty: number;
+  readonly notHeldPenalty: number;
+  readonly incidentPenaltyPerImpact: number;
+  readonly maxChange: number;
+  readonly cooperationOpportunityThreshold: number;
+}
+
+export interface ContestExternalImpact {
+  readonly recognitionValue: number;
+  readonly opportunityGenerated: boolean;
+}
+
 export interface ContestExperienceRules {
   readonly baseUnits: number;
   readonly scale: number;
@@ -48,6 +64,7 @@ export interface ContestDefinition {
   readonly evaluationDimensions: readonly ContestEvaluationDimensionDefinition[];
   readonly riskRules: ContestRiskRules;
   readonly experienceRules: ContestExperienceRules;
+  readonly externalImpactRules: ContestExternalImpactRules;
 }
 
 export interface ContestInstanceInput {
@@ -172,6 +189,7 @@ export interface ContestPostmortemReport {
   readonly qualityAssessment: ContestQualityAssessment | null;
   readonly riskAssessment: ContestRiskAssessment | null;
   readonly experienceImpact: ContestExperienceImpact | null;
+  readonly externalImpact: ContestExternalImpact | null;
   readonly longTermImpacts: readonly ContestLongTermImpact[];
   readonly notes: readonly ContestReportNote[];
 }

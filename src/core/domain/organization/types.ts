@@ -18,10 +18,35 @@ export interface OrganizationExperienceRecord {
   readonly outcome: 'completed' | 'degraded';
 }
 
+export interface ExternalRecognitionRecord {
+  readonly id: string;
+  readonly contestInstanceId: string;
+  readonly definitionId: string;
+  readonly reportId: string;
+  readonly awardedAt: string;
+  readonly value: number;
+  readonly qualityScore: number | null;
+  readonly incidentImpact: number;
+  readonly outcome: 'completed' | 'degraded' | 'not-held';
+}
+
+export interface CooperationOpportunity {
+  readonly id: string;
+  readonly recognitionRecordId: string;
+  readonly contestInstanceId: string;
+  readonly reportId: string;
+  readonly createdAt: string;
+  readonly category: 'general';
+  readonly recognitionValue: number;
+  readonly status: 'available';
+}
+
 export interface OrganizationState {
   readonly personnel: readonly PersonnelMember[];
   readonly experienceUnits: number;
   readonly experienceHistory: readonly OrganizationExperienceRecord[];
+  readonly externalRecognitionHistory: readonly ExternalRecognitionRecord[];
+  readonly cooperationOpportunities: readonly CooperationOpportunity[];
 }
 
 export const createInitialOrganizationState = (
@@ -30,4 +55,6 @@ export const createInitialOrganizationState = (
   personnel: personnel.map((person) => ({ ...person })),
   experienceUnits: 0,
   experienceHistory: [],
+  externalRecognitionHistory: [],
+  cooperationOpportunities: [],
 });

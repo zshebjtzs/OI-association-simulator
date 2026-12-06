@@ -30,4 +30,14 @@ export const noipContestDefinition: ContestDefinition = {
     riskReductionPerUnit: 0.005,
     maxRiskReduction: 0.25,
   },
+  externalImpactRules: {
+    qualityBaseline: 70,
+    qualityWeight: 0.1,
+    completedBonus: 1,
+    degradedPenalty: 1,
+    notHeldPenalty: 2,
+    incidentPenaltyPerImpact: 0.5,
+    maxChange: 5,
+    cooperationOpportunityThreshold: 3,
+  },
 };

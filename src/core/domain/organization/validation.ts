@@ -84,7 +84,7 @@ export const isValidOrganizationStateV5 = (value: unknown): boolean =>
   new Set(value.experienceHistory.map((record) => (record as { contestInstanceId: string }).contestInstanceId)).size === value.experienceHistory.length &&
   value.experienceHistory.reduce<number>((sum, record) => sum + (record as { units: number }).units, 0) === value.experienceUnits;
 
-export const isValidOrganizationState = (value: unknown): value is OrganizationState =>
+const isValidOrganizationStateBase = (value: unknown): boolean =>
   isRecord(value) &&
   hasExactKeys(value, ['personnel', 'experienceUnits', 'experienceHistory']) &&
   isDenseArray(value.personnel) &&
@@ -98,3 +98,43 @@ export const isValidOrganizationState = (value: unknown): value is OrganizationS
   new Set(value.experienceHistory.map((record) => (record as { id: string }).id)).size === value.experienceHistory.length &&
   new Set(value.experienceHistory.map((record) => (record as { contestInstanceId: string }).contestInstanceId)).size === value.experienceHistory.length &&
   value.experienceHistory.reduce<number>((sum, record) => sum + (record as { units: number }).units, 0) === value.experienceUnits;
+
+
+const isExternalRecognitionRecord = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, ['id', 'contestInstanceId', 'definitionId', 'reportId', 'awardedAt', 'value', 'qualityScore', 'incidentImpact', 'outcome']) &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
+  typeof value.definitionId === 'string' && value.definitionId.trim().length > 0 &&
+  typeof value.reportId === 'string' && value.reportId.trim().length > 0 &&
+  typeof value.awardedAt === 'string' && !Number.isNaN(Date.parse(value.awardedAt)) && new Date(value.awardedAt).toISOString() === value.awardedAt &&
+  typeof value.value === 'number' && Number.isSafeInteger(value.value) && value.value >= -10 && value.value <= 10 &&
+  (value.qualityScore === null || (typeof value.qualityScore === 'number' && Number.isFinite(value.qualityScore) && value.qualityScore >= 0 && value.qualityScore <= 100)) &&
+  typeof value.incidentImpact === 'number' && Number.isFinite(value.incidentImpact) && value.incidentImpact >= 0 &&
+  ['completed', 'degraded', 'not-held'].includes(String(value.outcome));
+
+const isCooperationOpportunity = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, ['id', 'recognitionRecordId', 'contestInstanceId', 'reportId', 'createdAt', 'category', 'recognitionValue', 'status']) &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.recognitionRecordId === 'string' && value.recognitionRecordId.trim().length > 0 &&
+  typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
+  typeof value.reportId === 'string' && value.reportId.trim().length > 0 &&
+  typeof value.createdAt === 'string' && !Number.isNaN(Date.parse(value.createdAt)) && new Date(value.createdAt).toISOString() === value.createdAt &&
+  value.category === 'general' &&
+  typeof value.recognitionValue === 'number' && Number.isSafeInteger(value.recognitionValue) && value.recognitionValue > 0 && value.recognitionValue <= 10 &&
+  value.status === 'available';
+
+/** Validate the v6 organization shape before the external-influence ledger was added. */
+export const isValidOrganizationStateV6 = isValidOrganizationStateBase;
+
+export const isValidOrganizationState = (value: unknown): value is OrganizationState =>
+  isRecord(value) &&
+  hasExactKeys(value, ['personnel', 'experienceUnits', 'experienceHistory', 'externalRecognitionHistory', 'cooperationOpportunities']) &&
+  isValidOrganizationStateBase({ personnel: value.personnel, experienceUnits: value.experienceUnits, experienceHistory: value.experienceHistory }) &&
+  isDenseArray(value.externalRecognitionHistory) && value.externalRecognitionHistory.every(isExternalRecognitionRecord) &&
+  new Set(value.externalRecognitionHistory.map((record) => (record as { id: string }).id)).size === value.externalRecognitionHistory.length &&
+  new Set(value.externalRecognitionHistory.map((record) => (record as { contestInstanceId: string }).contestInstanceId)).size === value.externalRecognitionHistory.length &&
+  isDenseArray(value.cooperationOpportunities) && value.cooperationOpportunities.every(isCooperationOpportunity) &&
+  new Set(value.cooperationOpportunities.map((item) => (item as { id: string }).id)).size === value.cooperationOpportunities.length &&
+  new Set(value.cooperationOpportunities.map((item) => (item as { contestInstanceId: string }).contestInstanceId)).size === value.cooperationOpportunities.length;

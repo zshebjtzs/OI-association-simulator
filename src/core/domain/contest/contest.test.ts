@@ -186,6 +186,15 @@ describe('contest lifecycle', () => {
       category: 'organizational-experience',
       value: report?.experienceImpact?.units,
     }));
+    expect(report?.externalImpact).not.toBeNull();
+    expect(report?.longTermImpacts).toContainEqual(expect.objectContaining({
+      category: 'external-recognition', value: report?.externalImpact?.recognitionValue,
+    }));
+    expect(result.organization.externalRecognitionHistory).toHaveLength(1);
+    expect(result.organization.externalRecognitionHistory[0]).toMatchObject({
+      contestInstanceId: 'noip-2027', reportId: report?.id, outcome: 'completed', value: report?.externalImpact?.recognitionValue,
+    });
+    expect(result.organization.cooperationOpportunities).toHaveLength(report?.externalImpact?.opportunityGenerated ? 1 : 0);
 
     const save = createSaveFile(result, '2026-12-06T01:07:00.000Z');
     expect(save.ok).toBe(true);
@@ -210,6 +219,9 @@ describe('contest lifecycle', () => {
     expect(result.organization.experienceHistory).toEqual([]);
     expect(report?.experienceImpact).toBeNull();
     expect(report?.riskAssessment).toBeNull();
+    expect(report?.externalImpact).toMatchObject({ recognitionValue: -2, opportunityGenerated: false });
+    expect(result.organization.externalRecognitionHistory).toMatchObject([{ outcome: 'not-held', value: -2, qualityScore: null }]);
+    expect(result.organization.cooperationOpportunities).toEqual([]);
     expect(report).toMatchObject({
       performance: { status: 'not-held', issueCodes: ['problem-setting-not-ready'] },
       problemSettingStatus: 'awaiting-verification',
@@ -445,7 +457,7 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(6);
+    expect(migrated.value.schemaVersion).toBe(7);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -583,7 +595,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(6);
+    expect(migrated.value.schemaVersion).toBe(7);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
