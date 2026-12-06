@@ -59,6 +59,7 @@ export const executeResourceCommand = (
       !hasExactKeys(input, ['type', 'resourcePoolId', 'effectiveAt', 'capacityUnits', 'occurredAt']) ||
       typeof input.resourcePoolId !== 'string' ||
       typeof input.effectiveAt !== 'object' || input.effectiveAt === null || Array.isArray(input.effectiveAt) ||
+      !hasExactKeys(input.effectiveAt as Record<string, unknown>, ['year', 'month']) ||
       typeof input.capacityUnits !== 'number' ||
       typeof input.occurredAt !== 'string'
     ) {
