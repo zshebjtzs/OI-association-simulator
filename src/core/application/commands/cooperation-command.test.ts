@@ -160,8 +160,10 @@ describe('cooperation opportunity commands', () => {
     const { finance, resources, ...legacyGameState } = state;
     void finance;
     void resources;
-    const { partnerships, ...legacyOrganization } = state.organization;
+    const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = state.organization;
     void partnerships;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
     const legacyInstances = legacyGameState.contests.instances.map((instance) => {
       const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
@@ -209,8 +211,10 @@ describe('cooperation opportunity commands', () => {
     const { finance, resources, ...legacyGameState } = pursued.value;
     void finance;
     void resources;
-    const { partnerships, ...legacyOrganization } = pursued.value.organization;
+    const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = pursued.value.organization;
     void partnerships;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
     const legacyInstances = legacyGameState.contests.instances.map((instance) => {
       const { resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
