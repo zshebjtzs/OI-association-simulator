@@ -1,66 +1,72 @@
 import { err, type Result } from '../../shared/result';
 import type { GameState } from '../../domain/game-state';
 import { createContestInstance } from '../../domain/contest/engine';
+import { assignPersonnelToContest, removePersonnelAssignmentFromContest, type ContestStaffingError } from '../../domain/contest/staffing';
 import type { ContestInstanceInput } from '../../domain/contest/types';
 import type { ContestError } from '../../domain/contest/engine';
+import type { ContestPersonnelRole } from '../../domain/organization/types';
 import { isValidContestDefinition } from '../../domain/contest/validation';
 import { noipContestDefinition } from '../../../data/competitions/noip';
 
-export type ContestCommand = {
-  readonly type: 'contest.create-instance';
-  readonly definitionId: string;
-  readonly instance: ContestInstanceInput;
-  readonly occurredAt: string;
-};
-
 export type ContestCommandError =
   | { readonly code: 'invalid-command'; readonly message: string }
-  | ContestError;
+  | ContestError
+  | ContestStaffingError;
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
 const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
   const actual = Reflect.ownKeys(value);
-  return actual.length === keys.length &&
-    actual.every((key) => typeof key === 'string' && keys.includes(key));
+  return actual.length === keys.length && actual.every((key) => typeof key === 'string' && keys.includes(key));
 };
 
 export const executeContestCommand = (
   state: GameState,
   input: unknown,
 ): Result<GameState, ContestCommandError> => {
-  if (
-    !isRecord(input) ||
-    input.type !== 'contest.create-instance' ||
-    typeof input.definitionId !== 'string' ||
-    typeof input.occurredAt !== 'string' ||
-    !isRecord(input.instance) ||
-    !hasExactKeys(input.instance, ['id', 'seasonStartYear', 'problemSettingProjectId']) ||
-    typeof input.instance.id !== 'string' ||
-    typeof input.instance.seasonStartYear !== 'number' ||
-    !Number.isSafeInteger(input.instance.seasonStartYear) ||
-    typeof input.instance.problemSettingProjectId !== 'string'
-  ) {
-    return err({
-      code: 'invalid-command',
-      message: 'contest.create-instance requires a definition ID, instance details, and occurredAt.',
-    });
+  if (!isRecord(input) || typeof input.type !== 'string') {
+    return err({ code: 'invalid-command', message: 'Contest command must be an object with a type.' });
   }
-
-  const definitions = [noipContestDefinition];
-  const definition = definitions.find((item) => item.id === input.definitionId);
+  if (input.type === 'contest.assign-personnel') {
+    if (!hasExactKeys(input, ['type', 'contestInstanceId', 'personnelId', 'role', 'units', 'occurredAt']) ||
+        typeof input.contestInstanceId !== 'string' || typeof input.personnelId !== 'string' ||
+        typeof input.role !== 'string' || typeof input.units !== 'number' || typeof input.occurredAt !== 'string') {
+      return err({ code: 'invalid-command', message: 'contest.assign-personnel requires contestInstanceId, personnelId, role, units, and occurredAt.' });
+    }
+    return assignPersonnelToContest(state, {
+      contestInstanceId: input.contestInstanceId,
+      personnelId: input.personnelId,
+      role: input.role as ContestPersonnelRole,
+      units: input.units,
+    }, input.occurredAt);
+  }
+  if (input.type === 'contest.remove-personnel-assignment') {
+    if (!hasExactKeys(input, ['type', 'contestInstanceId', 'personnelId', 'role', 'occurredAt']) ||
+        typeof input.contestInstanceId !== 'string' || typeof input.personnelId !== 'string' ||
+        typeof input.role !== 'string' || typeof input.occurredAt !== 'string') {
+      return err({ code: 'invalid-command', message: 'contest.remove-personnel-assignment requires contestInstanceId, personnelId, role, and occurredAt.' });
+    }
+    return removePersonnelAssignmentFromContest(state, {
+      contestInstanceId: input.contestInstanceId,
+      personnelId: input.personnelId,
+      role: input.role as ContestPersonnelRole,
+    }, input.occurredAt);
+  }
+  if (input.type !== 'contest.create-instance' ||
+      typeof input.definitionId !== 'string' ||
+      typeof input.occurredAt !== 'string' ||
+      !isRecord(input.instance) ||
+      !hasExactKeys(input.instance, ['id', 'seasonStartYear', 'problemSettingProjectId']) ||
+      typeof input.instance.id !== 'string' ||
+      typeof input.instance.seasonStartYear !== 'number' ||
+      !Number.isSafeInteger(input.instance.seasonStartYear) ||
+      typeof input.instance.problemSettingProjectId !== 'string') {
+    return err({ code: 'invalid-command', message: 'contest.create-instance requires a definition ID, instance details, and occurredAt.' });
+  }
+  const definition = [noipContestDefinition].find((item) => item.id === input.definitionId);
   if (!definition || !isValidContestDefinition(definition)) {
-    return err({
-      code: 'invalid-command',
-      message: `Contest definition "${input.definitionId}" is not registered.`,
-    });
+    return err({ code: 'invalid-command', message: `Contest definition "${input.definitionId}" is not registered.` });
   }
-
-  return createContestInstance(
-    state,
-    definition,
-    input.instance as unknown as ContestInstanceInput,
-    input.occurredAt,
-  );
+  return createContestInstance(state, definition, input.instance as unknown as ContestInstanceInput, input.occurredAt);
 };
