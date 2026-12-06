@@ -310,17 +310,20 @@ export const isValidTimeEngineState = (value: unknown): value is TimeEngineState
     return false;
   }
 
-  if (
-    (phase === 'free' && resolution !== null) ||
-    (phase !== 'free' && resolution === null) ||
-    (phase === 'awaiting-decision' && resolution?.pendingDecision === null) ||
-    (phase !== 'awaiting-decision' && resolution?.pendingDecision !== null) ||
-    (phase === 'error-paused' && resolution?.error === null) ||
-    (phase !== 'error-paused' && resolution?.error !== null) ||
-    (phase === 'resolving' && resolution !== null &&
-      (resolution.pendingDecision !== null || resolution.error !== null))
-  ) {
-    return false;
+  if (phase === 'free') {
+    if (resolution !== null) return false;
+  } else {
+    if (resolution === null) return false;
+    if (
+      (phase === 'awaiting-decision' && resolution.pendingDecision === null) ||
+      (phase !== 'awaiting-decision' && resolution.pendingDecision !== null) ||
+      (phase === 'error-paused' && resolution.error === null) ||
+      (phase !== 'error-paused' && resolution.error !== null) ||
+      (phase === 'resolving' &&
+        (resolution.pendingDecision !== null || resolution.error !== null))
+    ) {
+      return false;
+    }
   }
 
   const taskById = new Map(scheduledTasks.map((task) => [task.id, task]));
