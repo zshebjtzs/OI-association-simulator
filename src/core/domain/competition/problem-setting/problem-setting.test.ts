@@ -249,4 +249,30 @@ describe('problem setting and quality control', () => {
     expect(project?.result?.defects.every((defect) => defect.status === 'latent')).toBe(true);
     expect(skipped.value.rng).toEqual(rngBefore);
   });
+
+  it('rejects saves when personnel, projects, and system tasks are inconsistent', () => {
+    const working = createStartedProject();
+    expect(createSaveFile(working, '2026-12-06T01:02:00.000Z').ok).toBe(true);
+
+    const missingSystemTask: GameState = {
+      ...working,
+      timeline: {
+        ...working.timeline,
+        scheduledTasks: [],
+      },
+    };
+    expect(createSaveFile(missingSystemTask, '2026-12-06T01:02:00.000Z').ok).toBe(false);
+
+    const missingPersonnel: GameState = {
+      ...working,
+      organization: { personnel: [] },
+    };
+    expect(createSaveFile(missingPersonnel, '2026-12-06T01:02:00.000Z').ok).toBe(false);
+
+    const orphanSystemTask: GameState = {
+      ...createState(),
+      timeline: working.timeline,
+    };
+    expect(createSaveFile(orphanSystemTask, '2026-12-06T01:02:00.000Z').ok).toBe(false);
+  });
 });
