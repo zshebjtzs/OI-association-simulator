@@ -312,7 +312,10 @@ describe('versioned save file', () => {
 
   it('migrates version sixteen saves without inventing historical participation', () => {
     const state = createState();
-    const migrated = deserializeSaveFile(JSON.stringify({ schemaVersion: 16, savedAt: '2026-12-06T01:00:00.000Z', gameState: state }));
+    const { personnelContestRoleProfiles, ...legacyOrganization } = state.organization;
+    void personnelContestRoleProfiles;
+    const legacyState = { ...state, organization: legacyOrganization };
+    const migrated = deserializeSaveFile(JSON.stringify({ schemaVersion: 16, savedAt: '2026-12-06T01:00:00.000Z', gameState: legacyState }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
     expect(migrated.value.schemaVersion).toBe(18);
