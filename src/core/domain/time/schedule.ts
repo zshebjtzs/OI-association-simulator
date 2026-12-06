@@ -195,10 +195,17 @@ export const replaceFutureSchedule = (
   }
 
   const historical = state.timeline.scheduledTasks.filter((task) => task.status !== 'planned');
+  const preservedSystemTasks = state.timeline.scheduledTasks.filter(
+    (task) => task.status === 'planned' && task.kind.startsWith('system.'),
+  );
   const planned: ScheduledTask[] = [];
 
   for (const input of inputs as readonly unknown[]) {
-    if (!isTaskInput(input) || monthIndex(input.due) < monthIndex(state.time)) {
+    if (
+      !isTaskInput(input) ||
+      input.kind.startsWith('system.') ||
+      monthIndex(input.due) < monthIndex(state.time)
+    ) {
       return err({
         code: 'invalid-task',
         message: 'Each planned task must have a valid shape and a due month that is not in the past.',
@@ -222,7 +229,8 @@ export const replaceFutureSchedule = (
     planned.push(task);
   }
 
-  const combined = [...historical, ...planned];
+  // System-owned tasks are preserved when the player replaces their future plan.
+  const combined = [...historical, ...preservedSystemTasks, ...planned];
   const validation = validatePlan(combined);
   if (!validation.ok) return validation;
 
