@@ -181,7 +181,6 @@ const isMonthlyResolution = (value: unknown): value is MonthlyResolution => {
     value.nextTaskIndex > value.taskOrder.length ||
     !Array.isArray(value.results) ||
     !value.results.every(isTaskExecutionRecord) ||
-    !new Set(value.results.map((result) => result.taskId)).size ||
     new Set(value.results.map((result) => result.taskId)).size !== value.results.length ||
     (value.pendingDecision !== null && !isPendingDecision(value.pendingDecision)) ||
     !validDecisionResponse ||
