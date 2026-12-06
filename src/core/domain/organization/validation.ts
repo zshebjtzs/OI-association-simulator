@@ -249,6 +249,8 @@ export const isValidOrganizationState = (value: unknown): value is OrganizationS
       new Set(personnelServiceProfiles.map((item) => item.personnelId)).size !== personnelServiceProfiles.length ||
       personnelServiceProfiles.some((item) => !personnelIds.has(item.personnelId))) return false;
   if (new Set(personnelAvailabilityOverrides.map((item) => item.personnelId + ':' + item.year + '-' + item.month)).size !== personnelAvailabilityOverrides.length) return false;
+  const totalBaseCapacity = personnelServiceProfiles.reduce((sum, item) => sum + item.contestSupportCapacityUnits, 0);
+  if (!Number.isSafeInteger(totalBaseCapacity)) return false;
   const profileById = new Map(personnelServiceProfiles.map((item) => [item.personnelId, item.contestSupportCapacityUnits]));
   return personnelAvailabilityOverrides.every((item) =>
     personnelIds.has(item.personnelId) && item.capacityUnits <= (profileById.get(item.personnelId) ?? -1),
