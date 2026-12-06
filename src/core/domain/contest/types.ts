@@ -67,6 +67,13 @@ export interface ContestDemandRules {
   readonly maxDeviation: number;
 }
 
+export interface ContestStaffingAssignment {
+  readonly personnelId: string;
+  readonly role: import('../organization/types').ContestPersonnelRole;
+  readonly units: number;
+  readonly assignedAt: string;
+}
+
 export interface ContestDefinition {
   readonly id: string;
   readonly name: string;
@@ -94,6 +101,7 @@ export interface ContestInstance {
   readonly calendarEntryId: string;
   readonly scheduledAt: GameTime;
   readonly problemSettingProjectId: string;
+  readonly staffingAssignments: readonly ContestStaffingAssignment[];
   readonly status: ContestInstanceStatus;
   readonly resultReportId: string | null;
 }

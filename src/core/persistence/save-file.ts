@@ -3,6 +3,7 @@ import type { GameState } from '../domain/game-state';
 import { createInitialFinanceState } from '../domain/finance/types';
 import { isValidFinanceState } from '../domain/finance/validation';
 import { isValidResourceState } from '../domain/resources/validation';
+import { getPersonnelCapacityForMonth } from '../domain/organization/personnel-capacity';
 import { isValidGameTime } from '../domain/shared/game-time';
 import type { GameTime } from '../domain/shared/game-time';
 import type { TimeEngineState } from '../domain/time/types';
@@ -15,7 +16,7 @@ import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizati
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 17;
+export const CURRENT_SAVE_SCHEMA_VERSION = 18;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -511,12 +512,30 @@ const upgradeV16GameState = (value: Record<string, unknown>): Record<string, unk
   };
 };
 
+const upgradeV17GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const organization = value.organization as Record<string, unknown>;
+  const contests = value.contests as Record<string, unknown>;
+  const personnel = organization.personnel as Array<Record<string, unknown>>;
+  return {
+    ...value,
+    organization: { ...organization, personnelContestRoleProfiles: personnel.map((person) => ({ personnelId: person.id, roles: [] })) },
+    contests: { ...contests, instances: (contests.instances as Array<Record<string, unknown>>).map((instance) => ({ ...instance, staffingAssignments: [] })) },
+  };
+};
+
+const isValidGameStateV17 = (value: unknown): boolean => {
+  if (!isPlainRecord(value) || !isPlainRecord(value.organization) || !isPlainRecord(value.contests) ||
+      !Array.isArray(value.organization.personnel) || !Array.isArray(value.contests.instances) || Object.hasOwn(value.organization, 'personnelContestRoleProfiles') ||
+      value.contests.instances.some((instance) => !isPlainRecord(instance) || Object.hasOwn(instance, 'staffingAssignments'))) return false;
+  return isValidGameState(upgradeV17GameState(value));
+};
+
 const isValidGameStateV16 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.resources) || !hasExactKeys(value.resources, ['pools', 'reservations', 'capacityOverrides', 'personnelSupplyMode']) ||
       !isPlainRecord(value.contests) || !Array.isArray(value.contests.instances) || !Array.isArray(value.contests.reports) ||
       value.contests.instances.some((instance) => !isPlainRecord(instance) || !isPlainRecord(instance.definitionSnapshot) || Object.hasOwn(instance.definitionSnapshot, 'demandRules')) ||
       value.contests.reports.some((report) => !isPlainRecord(report) || Object.hasOwn(report, 'participation'))) return false;
-  return isValidGameState(upgradeV16GameState(value));
+  return isValidGameStateV17(upgradeV16GameState(value));
 };
 
 const isValidGameStateV13 = (value: unknown): boolean => {
@@ -691,6 +710,35 @@ const hasConsistentFinance = (gameState: GameState): boolean =>
     );
   });
 
+const hasConsistentPersonnelStaffing = (gameState: GameState): boolean => {
+  const personnelIds = new Set(gameState.organization.personnel.map((person) => person.id));
+  const rolesByPersonnel = new Map(gameState.organization.personnelContestRoleProfiles.map((profile) => [profile.personnelId, new Set(profile.roles)] as const));
+  const loads = new Map<string, number>();
+  for (const instance of gameState.contests.instances) {
+    for (const assignment of instance.staffingAssignments) {
+      if (!personnelIds.has(assignment.personnelId)) return false;
+      if (instance.status !== 'planned') continue;
+      if (!rolesByPersonnel.get(assignment.personnelId)?.has(assignment.role)) return false;
+      const key = `${assignment.personnelId}:${instance.scheduledAt.year}-${instance.scheduledAt.month}`;
+      const nextLoad = (loads.get(key) ?? 0) + assignment.units;
+      if (!Number.isSafeInteger(nextLoad)) return false;
+      loads.set(key, nextLoad);
+    }
+  }
+  for (const [key, load] of loads) {
+    const separator = key.lastIndexOf(':');
+    const personnelId = key.slice(0, separator);
+    const [yearText, monthText] = key.slice(separator + 1).split('-');
+    const year = Number(yearText);
+    const month = Number(monthText);
+    if (!Number.isSafeInteger(year) || !Number.isSafeInteger(month)) return false;
+    const capacity = getPersonnelCapacityForMonth(gameState.organization, { year, month })
+      .members.find((member) => member.personnelId === personnelId)?.capacityUnits ?? 0;
+    if (load > capacity) return false;
+  }
+  return true;
+};
+
 export const isValidGameState = (value: unknown): value is GameState => {
   if (
     !isPlainRecord(value) ||
@@ -718,7 +766,8 @@ export const isValidGameState = (value: unknown): value is GameState => {
     hasConsistentContestTasks(gameState) &&
     hasConsistentOrganizationExperience(gameState) &&
     hasConsistentExternalInfluence(gameState) &&
-    hasConsistentFinance(gameState);
+    hasConsistentFinance(gameState) &&
+    hasConsistentPersonnelStaffing(gameState);
 };
 
 const isValidSaveEnvelope = (value: unknown, version: number): value is Record<string, unknown> =>
@@ -816,6 +865,10 @@ const isValidSaveFileV16 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 16) &&
   isValidGameStateV16((value as { gameState: unknown }).gameState);
 
+const isValidSaveFileV17 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 17) &&
+  isValidGameStateV17((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -845,7 +898,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v13 adds an empty monthly resource-capacity override list without inferring historical supply;
  * v14 adds zero-capacity personnel service profiles without inferring historical operational ability;
  * v15 adds personnel service profiles; v16 adds personnel supply source mode;
- * v17 adds contest demand rules and participation facts, marking historical counts unavailable.
+ * v17 adds contest demand rules and participation facts, marking historical counts unavailable;
+ * v18 adds empty personnel role profiles and contest staffing lists without inferring historical assignments.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -1058,6 +1112,11 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
   if (isPlainRecord(current) && current.schemaVersion === 16) {
     if (!isValidSaveFileV16(current)) return err({ code: 'invalid-save', message: 'Version 16 save data does not match its schema.' });
     current = { schemaVersion: 17, savedAt: current.savedAt, gameState: upgradeV16GameState(current.gameState as Record<string, unknown>) };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 17) {
+    if (!isValidSaveFileV17(current)) return err({ code: 'invalid-save', message: 'Version 17 save data does not match its schema.' });
+    current = { schemaVersion: 18, savedAt: current.savedAt, gameState: upgradeV17GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {

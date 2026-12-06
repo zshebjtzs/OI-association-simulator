@@ -277,3 +277,14 @@ Contest definitions declare validated expected registration demand and a maximum
 Participation is not a proxy for quality, finance, venue capacity, or abstract resource-pool units. The existing organization-experience `scale` remains an independent abstract parameter in this slice; it is not silently reinterpreted as participant count without a calibrated relationship.
 
 Save schema v17 adds demand rules to contest snapshots and participation results to reports. The v16 → v17 migration assigns neutral zero-demand compatibility rules and marks historical report counts as `historical-unavailable` with a null registered count. Historical participation is never inferred or resampled.
+
+
+## 17. Personnel roles and contest staffing
+
+Personnel contest-service qualifications are stored independently from problem-setting skill/stability and from monthly service capacity. The closed role set is event coordinator, judge, technical support, and venue support. New and migrated members start with no contest-role qualifications; no role is inferred from legacy attributes.
+
+A planned contest instance stores explicit staffing assignments by member, role, abstract service units, and assignment timestamp. The same member may cover multiple roles only when separately qualified; a member/role pair is unique within one contest. Planned assignments across all contests in the same game month share that member's declared monthly service capacity. Reassigning a member/role replaces its units atomically; removing an assignment frees the units. Role changes and capacity reductions are rejected if they would invalidate planned assignments, including future-month assignments.
+
+Assignments remain attached to completed, degraded, or not-held contest instances as historical records. Historical assignments do not consume current/future monthly capacity and are not revalidated against a member's current role qualifications. This slice does not yet define minimum staffing requirements per contest, convert participant counts into staffing demand, or translate staffing units into payroll/real-world hours.
+
+Save schema v18 adds empty role profiles for existing personnel and empty staffing assignment lists for existing contest instances. The v17 → v18 migration does not infer historical qualifications or staffing.

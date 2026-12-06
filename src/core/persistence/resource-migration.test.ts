@@ -16,9 +16,10 @@ describe('resource ledger save migration', () => {
 
     const { resources, ...withoutResources } = created.value;
     void resources;
-    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = withoutResources.organization;
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = withoutResources.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
+    void personnelContestRoleProfiles;
     const legacyGameState = { ...withoutResources, organization: legacyOrganization };
     const migrated = migrateSaveFile({
       schemaVersion: 11,
@@ -28,7 +29,7 @@ describe('resource ledger save migration', () => {
 
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(17);
+    expect(migrated.value.schemaVersion).toBe(18);
     expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], capacityOverrides: [] });
   });
   it('migrates v12 saves by adding an empty requirement list to historical contest snapshots', () => {
@@ -45,9 +46,10 @@ describe('resource ledger save migration', () => {
     const { capacityOverrides, personnelSupplyMode, ...legacyResources } = created.value.resources;
     void capacityOverrides;
     void personnelSupplyMode;
-    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = created.value.organization;
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = created.value.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
+    void personnelContestRoleProfiles;
     const legacyGameState = { ...created.value, organization: legacyOrganization, resources: legacyResources };
     const migrated = migrateSaveFile({
       schemaVersion: 12,
@@ -56,7 +58,7 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(17);
+    expect(migrated.value.schemaVersion).toBe(18);
     expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], capacityOverrides: [] });
   });
 
@@ -74,9 +76,10 @@ describe('resource ledger save migration', () => {
       id: 'historical-venue', kind: 'venue' as const, name: '历史场地容量',
       capacityUnits: 7, createdAt: '2026-12-06T01:00:00.000Z',
     };
-    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = created.value.organization;
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = created.value.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
+    void personnelContestRoleProfiles;
     const legacyGameState = {
       ...created.value,
       organization: legacyOrganization,
@@ -89,7 +92,7 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(17);
+    expect(migrated.value.schemaVersion).toBe(18);
     expect(migrated.value.gameState.resources).toEqual({
       personnelSupplyMode: 'manual', pools: [pool], reservations: [], capacityOverrides: [],
     });
@@ -106,9 +109,10 @@ describe('resource ledger save migration', () => {
     });
     expect(created.ok).toBe(true);
     if (!created.ok) return;
-    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = created.value.organization;
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = created.value.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
+    void personnelContestRoleProfiles;
     const { personnelSupplyMode, ...legacyResources } = created.value.resources;
     void personnelSupplyMode;
     const legacyGameState = { ...created.value, organization: legacyOrganization, resources: legacyResources };
@@ -119,7 +123,7 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(17);
+    expect(migrated.value.schemaVersion).toBe(18);
     expect(migrated.value.gameState.organization.personnel).toEqual([
       { id: 'legacy-member', name: '历史成员', problemSettingSkill: 88, stability: 76 },
     ]);

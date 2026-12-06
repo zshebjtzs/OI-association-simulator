@@ -1,7 +1,8 @@
 import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
 import { isValidGameTime, type GameTime } from '../shared/game-time';
-import type { OrganizationState } from './types';
+import { CONTEST_PERSONNEL_ROLES, type ContestPersonnelRole, type OrganizationState } from './types';
+import type { ContestState } from '../contest/types';
 
 export type PersonnelCapacityError =
   | { readonly code: 'invalid-timestamp'; readonly message: string }
@@ -10,7 +11,9 @@ export type PersonnelCapacityError =
   | { readonly code: 'capacity-below-monthly-commitment'; readonly message: string }
   | { readonly code: 'capacity-in-past'; readonly message: string }
   | { readonly code: 'capacity-exceeds-base'; readonly message: string }
-  | { readonly code: 'capacity-update-time-reversed'; readonly message: string };
+  | { readonly code: 'capacity-update-time-reversed'; readonly message: string }
+  | { readonly code: 'invalid-roles'; readonly message: string }
+  | { readonly code: 'role-in-use'; readonly message: string };
 
 export interface SetPersonnelServiceCapacityInput {
   readonly personnelId: string;
@@ -21,6 +24,11 @@ export interface SetPersonnelMonthlyAvailabilityInput {
   readonly personnelId: string;
   readonly effectiveAt: GameTime;
   readonly capacityUnits: number;
+}
+
+export interface SetPersonnelContestRolesInput {
+  readonly personnelId: string;
+  readonly roles: readonly ContestPersonnelRole[];
 }
 
 export interface PersonnelCapacityBreakdown {
@@ -53,6 +61,60 @@ export const getPersonnelCapacityForMonth = (
     totalCapacityUnits: members.reduce((sum, member) => sum + member.capacityUnits, 0),
     members,
   };
+};
+
+export const getPersonnelStaffingLoadForMonth = (
+  contests: ContestState,
+  personnelId: string,
+  time: GameTime,
+): number => contests.instances
+  .filter((instance) => instance.status === 'planned' && monthIndex(instance.scheduledAt) === monthIndex(time))
+  .flatMap((instance) => instance.staffingAssignments)
+  .filter((assignment) => assignment.personnelId === personnelId)
+  .reduce((sum, assignment) => sum + assignment.units, 0);
+
+export const hasPersonnelStaffingShortfall = (
+  contests: ContestState,
+  organization: OrganizationState,
+  time?: GameTime,
+): boolean => {
+  const months = time
+    ? [time]
+    : [...new Map(contests.instances
+      .filter((instance) => instance.status === 'planned')
+      .map((instance) => [monthIndex(instance.scheduledAt), instance.scheduledAt] as const)).values()];
+  return months.some((month) => {
+    const capacity = getPersonnelCapacityForMonth(organization, month);
+    return capacity.members.some((member) =>
+      getPersonnelStaffingLoadForMonth(contests, member.personnelId, month) > member.capacityUnits,
+    );
+  });
+};
+
+export const setPersonnelContestRoles = (
+  state: GameState,
+  input: SetPersonnelContestRolesInput,
+  occurredAt: string,
+): Result<GameState, PersonnelCapacityError> => {
+  if (!isIsoTimestamp(occurredAt)) return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
+  if (typeof input.personnelId !== 'string' || input.personnelId.trim().length === 0 ||
+      !Array.isArray(input.roles) || input.roles.some((role) => !CONTEST_PERSONNEL_ROLES.includes(role)) ||
+      new Set(input.roles).size !== input.roles.length) {
+    return err({ code: 'invalid-roles', message: 'Personnel contest roles must be a unique list of supported roles.' });
+  }
+  const personnelId = input.personnelId.trim();
+  if (!state.organization.personnel.some((person) => person.id === personnelId)) {
+    return err({ code: 'personnel-not-found', message: 'The referenced personnel member does not exist.' });
+  }
+  const nextRoles = new Set(input.roles);
+  const incompatibleAssignment = state.contests.instances
+    .filter((instance) => instance.status === 'planned')
+    .some((instance) => instance.staffingAssignments.some((assignment) => assignment.personnelId === personnelId && !nextRoles.has(assignment.role)));
+  if (incompatibleAssignment) return err({ code: 'role-in-use', message: 'A role cannot be removed while the member has a planned contest assignment using it.' });
+  const personnelContestRoleProfiles = state.organization.personnelContestRoleProfiles.map((profile) =>
+    profile.personnelId === personnelId ? { ...profile, roles: [...input.roles] } : profile,
+  );
+  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, organization: { ...state.organization, personnelContestRoleProfiles } });
 };
 
 export const setPersonnelServiceCapacity = (

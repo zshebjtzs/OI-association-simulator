@@ -1,10 +1,13 @@
 import { err, type Result } from '../../shared/result';
 import type { GameState } from '../../domain/game-state';
 import {
+  hasPersonnelStaffingShortfall,
+  setPersonnelContestRoles,
   setPersonnelMonthlyAvailability,
   setPersonnelServiceCapacity,
   type PersonnelCapacityError,
 } from '../../domain/organization/personnel-capacity';
+import type { ContestPersonnelRole } from '../../domain/organization/types';
 import type { GameTime } from '../../domain/shared/game-time';
 import { hasPersonnelResourceSupplyShortfall } from '../../domain/resources/capacity';
 
@@ -32,6 +35,17 @@ export const executePersonnelCommand = (
   if (!isRecord(input) || typeof input.type !== 'string') {
     return err({ code: 'invalid-command', message: 'Personnel command must be an object with a type.' });
   }
+  if (input.type === 'personnel.set-contest-roles') {
+    if (!hasExactKeys(input, ['type', 'personnelId', 'roles', 'occurredAt']) ||
+        typeof input.personnelId !== 'string' || !Array.isArray(input.roles) ||
+        !input.roles.every((role) => typeof role === 'string') || typeof input.occurredAt !== 'string') {
+      return err({ code: 'invalid-command', message: 'personnel.set-contest-roles requires personnelId, roles, and occurredAt.' });
+    }
+    return setPersonnelContestRoles(state, {
+      personnelId: input.personnelId,
+      roles: input.roles as ContestPersonnelRole[],
+    }, input.occurredAt);
+  }
   if (input.type === 'personnel.set-service-capacity') {
     if (!hasExactKeys(input, ['type', 'personnelId', 'capacityUnits', 'occurredAt']) ||
         typeof input.personnelId !== 'string' || typeof input.capacityUnits !== 'number' ||
@@ -39,7 +53,10 @@ export const executePersonnelCommand = (
       return err({ code: 'invalid-command', message: 'personnel.set-service-capacity requires personnelId, capacityUnits, and occurredAt.' });
     }
     const result = setPersonnelServiceCapacity(state, { personnelId: input.personnelId, capacityUnits: input.capacityUnits }, input.occurredAt);
-    if (result.ok && hasPersonnelResourceSupplyShortfall(result.value.resources, result.value.organization, result.value.contests, result.value.time)) return err({ code: 'resource-commitment-exceeded', message: 'Personnel service capacity cannot be reduced below existing personnel resource reservations.' });
+    if (result.ok && (hasPersonnelResourceSupplyShortfall(result.value.resources, result.value.organization, result.value.contests, result.value.time) ||
+        hasPersonnelStaffingShortfall(result.value.contests, result.value.organization))) {
+      return err({ code: 'resource-commitment-exceeded', message: 'Personnel service capacity cannot be reduced below existing personnel resource reservations or contest staffing.' });
+    }
     return result;
   }
   if (input.type === 'personnel.set-monthly-availability') {
@@ -51,7 +68,10 @@ export const executePersonnelCommand = (
       return err({ code: 'invalid-command', message: 'personnel.set-monthly-availability requires personnelId, effectiveAt, capacityUnits, and occurredAt.' });
     }
     const result = setPersonnelMonthlyAvailability(state, { personnelId: input.personnelId, effectiveAt: input.effectiveAt as GameTime, capacityUnits: input.capacityUnits }, input.occurredAt);
-    if (result.ok && hasPersonnelResourceSupplyShortfall(result.value.resources, result.value.organization, result.value.contests, result.value.time)) return err({ code: 'resource-commitment-exceeded', message: 'Monthly personnel availability cannot be reduced below existing personnel resource reservations.' });
+    if (result.ok && (hasPersonnelResourceSupplyShortfall(result.value.resources, result.value.organization, result.value.contests, result.value.time) ||
+        hasPersonnelStaffingShortfall(result.value.contests, result.value.organization, input.effectiveAt as GameTime))) {
+      return err({ code: 'resource-commitment-exceeded', message: 'Monthly personnel availability cannot be reduced below existing personnel resource reservations or contest staffing.' });
+    }
     return result;
   }
   return err({ code: 'invalid-command', message: 'Unknown personnel command: ' + input.type });
