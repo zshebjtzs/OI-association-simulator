@@ -252,7 +252,7 @@ const isSeasonArchive = (value: unknown): value is SeasonArchive =>
   isString(value.id) &&
   typeof value.startYear === 'number' &&
   Number.isInteger(value.startYear) &&
-  value.startYear >= 1 &&
+  value.startYear >= 0 &&
   typeof value.endYear === 'number' &&
   Number.isInteger(value.endYear) &&
   value.endYear === value.startYear + 1 &&
