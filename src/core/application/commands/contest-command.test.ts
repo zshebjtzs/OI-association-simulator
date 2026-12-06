@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../../domain/new-game';
-import { createProblemSettingProject } from '../../domain/competition/problem-setting/engine';
+import { createProblemSettingProject, startProblemSettingProject } from '../../domain/competition/problem-setting/engine';
 import type { ProblemSettingRules } from '../../domain/competition/problem-setting/types';
 import { executeContestCommand } from './contest-command';
 
@@ -46,7 +46,9 @@ const createState = () => {
     rules,
   }, '2026-12-06T01:00:00.000Z');
   if (!project.ok) throw new Error(project.error.message);
-  return project.value;
+  const started = startProblemSettingProject(project.value, 'noip-project', '2026-12-06T01:01:00.000Z');
+  if (!started.ok) throw new Error(started.error.message);
+  return started.value;
 };
 
 describe('contest application commands', () => {
@@ -59,7 +61,7 @@ describe('contest application commands', () => {
         seasonStartYear: 2027,
         problemSettingProjectId: 'noip-project',
       },
-      occurredAt: '2026-12-06T01:01:00.000Z',
+      occurredAt: '2026-12-06T01:03:00.000Z',
     });
 
     expect(result.ok).toBe(true);
