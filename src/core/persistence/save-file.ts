@@ -192,8 +192,20 @@ const hasConsistentContestTasks = (gameState: GameState): boolean => {
     } else {
       if (relatedReports.length !== 1 || instance.resultReportId === null) return false;
       const report = relatedReports[0];
+      const reportDimensionsMatch =
+        report?.qualityAssessment === null ||
+        (report?.qualityAssessment !== null &&
+          report?.qualityAssessment !== undefined &&
+          report.qualityAssessment.dimensions.length === instance.definitionSnapshot.evaluationDimensions.length &&
+          report.qualityAssessment.dimensions.every((dimension, index) => {
+            const definition = instance.definitionSnapshot.evaluationDimensions[index];
+            return definition !== undefined &&
+              dimension.id === definition.id &&
+              dimension.label === definition.label;
+          }));
       if (
         !report ||
+        !reportDimensionsMatch ||
         report.id !== instance.resultReportId ||
         report.definitionId !== instance.definitionId ||
         report.problemSettingProjectId !== instance.problemSettingProjectId ||
