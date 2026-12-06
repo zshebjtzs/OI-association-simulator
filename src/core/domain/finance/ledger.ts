@@ -141,6 +141,9 @@ export const recordContestSettlement = (
   if (report.financialSettlementId !== null) {
     return err({ code: 'settlement-already-recorded', message: 'This contest report has already been financially settled.' });
   }
+  if (report.resourceUsage?.source === 'simulated' && input.directCosts < report.resourceUsage.costBreakdown.total) {
+    return err({ code: 'invalid-settlement', message: 'Direct costs must include the resource operating cost calculated in the postmortem report.' });
+  }
   if (Date.parse(input.occurredAt) < Math.max(Date.parse(state.meta.updatedAt), Date.parse(report.generatedAt))) {
     return err({ code: 'invalid-timestamp', message: 'Settlement time cannot precede the latest game update or report generation.' });
   }
