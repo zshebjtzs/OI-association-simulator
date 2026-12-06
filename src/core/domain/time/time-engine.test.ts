@@ -147,6 +147,10 @@ describe('monthly time engine', () => {
     expect(paused.value.timeline.phase).toBe('awaiting-decision');
     expect(paused.value.time).toEqual({ year: 2027, month: 9 });
     expect(paused.value.timeline.resolution?.nextTaskIndex).toBe(0);
+    expect(replaceFutureSchedule(paused.value, [], '2026-12-06T01:01:30.000Z')).toMatchObject({
+      ok: false,
+      error: { code: 'time-not-free' },
+    });
 
     const save = createSaveFile(paused.value, '2026-12-06T01:02:00.000Z');
     expect(save.ok).toBe(true);
