@@ -298,4 +298,80 @@ describe('contest lifecycle', () => {
     });
     expect(result).toMatchObject({ ok: false, error: { code: 'problem-setting-mismatch' } });
   });
+
+  it('records sampled incidents and awards traceable organization experience', () => {
+    const defectRules: ProblemSettingRules = {
+      ...rules,
+      defects: { ...rules.defects, probability: { data: 1, statement: 0, difficulty: 0, quality: 0 } },
+    };
+    const prepared = prepareNoip(false, defectRules);
+    const instance = prepared.contests.instances[0]!;
+    const riskRules = {
+      ...instance.definitionSnapshot.riskRules,
+      probabilityBySeverity: { low: 1, medium: 1, high: 1 },
+      skippedMultiplier: 1,
+    };
+    const configured = {
+      ...prepared,
+      contests: {
+        ...prepared.contests,
+        instances: prepared.contests.instances.map((item) => item.id === instance.id
+          ? { ...item, definitionSnapshot: { ...item.definitionSnapshot, riskRules } }
+          : item),
+      },
+    };
+    const result = advance(configured, 6);
+    const report = result.contests.reports[0];
+    expect(report?.riskAssessment?.potentialDefectCount).toBe(1);
+    expect(report?.riskAssessment?.actualIncidents).toHaveLength(1);
+    expect(report?.performance.status).toBe('degraded');
+    expect(report?.performance.issueCodes).toContain('risk-incidents-present');
+    expect(report?.experienceImpact?.units).toBeGreaterThan(0);
+    expect(result.organization.experienceUnits).toBe(report?.experienceImpact?.units);
+    expect(result.organization.experienceHistory).toMatchObject([{
+      contestInstanceId: 'noip-2027',
+      reportId: 'contest-report:noip-2027',
+      outcome: 'degraded',
+    }]);
+    expect(report?.longTermImpacts).toContainEqual(expect.objectContaining({
+      category: 'organizational-experience',
+      value: report?.experienceImpact?.units,
+    }));
+    expect(createSaveFile(result, '2026-12-06T01:07:00.000Z').ok).toBe(true);
+  });
+
+  it('distinguishes a latent risk from an actual incident and applies verification mitigation', () => {
+    const defectRules: ProblemSettingRules = {
+      ...rules,
+      defects: { ...rules.defects, probability: { data: 1, statement: 0, difficulty: 0, quality: 0 } },
+      verification: { ...rules.verification, detectionProbability: { low: 0, medium: 0, high: 0 } },
+    };
+    const prepared = prepareNoip(true, defectRules);
+    const instance = prepared.contests.instances[0]!;
+    const riskRules = {
+      ...instance.definitionSnapshot.riskRules,
+      probabilityBySeverity: { low: 1, medium: 1, high: 1 },
+      verifiedMultiplier: 0,
+    };
+    const configured = {
+      ...prepared,
+      contests: {
+        ...prepared.contests,
+        instances: prepared.contests.instances.map((item) => item.id === instance.id
+          ? { ...item, definitionSnapshot: { ...item.definitionSnapshot, riskRules } }
+          : item),
+      },
+    };
+    const result = advance(configured, 6);
+    const report = result.contests.reports[0];
+    expect(report?.problemSettingSnapshot?.defects[0]?.status).toBe('latent');
+    expect(report?.riskAssessment?.evaluations[0]).toMatchObject({
+      sourceStatus: 'latent', probability: 0, outcome: 'not-occurred',
+    });
+    expect(report?.riskAssessment?.actualIncidents).toHaveLength(0);
+    expect(report?.performance.status).toBe('completed');
+    expect(report?.performance.issueCodes).toContain('latent-defects-present');
+    expect(result.organization.experienceUnits).toBe(report?.experienceImpact?.units);
+  });
+
 });
