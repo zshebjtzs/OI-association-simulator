@@ -1,0 +1,227 @@
+# Implementation Architecture
+
+> Status: Adopted implementation baseline
+> Scope: Initial implementation (MVP)
+> Source of truth: Product/design Issues #8–#19. This document translates confirmed decisions into engineering constraints; it does not replace those design records.
+
+## 1. Engineering decisions
+
+| Concern | Decision |
+|---|---|
+| Language | TypeScript |
+| UI | Vue 3 |
+| Build | Vite |
+| Desktop shell | Tauri 2 |
+| Web release | GitHub Pages |
+| Desktop release | GitHub Releases (Windows first) |
+| Runtime model | Offline-first; no server required |
+| Core architecture | Platform-independent domain core |
+| State mutation | Pure domain operations behind application Commands |
+| Content definitions | Typed data definitions; complex behavior in TypeScript handlers |
+| Development strategy | Vertical Slice delivery, starting with a complete playable business flow |
+
+The three implementation choices are adopted:
+1. Pure functions + Command boundary + aggregated GameState.
+2. Typed data definitions for ordinary content; TypeScript handlers for complex behavior.
+3. Vertical Slice delivery rather than building disconnected system shells.
+
+Do not add Pinia, Vue Router, a database, a plugin framework, or other architectural dependencies without a concrete requirement. Vue may use local composables/reactivity as a presentation mechanism; it must not become the authoritative game-state owner.
+
+## 2. Layer boundaries
+
+### Domain (src/core/domain)
+Owns game rules, invariants, domain types, deterministic calculations, and state transitions. It must not import Vue, DOM APIs, browser storage APIs, Tauri APIs, or UI modules.
+
+### Application (src/core/application)
+Owns use cases and orchestration. Commands validate player operations and coordinate domain functions. Queries expose read-only projections. The application layer may depend on domain modules, but domain modules must not depend on application or UI.
+
+### Infrastructure and adapters (src/adapters and persistence implementations)
+Implements platform capabilities such as persistence. Browser and Tauri implementations conform to shared interfaces. Platform-specific code must not leak into the domain core.
+
+### UI (src/ui)
+Owns pages, components, navigation, interaction state, and rendering. UI submits commands and reads query results; it must not mutate GameState directly or reimplement game rules.
+
+### Static definitions (src/data)
+Contains validated definitions for competitions, events, staff templates, scenarios, and other ordinary content. Definitions are data, not executable game state. Complex conditional behavior belongs in typed handlers registered by the relevant domain system.
+
+## 3. Proposed source layout
+
+    src/
+      core/
+        domain/
+          shared/
+          time/
+          association/
+          finance/
+          organization/
+          competition/
+          contest/
+          problem-setting/
+          event/
+          evaluation/
+          progression/
+          history/
+        application/
+          commands/
+          queries/
+          engine/
+        persistence/
+          save-file.ts
+          save-validation.ts
+          migrations/
+      adapters/
+        web/
+        desktop/
+      ui/
+        components/
+        layouts/
+        views/
+        composables/
+        navigation/
+      data/
+        competitions/
+        events/
+        staff/
+        scenarios/
+      main.ts
+    src-tauri/
+    tests/
+      unit/
+      integration/
+      fixtures/
+    docs/
+      architecture/
+      development/
+
+This is a target organization, not a requirement to create empty directories in advance. Add a module when its first vertical slice needs it. Keep files cohesive and avoid giant catch-all files.
+
+## 4. GameState ownership and mutation
+
+GameState is the authoritative, platform-independent representation of one running game. It aggregates domain-owned sub-states; it is not a bag of UI data.
+
+Conceptual shape (the exact fields are defined incrementally by domain issues):
+
+    interface GameState {
+      meta: GameMeta;
+      time: GameTimeState;
+      association: AssociationState;
+      finance: FinanceState;
+      organization: OrganizationState;
+      competition: CompetitionState;
+      contests: ContestState;
+      events: EventState;
+      progression: ProgressionState;
+      history: HistoryState;
+      tutorial: TutorialState;
+    }
+
+Rules:
+- Domain operations receive relevant state and explicit inputs, then return a result and updated state (or a typed failure).
+- No UI component directly mutates GameState.
+- Commands are the supported mutation boundary for player actions.
+- Queries return read-only views/projections.
+- Derived values should be recomputed unless persistence or historical consistency gives a documented reason to store them.
+- Temporary UI state (selected tab, open panel, filters) is not part of GameState.
+- Do not introduce Event Sourcing or a generic entity framework for the MVP.
+
+A command should be explicit and typed. Avoid an untyped string command bus. Command payloads must be defined per command and validated at runtime where data can originate outside trusted code.
+
+## 5. Deterministic randomness
+
+All gameplay randomness must go through an injected, serializable RNG abstraction. Domain code must not call Math.random() directly.
+
+The RNG state (algorithm identifier, seed, and state/cursor as required by the chosen implementation) is part of the persisted game state. Tests must be able to inject a deterministic sequence or fixed seed.
+
+Determinism target: same initial state, same command sequence, same definitions, and same RNG state produce the same domain results. Do not promise cross-version bit-for-bit replay unless the RNG algorithm and version are explicitly preserved.
+
+## 6. Persistence contract
+
+Use a versioned, platform-independent save envelope:
+
+    interface SaveFile {
+      schemaVersion: number;
+      savedAt: string;
+      gameState: GameState;
+    }
+
+The concrete schema may evolve, but:
+- Serialization must contain plain data only (no functions, class instances, Vue proxies, DOM objects, or platform handles).
+- Validate structure and invariants before accepting a save.
+- Identify unsupported versions and corrupted data without silently overwriting them.
+- Migrations are explicit, ordered, and independently tested.
+- Web and desktop share the same serialized format and validation/migration logic.
+- Storage mechanics live behind an adapter; the domain core does not know whether bytes are stored in browser storage or a desktop file.
+- A save/load round trip must preserve all gameplay-relevant state, including RNG and in-progress monthly resolution context.
+
+MVP storage adapters: choose the simplest reliable offline browser implementation and Tauri file implementation when their respective slices are implemented. Do not couple the save schema to either storage technology.
+
+## 7. Monthly resolution and recovery
+
+The time engine follows design Issue #13: player-triggered, one-month-at-a-time progression; resolve the current month before changing the month; allow planned work across future months; support player-decision interruptions and recovery.
+
+Monthly resolution must be resumable and idempotent:
+- Persist the resolution phase/context and completed task identifiers.
+- Each task has a stable identity and an explicit status.
+- A completed task must not execute again after save/load or interruption.
+- Business failures become domain outcomes (fallback, degraded execution, delay, cancellation, or incomplete result); they must not automatically deadlock the whole month.
+- Only unsafe engine/program errors pause for recovery.
+- Dynamic events may be raised during resolution; player-facing decisions suspend and later resume the same resolution.
+- The scheduler coordinates dependencies; business modules own their own fallback behavior and consequences.
+
+Do not implement a generic workflow platform. Start with the smallest scheduler that satisfies the defined monthly lifecycle and recovery tests.
+
+## 8. Data-driven content and event extension
+
+Ordinary definitions are typed data validated at load/initialization time. Complex behavior uses explicit TypeScript handlers registered through narrow registries.
+
+For events, keep distinct:
+- Internal domain notifications (not automatically shown to the player).
+- Player-facing events requiring attention or a decision.
+- Tutorial prompts, which may be triggered by context but remain a separate concern.
+
+Do not make every internal notification a modal. Keep event lifecycle and pending decisions serializable.
+
+## 9. Testing requirements
+
+Required from the beginning:
+- Unit tests for domain calculations and invariants.
+- Integration tests across application commands and domain modules.
+- Save/load round-trip and invalid-save tests.
+- Deterministic RNG tests.
+- Monthly interruption/resume tests proving no duplicate side effects.
+- Qualification and eligibility boundary tests.
+- Vertical-slice tests covering the full player journey as each slice is added.
+
+Tests should assert causal behavior, not only snapshots of implementation details.
+
+## 10. Delivery strategy
+
+Build in vertical slices. Each implementation issue must specify:
+- Goal and user-visible result.
+- Included and excluded scope.
+- Dependencies.
+- Files/modules expected to change (allow justified additions).
+- Public types/interfaces and invariants.
+- Failure and recovery behavior.
+- Unit/integration tests.
+- Acceptance criteria that can be verified.
+
+Initial engineering sequence:
+1. M0 — repository/toolchain/CI scaffold.
+2. M1 — GameState, command/query boundary, RNG, versioned save contract.
+3. M2 — monthly time engine and resumable resolution.
+4. Then integrate the first business vertical slice: basic association resources/staff → OI competition preparation → problem setting/verification → monthly execution → evaluation/report → save/load.
+
+The exact order and scope of later slices must remain consistent with product MVP Issue #15 and the confirmed system design Issues. Do not silently implement unconfirmed gameplay formulas.
+
+## 11. Architecture review checklist
+
+Before merging a feature:
+- Does domain code remain platform- and UI-independent?
+- Are state changes explicit and validated?
+- Is randomness injected and reproducible?
+- Can all persistent state be serialized and restored?
+- Are time-driven effects safe to resume without duplication?
+- Are ordinary content definitions data-driven where appropriate?
+- Does the feature create a meaningful player decision and explain its outcome?
+- Does it respect the organizational resilience and anti-dominant-strategy principles in Issues #9 and #18?
