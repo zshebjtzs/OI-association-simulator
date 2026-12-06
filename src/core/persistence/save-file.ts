@@ -15,7 +15,7 @@ import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizati
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 15;
+export const CURRENT_SAVE_SCHEMA_VERSION = 16;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -508,7 +508,7 @@ const isValidGameStateV13 = (value: unknown): boolean => {
     !isPlainRecord(value.organization) ||
     !isValidOrganizationStateV14(value.organization)
   ) return false;
-  return isValidGameState(upgradeV14GameState(upgradeV13GameState(value)));
+  return isValidGameState(upgradeV15GameState(upgradeV14GameState(upgradeV13GameState(value))));
 };
 
 const upgradeV14GameState = (value: Record<string, unknown>): Record<string, unknown> => {
@@ -527,10 +527,20 @@ const upgradeV14GameState = (value: Record<string, unknown>): Record<string, unk
   };
 };
 
+const upgradeV15GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const resources = value.resources as Record<string, unknown>;
+  return { ...value, resources: { ...resources, personnelSupplyMode: 'manual' } };
+};
+
 const isValidGameStateV14 = (value: unknown): boolean =>
   isPlainRecord(value) && isPlainRecord(value.organization) &&
   isValidOrganizationStateV14(value.organization) &&
-  isValidGameState(upgradeV14GameState(value));
+  isValidGameState(upgradeV15GameState(upgradeV14GameState(value)));
+
+const isValidGameStateV15 = (value: unknown): boolean =>
+  isPlainRecord(value) && isPlainRecord(value.resources) &&
+  hasExactKeys(value.resources, ['pools', 'reservations', 'capacityOverrides']) &&
+  isValidGameState(upgradeV15GameState(value));
 
 const isValidGameStateV4 = (value: unknown): boolean => {
   if (
@@ -669,7 +679,7 @@ export const isValidGameState = (value: unknown): value is GameState => {
     !isValidTimeEngineState(value.timeline) ||
     !isValidFinanceState(value.finance) ||
     !isValidContestState(value.contests) ||
-    !isValidResourceState(value.resources, value.contests) ||
+    !isValidResourceState(value.resources, value.contests, value.organization) ||
     !isValidOrganizationState(value.organization) ||
     !isValidCompetitionState(value.competition)
   ) {
@@ -778,6 +788,10 @@ const isValidSaveFileV14 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 14) &&
   isValidGameStateV14((value as { gameState: unknown }).gameState);
 
+const isValidSaveFileV15 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 15) &&
+  isValidGameStateV15((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -805,7 +819,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v11 adds an empty non-cash resource ledger without inventing historical resources or reservations;
  * v12 adds resource requirement snapshots as empty arrays without inferring historical contest demand;
  * v13 adds an empty monthly resource-capacity override list without inferring historical supply;
- * v14 adds zero-capacity personnel service profiles without inferring historical operational ability.
+ * v14 adds zero-capacity personnel service profiles without inferring historical operational ability;
+ * v15 adds personnel supply source mode while preserving historical manual resource semantics.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -1004,10 +1019,15 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
       return err({ code: 'invalid-save', message: 'Version 14 save data does not match its schema.' });
     }
     current = {
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      schemaVersion: 15,
       savedAt: current.savedAt,
       gameState: upgradeV14GameState(current.gameState as Record<string, unknown>),
     };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 15) {
+    if (!isValidSaveFileV15(current)) return err({ code: 'invalid-save', message: 'Version 15 save data does not match its schema.' });
+    current = { schemaVersion: CURRENT_SAVE_SCHEMA_VERSION, savedAt: current.savedAt, gameState: upgradeV15GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {

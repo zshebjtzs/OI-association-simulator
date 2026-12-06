@@ -28,12 +28,14 @@ export interface ResourceReservation {
 }
 
 export interface ResourcesState {
+  readonly personnelSupplyMode: 'manual' | 'organization';
   readonly pools: readonly ResourcePool[];
   readonly reservations: readonly ResourceReservation[];
   readonly capacityOverrides: readonly ResourceCapacityOverride[];
 }
 
 export const createInitialResourcesState = (): ResourcesState => ({
+  personnelSupplyMode: 'manual',
   pools: [],
   reservations: [],
   capacityOverrides: [],
