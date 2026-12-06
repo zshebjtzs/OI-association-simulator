@@ -600,7 +600,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.schemaVersion).toBe(9);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,

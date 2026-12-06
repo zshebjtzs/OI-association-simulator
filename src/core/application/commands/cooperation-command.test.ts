@@ -130,10 +130,12 @@ describe('cooperation opportunity commands', () => {
     if (!serialized.ok) return;
     expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
 
+    const { partnerships, ...legacyOrganization } = state.organization;
+    void partnerships;
     const legacyState = {
       ...state,
       organization: {
-        ...state.organization,
+        ...legacyOrganization,
         personnel: state.organization.personnel,
         experienceUnits: state.organization.experienceUnits,
         experienceHistory: state.organization.experienceHistory,
@@ -154,6 +156,40 @@ describe('cooperation opportunity commands', () => {
     expect(migrated.value.schemaVersion).toBe(9);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'available', decidedAt: null, resolvedAt: null,
+    });
+    expect(migrated.value.gameState.organization.partnerships).toEqual([]);
+  });
+
+  it('migrates v8 pursued opportunities without inventing a negotiation result', () => {
+    const state = createOpportunityState();
+    const pursued = decide(state, 'pursue');
+    expect(pursued.ok).toBe(true);
+    if (!pursued.ok) return;
+    const { partnerships, ...legacyOrganization } = pursued.value.organization;
+    void partnerships;
+    const legacyState = {
+      ...pursued.value,
+      organization: {
+        ...legacyOrganization,
+        cooperationOpportunities: legacyOrganization.cooperationOpportunities.map((item) => {
+          const { resolvedAt, ...legacyItem } = item;
+          void resolvedAt;
+          return legacyItem;
+        }),
+      },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 8,
+      savedAt: '2026-12-06T01:08:00.000Z',
+      gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(9);
+    expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
+      status: 'pursuing',
+      decidedAt: '2026-12-06T01:07:00.000Z',
+      resolvedAt: null,
     });
     expect(migrated.value.gameState.organization.partnerships).toEqual([]);
   });
@@ -188,6 +224,10 @@ describe('cooperation opportunity commands', () => {
       status: 'active',
     }]);
     expect(result.value.organization.experienceUnits).toBe(pursued.value.organization.experienceUnits);
+    expect(createSaveFile({
+      ...result.value,
+      organization: { ...result.value.organization, partnerships: [] },
+    }, '2026-12-06T01:09:00.000Z')).toMatchObject({ ok: false, error: { code: 'invalid-save' } });
     const save = createSaveFile(result.value, '2026-12-06T01:09:00.000Z');
     expect(save.ok).toBe(true);
     if (!save.ok) return;
