@@ -86,7 +86,7 @@ const isTaskDependency = (value: unknown): boolean =>
   value.taskId.length > 0 &&
   (value.kind === 'hard' || value.kind === 'soft');
 
-const isScheduledTask = (value: unknown): value is ScheduledTask => {
+export const isValidScheduledTask = (value: unknown): value is ScheduledTask => {
   if (
     !isPlainRecord(value) ||
     !hasExactKeys(value, ['id', 'due', 'kind', 'priority', 'dependencies', 'payload', 'status', 'outcome'])
@@ -162,7 +162,7 @@ const isMonthlyResolution = (value: unknown): value is MonthlyResolution => {
     value.id.length > 0 &&
     isValidGameTime(value.targetTime) &&
     Array.isArray(value.planSnapshot) &&
-    value.planSnapshot.every(isScheduledTask) &&
+    value.planSnapshot.every(isValidScheduledTask) &&
     Array.isArray(value.taskOrder) &&
     value.taskOrder.every(isString) &&
     new Set(value.taskOrder).size === value.taskOrder.length &&
@@ -222,17 +222,19 @@ export const isValidTimeEngineState = (value: unknown): value is TimeEngineState
     value.phase === 'error-paused';
 
   const resolutionValid = value.resolution === null || isMonthlyResolution(value.resolution);
+  const resolution = value.resolution;
+  const hasPendingDecision = resolution !== null && isMonthlyResolution(resolution) && resolution.pendingDecision !== null;
+  const hasError = resolution !== null && isMonthlyResolution(resolution) && resolution.error !== null;
   const phaseConsistent =
-    (value.phase === 'free') === (value.resolution === null) &&
-    (value.phase === 'awaiting-decision') ===
-      (value.resolution !== null && value.resolution.pendingDecision !== null) &&
-    (value.phase === 'error-paused') ===
-      (value.resolution !== null && value.resolution.error !== null);
+    (value.phase === 'free') === (resolution === null) &&
+    (value.phase === 'awaiting-decision') === hasPendingDecision &&
+    (value.phase === 'error-paused') === hasError &&
+    (value.phase === 'resolving') === (resolution !== null && !hasPendingDecision && !hasError);
 
   return (
     validPhase &&
     Array.isArray(value.scheduledTasks) &&
-    value.scheduledTasks.every(isScheduledTask) &&
+    value.scheduledTasks.every(isValidScheduledTask) &&
     new Set(value.scheduledTasks.map((task) => task.id)).size === value.scheduledTasks.length &&
     resolutionValid &&
     phaseConsistent &&
