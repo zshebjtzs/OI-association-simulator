@@ -69,4 +69,4 @@ export const isValidOrganizationState = (value: unknown): value is OrganizationS
   value.experienceHistory.every(isExperienceRecord) &&
   new Set(value.experienceHistory.map((record) => (record as { id: string }).id)).size === value.experienceHistory.length &&
   new Set(value.experienceHistory.map((record) => (record as { contestInstanceId: string }).contestInstanceId)).size === value.experienceHistory.length &&
-  value.experienceHistory.reduce((sum, record) => sum + (record as { units: number }).units, 0) === value.experienceUnits;
+  value.experienceHistory.reduce<number>((sum, record) => sum + (record as { units: number }).units, 0) === value.experienceUnits;

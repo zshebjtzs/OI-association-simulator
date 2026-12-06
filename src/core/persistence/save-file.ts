@@ -455,7 +455,7 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
     if (!isValidSaveFileV4(current)) {
       return err({ code: 'invalid-save', message: 'Version 4 save data does not match its schema.' });
     }
-    const legacyState = current.gameState as GameState;
+    const legacyState = current.gameState as unknown as GameState;
     const legacyContests = legacyState.contests;
     current = {
       schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
