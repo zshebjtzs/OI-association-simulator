@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createContestTaskExecutor } from '../../application/tasks/contest-task';
 import { createProblemSettingTaskExecutor } from '../../application/tasks/problem-setting-task';
 import { executeContestCommand } from '../../application/commands/contest-command';
+import { executeContestFinancialSettlementCommand } from '../../application/commands/contest-finance-command';
 import { createNewGame } from '../new-game';
 import type { GameState } from '../game-state';
 import { advanceMonth } from '../time/engine';
@@ -14,6 +15,7 @@ import type { ProblemSettingRules } from '../competition/problem-setting/types';
 import { noipContestDefinition } from '../../../data/competitions/noip';
 import { createSaveFile, deserializeSaveFile, serializeSaveFile } from '../../persistence/save-file';
 import { executeContestInstance } from './engine';
+import { calculateCashBalance } from '../finance/ledger';
 
 const rules: ProblemSettingRules = {
   quality: {
@@ -611,6 +613,138 @@ describe('contest lifecycle', () => {
     });
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment?.evaluations)
       .toEqual(legacyReports[0]?.riskAssessment?.evaluations);
+  });
+
+
+
+  it('settles contest revenue and direct costs atomically and links the ledger entry to the report', () => {
+    const executed = advance(prepareNoip(), 6);
+    const funded: GameState = {
+      ...executed,
+      finance: { openingBalance: 1000, transactions: [] },
+    };
+    const report = funded.contests.reports[0]!;
+    const settled = executeContestFinancialSettlementCommand(funded, {
+      type: 'contest.settle-finances',
+      reportId: report.id,
+      revenue: 400,
+      directCosts: 250,
+      occurredAt: '2026-12-06T01:07:00.000Z',
+    });
+
+    expect(settled.ok).toBe(true);
+    if (!settled.ok) return;
+    expect(calculateCashBalance(settled.value.finance)).toBe(1150);
+    expect(settled.value.finance.transactions).toEqual([{
+      kind: 'contest-settlement',
+      id: `contest-settlement:${report.id}`,
+      contestInstanceId: 'noip-2027',
+      reportId: report.id,
+      revenue: 400,
+      directCosts: 250,
+      occurredAt: '2026-12-06T01:07:00.000Z',
+    }]);
+    expect(settled.value.contests.reports[0]).toMatchObject({
+      financialSettlementId: `contest-settlement:${report.id}`,
+      notes: expect.arrayContaining([
+        { kind: 'fact', text: '赛事实际收入为 400，直接支出为 250。' },
+        { kind: 'assessment', text: '本场赛事净现金流为 +150。' },
+      ]),
+    });
+
+    const save = createSaveFile(settled.value, '2026-12-06T01:08:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
+
+    expect(executeContestFinancialSettlementCommand(settled.value, {
+      type: 'contest.settle-finances',
+      reportId: report.id,
+      revenue: 500,
+      directCosts: 100,
+      occurredAt: '2026-12-06T01:09:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'settlement-already-recorded' } });
+  });
+
+  it('rejects insufficient funds and invalid timestamps without partially changing state', () => {
+    const executed = advance(prepareNoip(), 6);
+    const funded: GameState = {
+      ...executed,
+      finance: { openingBalance: 100, transactions: [] },
+    };
+    const report = funded.contests.reports[0]!;
+    const insufficient = executeContestFinancialSettlementCommand(funded, {
+      type: 'contest.settle-finances',
+      reportId: report.id,
+      revenue: 10,
+      directCosts: 111,
+      occurredAt: '2026-12-06T01:07:00.000Z',
+    });
+    expect(insufficient).toMatchObject({ ok: false, error: { code: 'insufficient-funds' } });
+    expect(funded.finance.transactions).toEqual([]);
+    expect(funded.contests.reports[0]?.financialSettlementId).toBeNull();
+
+    expect(executeContestFinancialSettlementCommand(funded, {
+      type: 'contest.settle-finances',
+      reportId: report.id,
+      revenue: 10,
+      directCosts: 0,
+      occurredAt: '2026-12-06T01:05:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'invalid-timestamp' } });
+    expect(executeContestFinancialSettlementCommand(funded, {
+      type: 'contest.settle-finances',
+      reportId: report.id,
+      revenue: 0,
+      directCosts: 0,
+      occurredAt: '2026-12-06T01:07:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'invalid-settlement' } });
+  });
+
+  it('allows a not-held contest to record unavoidable direct costs without inventing revenue', () => {
+    let state = createContest(startProblemSetting(createProblemSetting(createState(), 2)));
+    state = advance(state, 3);
+    state = advance(state, 4);
+    state = advance(state, 5);
+    const funded: GameState = {
+      ...state,
+      finance: { openingBalance: 300, transactions: [] },
+    };
+    const report = funded.contests.reports[0]!;
+    expect(report.performance.status).toBe('not-held');
+    const settled = executeContestFinancialSettlementCommand(funded, {
+      type: 'contest.settle-finances',
+      reportId: report.id,
+      revenue: 0,
+      directCosts: 120,
+      occurredAt: '2026-12-06T01:06:00.000Z',
+    });
+    expect(settled.ok).toBe(true);
+    if (!settled.ok) return;
+    expect(calculateCashBalance(settled.value.finance)).toBe(180);
+    expect(settled.value.contests.reports[0]?.financialSettlementId).toBe(`contest-settlement:${report.id}`);
+  });
+
+  it('migrates version ten reports without inventing historical contest settlements', () => {
+    const executed = advance(prepareNoip(), 6);
+    const { financialSettlementId, ...legacyReport } = executed.contests.reports[0]!;
+    void financialSettlementId;
+    const legacyState: GameState = {
+      ...executed,
+      contests: { ...executed.contests, reports: [legacyReport] as never },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 10,
+      savedAt: '2026-12-06T01:07:00.000Z',
+      gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(11);
+    expect(migrated.value.gameState.finance.transactions).toEqual([]);
+    expect(migrated.value.gameState.contests.reports[0]?.financialSettlementId).toBeNull();
   });
 
 });
