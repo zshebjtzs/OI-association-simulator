@@ -369,7 +369,7 @@ describe('problem setting and quality control', () => {
 
     const missingPersonnel: GameState = {
       ...working,
-      organization: { personnel: [] },
+      organization: { ...working.organization, personnel: [] },
     };
     expect(createSaveFile(missingPersonnel, '2026-12-06T01:02:00.000Z').ok).toBe(false);
 

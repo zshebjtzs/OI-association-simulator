@@ -171,7 +171,16 @@ describe('contest lifecycle', () => {
       'verification-status',
       'defect-exposure',
     ]);
-    expect(report?.longTermImpacts).toEqual([]);
+    expect(report?.experienceImpact).toMatchObject({
+      units: 16,
+      scale: 3,
+      complexity: 0.45,
+      outcomeMultiplier: 1,
+    });
+    expect(report?.longTermImpacts).toContainEqual(expect.objectContaining({
+      category: 'organizational-experience',
+      value: report?.experienceImpact?.units,
+    }));
 
     const save = createSaveFile(result, '2026-12-06T01:07:00.000Z');
     expect(save.ok).toBe(true);
@@ -192,6 +201,10 @@ describe('contest lifecycle', () => {
     const task = result.timeline.scheduledTasks.find((item) => item.kind === 'system.contest.execute');
 
     expect(instance?.status).toBe('not-held');
+    expect(result.organization.experienceUnits).toBe(0);
+    expect(result.organization.experienceHistory).toEqual([]);
+    expect(report?.experienceImpact).toBeNull();
+    expect(report?.riskAssessment).toBeNull();
     expect(report).toMatchObject({
       performance: { status: 'not-held', issueCodes: ['problem-setting-not-ready'] },
       problemSettingStatus: 'awaiting-verification',
@@ -215,7 +228,22 @@ describe('contest lifecycle', () => {
         probability: { data: 1, statement: 0, difficulty: 0, quality: 0 },
       },
     };
-    const result = advance(prepareNoip(false, rulesWithLatentDefect), 6);
+    const prepared = prepareNoip(false, rulesWithLatentDefect);
+    const instance = prepared.contests.instances[0]!;
+    const riskRules = {
+      ...instance.definitionSnapshot.riskRules,
+      probabilityBySeverity: { low: 0, medium: 0, high: 0 },
+    };
+    const noIncidentState = {
+      ...prepared,
+      contests: {
+        ...prepared.contests,
+        instances: prepared.contests.instances.map((item) => item.id === instance.id
+          ? { ...item, definitionSnapshot: { ...item.definitionSnapshot, riskRules } }
+          : item),
+      },
+    };
+    const result = advance(noIncidentState, 6);
     const report = result.contests.reports[0];
 
     expect(result.contests.instances[0]?.status).toBe('degraded');
@@ -298,4 +326,128 @@ describe('contest lifecycle', () => {
     });
     expect(result).toMatchObject({ ok: false, error: { code: 'problem-setting-mismatch' } });
   });
+
+  it('records sampled incidents and awards traceable organization experience', () => {
+    const defectRules: ProblemSettingRules = {
+      ...rules,
+      defects: { ...rules.defects, probability: { data: 1, statement: 0, difficulty: 0, quality: 0 } },
+    };
+    const prepared = prepareNoip(false, defectRules);
+    const instance = prepared.contests.instances[0]!;
+    const riskRules = {
+      ...instance.definitionSnapshot.riskRules,
+      probabilityBySeverity: { low: 1, medium: 1, high: 1 },
+      skippedMultiplier: 1,
+    };
+    const configured = {
+      ...prepared,
+      contests: {
+        ...prepared.contests,
+        instances: prepared.contests.instances.map((item) => item.id === instance.id
+          ? { ...item, definitionSnapshot: { ...item.definitionSnapshot, riskRules } }
+          : item),
+      },
+    };
+    const result = advance(configured, 6);
+    const report = result.contests.reports[0];
+    expect(report?.riskAssessment?.potentialDefectCount).toBe(1);
+    expect(report?.riskAssessment?.actualIncidents).toHaveLength(1);
+    expect(report?.performance.status).toBe('degraded');
+    expect(report?.performance.issueCodes).toContain('risk-incidents-present');
+    expect(report?.experienceImpact?.units).toBeGreaterThan(0);
+    expect(result.organization.experienceUnits).toBe(report?.experienceImpact?.units);
+    expect(result.organization.experienceHistory).toMatchObject([{
+      contestInstanceId: 'noip-2027',
+      reportId: 'contest-report:noip-2027',
+      outcome: 'degraded',
+    }]);
+    expect(report?.longTermImpacts).toContainEqual(expect.objectContaining({
+      category: 'organizational-experience',
+      value: report?.experienceImpact?.units,
+    }));
+    expect(createSaveFile(result, '2026-12-06T01:07:00.000Z').ok).toBe(true);
+  });
+
+  it('distinguishes a latent risk from an actual incident and applies verification mitigation', () => {
+    const defectRules: ProblemSettingRules = {
+      ...rules,
+      defects: { ...rules.defects, probability: { data: 1, statement: 0, difficulty: 0, quality: 0 } },
+      verification: { ...rules.verification, detectionProbability: { low: 0, medium: 0, high: 0 } },
+    };
+    const prepared = prepareNoip(true, defectRules);
+    const instance = prepared.contests.instances[0]!;
+    const riskRules = {
+      ...instance.definitionSnapshot.riskRules,
+      probabilityBySeverity: { low: 1, medium: 1, high: 1 },
+      verifiedMultiplier: 0,
+    };
+    const configured = {
+      ...prepared,
+      contests: {
+        ...prepared.contests,
+        instances: prepared.contests.instances.map((item) => item.id === instance.id
+          ? { ...item, definitionSnapshot: { ...item.definitionSnapshot, riskRules } }
+          : item),
+      },
+    };
+    const result = advance(configured, 6);
+    const report = result.contests.reports[0];
+    expect(report?.problemSettingSnapshot?.defects[0]?.status).toBe('latent');
+    expect(report?.riskAssessment?.evaluations[0]).toMatchObject({
+      sourceStatus: 'latent', probability: 0, outcome: 'not-occurred',
+    });
+    expect(report?.riskAssessment?.actualIncidents).toHaveLength(0);
+    expect(report?.performance.status).toBe('completed');
+    expect(report?.performance.issueCodes).toContain('latent-defects-present');
+    expect(result.organization.experienceUnits).toBe(report?.experienceImpact?.units);
+  });
+
+
+  it('migrates completed version four contests without inventing past experience or risk outcomes', () => {
+    const executed = advance(prepareNoip(), 6);
+    const legacyInstances = executed.contests.instances.map((instance) => ({
+      ...instance,
+      definitionSnapshot: {
+        id: instance.definitionSnapshot.id,
+        name: instance.definitionSnapshot.name,
+        calendarEntryId: instance.definitionSnapshot.calendarEntryId,
+        evaluationDimensions: instance.definitionSnapshot.evaluationDimensions,
+      },
+    }));
+    const legacyReports = executed.contests.reports.map((report) => ({
+      id: report.id,
+      contestInstanceId: report.contestInstanceId,
+      definitionId: report.definitionId,
+      generatedAt: report.generatedAt,
+      problemSettingProjectId: report.problemSettingProjectId,
+      problemSettingStatus: report.problemSettingStatus,
+      problemSettingSnapshot: report.problemSettingSnapshot,
+      performance: report.performance,
+      qualityAssessment: report.qualityAssessment,
+      longTermImpacts: [],
+      notes: report.notes,
+    }));
+    const legacyState = {
+      ...executed,
+      organization: { personnel: executed.organization.personnel },
+      contests: { instances: legacyInstances, reports: legacyReports },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 4,
+      savedAt: '2026-12-06T01:08:00.000Z',
+      gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(5);
+    expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
+    expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
+    expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
+      riskAssessment: null,
+      experienceImpact: null,
+      longTermImpacts: [],
+    });
+    expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.riskRules).toBeDefined();
+  });
+
 });

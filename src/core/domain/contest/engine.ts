@@ -1,5 +1,6 @@
 import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
+import { nextFloat, type RngState } from '../shared/rng';
 import { getCoreOiCalendar, getSeasonIdentity } from '../time/types';
 import { addSystemScheduledTask } from '../time/schedule';
 import type {
@@ -8,6 +9,8 @@ import type {
   ContestInstanceInput,
   ContestPostmortemReport,
   ContestQualityAssessment,
+  ContestRiskAssessment,
+  ContestExperienceImpact,
   ProblemSettingSnapshot,
 } from './types';
 import { isValidContestDefinition } from './validation';
@@ -83,6 +86,67 @@ const createQualityAssessment = (
   return {
     dimensions,
     overview: `命题质量评分 ${snapshot.qualityScore}；验题状态：${snapshot.verificationStatus}；潜在缺陷 ${defectCounts.latent} 项，已修复 ${defectCounts.fixed} 项。`,
+  };
+};
+
+const createRiskAssessment = (
+  snapshot: ProblemSettingSnapshot,
+  definition: ContestDefinition,
+  initialRng: RngState,
+): { readonly assessment: ContestRiskAssessment; readonly rng: RngState } => {
+  let rng = initialRng;
+  const multiplier = snapshot.verificationStatus === 'skipped'
+    ? definition.riskRules.skippedMultiplier
+    : definition.riskRules.verifiedMultiplier;
+  const evaluations = snapshot.defects.map((defect) => {
+    if (defect.status !== 'latent') {
+      return {
+        defectId: defect.id, defectType: defect.type, severity: defect.severity,
+        sourceStatus: defect.status, probability: 0, outcome: 'prevented' as const,
+      };
+    }
+    const probability = Math.min(1, definition.riskRules.probabilityBySeverity[defect.severity] * multiplier);
+    const draw = nextFloat(rng);
+    rng = draw.rng;
+    return {
+      defectId: defect.id, defectType: defect.type, severity: defect.severity,
+      sourceStatus: defect.status, probability,
+      outcome: draw.value < probability ? 'occurred' as const : 'not-occurred' as const,
+    };
+  });
+  const actualIncidents = evaluations.filter((item) => item.outcome === 'occurred').map((item) => ({
+    id: `contest-incident:${snapshot.projectId}:${item.defectId}`,
+    defectId: item.defectId, defectType: item.defectType, severity: item.severity,
+    impact: definition.riskRules.impactBySeverity[item.severity],
+  }));
+  return {
+    assessment: {
+      evaluations, actualIncidents, potentialDefectCount: snapshot.defects.length,
+      unexposedDefectCount: snapshot.defects.filter((item) => item.status === 'fixed').length,
+      totalImpact: actualIncidents.reduce((sum, item) => sum + item.impact, 0),
+    },
+    rng,
+  };
+};
+
+const calculateExperienceImpact = (
+  snapshot: ProblemSettingSnapshot,
+  definition: ContestDefinition,
+  status: 'completed' | 'degraded',
+): ContestExperienceImpact => {
+  const rules = definition.experienceRules;
+  const complexity = (snapshot.difficultyDistribution.hard + snapshot.difficultyDistribution.medium * 0.5) / 100;
+  const outcomeMultiplier = status === 'completed' ? rules.completedMultiplier : rules.degradedMultiplier;
+  const rawUnits = (
+    rules.baseUnits + rules.scale * rules.scaleWeight +
+    complexity * rules.complexityWeight + (snapshot.qualityScore / 100) * rules.qualityWeight
+  ) * outcomeMultiplier;
+  return {
+    units: Math.max(1, Math.round(rawUnits)),
+    qualityScore: snapshot.qualityScore,
+    scale: rules.scale,
+    complexity,
+    outcomeMultiplier,
   };
 };
 
@@ -183,6 +247,12 @@ export const createContestInstance = (
     definitionSnapshot: {
       ...definition,
       evaluationDimensions: definition.evaluationDimensions.map((dimension) => ({ ...dimension })),
+      riskRules: {
+        ...definition.riskRules,
+        probabilityBySeverity: { ...definition.riskRules.probabilityBySeverity },
+        impactBySeverity: { ...definition.riskRules.impactBySeverity },
+      },
+      experienceRules: { ...definition.experienceRules },
     },
     seasonId,
     seasonStartYear: input.seasonStartYear,
@@ -257,10 +327,14 @@ export const executeContestInstance = (
   }
 
   const isExecutable = project.status === 'ready' && project.result !== null;
+  const frozenDefinition = instance.definitionSnapshot;
 
   let status: 'completed' | 'degraded' | 'not-held';
   let snapshot: ProblemSettingSnapshot | null = null;
   let qualityAssessment: ContestQualityAssessment | null = null;
+  let riskAssessment: ContestRiskAssessment | null = null;
+  let riskRng: RngState | null = null;
+  let experienceImpact: ContestExperienceImpact | null = null;
   let issueCodes: string[] = [];
   const notes: ContestPostmortemReport['notes'][number][] = [];
 
@@ -277,13 +351,20 @@ export const executeContestInstance = (
     });
   } else {
     snapshot = snapshotProblemSetting(project);
-    qualityAssessment = createQualityAssessment(definition, snapshot);
+    qualityAssessment = createQualityAssessment(frozenDefinition, snapshot);
     const latentDefects = snapshot.defects.filter((defect) => defect.status === 'latent').length;
+    const riskResult = createRiskAssessment(snapshot, frozenDefinition, state.rng);
+    riskAssessment = riskResult.assessment;
+    riskRng = riskResult.rng;
 
     if (snapshot.verificationStatus === 'skipped') issueCodes.push('verification-skipped');
     if (latentDefects > 0) issueCodes.push('latent-defects-present');
+    if (riskAssessment.actualIncidents.length > 0) issueCodes.push('risk-incidents-present');
 
-    status = issueCodes.length > 0 ? 'degraded' : 'completed';
+    status = snapshot.verificationStatus === 'skipped' || riskAssessment.actualIncidents.length > 0
+      ? 'degraded'
+      : 'completed';
+    experienceImpact = calculateExperienceImpact(snapshot, frozenDefinition, status);
     notes.push({
       kind: 'fact',
       text: `赛事读取了命题项目 ${project.id} 的已保存结果，命题质量评分为 ${snapshot.qualityScore}。`,
@@ -304,6 +385,18 @@ export const executeContestInstance = (
         text: '未完成验题或仍存在潜在缺陷，可能降低正式赛事中的题目可靠性；本报告保留该风险，不将其视为已修复。',
       });
     }
+    if (riskAssessment.actualIncidents.length > 0) {
+      notes.push({
+        kind: 'fact',
+        text: `赛事中实际发生 ${riskAssessment.actualIncidents.length} 起质量事故，累计影响值为 ${riskAssessment.totalImpact}。`,
+      });
+    } else {
+      notes.push({
+        kind: 'assessment',
+        text: '本次风险抽样未产生实际事故；潜在缺陷仍保留在质量评价中。',
+      });
+    }
+    notes.push({ kind: 'fact', text: `本次赛事为组织积累 ${experienceImpact?.units ?? 0} 单位经验。` });
   }
 
   const performance = {
@@ -322,7 +415,14 @@ export const executeContestInstance = (
     problemSettingSnapshot: snapshot,
     performance,
     qualityAssessment,
-    longTermImpacts: [],
+    riskAssessment,
+    experienceImpact,
+    longTermImpacts: experienceImpact === null ? [] : [{
+      id: `impact:experience:${instance.id}`,
+      category: 'organizational-experience',
+      description: '赛事执行与复盘形成的组织经验。',
+      value: experienceImpact.units,
+    }],
     notes,
   };
 
@@ -335,6 +435,24 @@ export const executeContestInstance = (
   return ok({
     ...state,
     meta: { ...state.meta, updatedAt: occurredAt },
+    organization: experienceImpact === null
+      ? state.organization
+      : {
+          ...state.organization,
+          experienceUnits: state.organization.experienceUnits + experienceImpact.units,
+          experienceHistory: [...state.organization.experienceHistory, {
+            id: `contest-experience:${instance.id}`,
+            contestInstanceId: instance.id,
+            reportId,
+            awardedAt: occurredAt,
+            units: experienceImpact.units,
+            qualityScore: experienceImpact.qualityScore,
+            scale: experienceImpact.scale,
+            complexity: experienceImpact.complexity,
+            outcome: status as 'completed' | 'degraded',
+          }],
+        },
+    rng: riskRng ?? state.rng,
     contests: {
       ...state.contests,
       instances: state.contests.instances.map((item) =>

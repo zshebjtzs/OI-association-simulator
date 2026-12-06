@@ -31,9 +31,42 @@ export const isValidPersonnelMember = (value: unknown): value is PersonnelMember
   value.stability >= 0 &&
   value.stability <= 100;
 
-export const isValidOrganizationState = (value: unknown): value is OrganizationState =>
+const isExperienceRecord = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, [
+    'id', 'contestInstanceId', 'reportId', 'awardedAt', 'units',
+    'qualityScore', 'scale', 'complexity', 'outcome',
+  ]) &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
+  typeof value.reportId === 'string' && value.reportId.trim().length > 0 &&
+  typeof value.awardedAt === 'string' &&
+  !Number.isNaN(Date.parse(value.awardedAt)) &&
+  new Date(value.awardedAt).toISOString() === value.awardedAt &&
+  typeof value.units === 'number' && Number.isSafeInteger(value.units) && value.units > 0 &&
+  typeof value.qualityScore === 'number' && Number.isFinite(value.qualityScore) && value.qualityScore >= 0 && value.qualityScore <= 100 &&
+  typeof value.scale === 'number' && Number.isFinite(value.scale) && value.scale >= 1 && value.scale <= 10 &&
+  typeof value.complexity === 'number' && Number.isFinite(value.complexity) && value.complexity >= 0 && value.complexity <= 1 &&
+  (value.outcome === 'completed' || value.outcome === 'degraded');
+
+export const isValidOrganizationStateV4 = (value: unknown): boolean =>
   isRecord(value) &&
   hasExactKeys(value, ['personnel']) &&
   isDenseArray(value.personnel) &&
   value.personnel.every(isValidPersonnelMember) &&
-  new Set(value.personnel.map((person) => person.id)).size === value.personnel.length;
+  new Set(value.personnel.map((person) => (person as PersonnelMember).id)).size === value.personnel.length;
+
+export const isValidOrganizationState = (value: unknown): value is OrganizationState =>
+  isRecord(value) &&
+  hasExactKeys(value, ['personnel', 'experienceUnits', 'experienceHistory']) &&
+  isDenseArray(value.personnel) &&
+  value.personnel.every(isValidPersonnelMember) &&
+  new Set(value.personnel.map((person) => person.id)).size === value.personnel.length &&
+  typeof value.experienceUnits === 'number' &&
+  Number.isSafeInteger(value.experienceUnits) &&
+  value.experienceUnits >= 0 &&
+  isDenseArray(value.experienceHistory) &&
+  value.experienceHistory.every(isExperienceRecord) &&
+  new Set(value.experienceHistory.map((record) => (record as { id: string }).id)).size === value.experienceHistory.length &&
+  new Set(value.experienceHistory.map((record) => (record as { contestInstanceId: string }).contestInstanceId)).size === value.experienceHistory.length &&
+  value.experienceHistory.reduce<number>((sum, record) => sum + (record as { units: number }).units, 0) === value.experienceUnits;

@@ -46,7 +46,7 @@ describe('versioned save file', () => {
 
   it('rejects incomplete game state instead of treating it as a new game', () => {
     const result = deserializeSaveFile(JSON.stringify({
-      schemaVersion: 4,
+      schemaVersion: 5,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: {},
     }));
@@ -67,7 +67,7 @@ describe('versioned save file', () => {
   it('rejects unexpected fields instead of silently dropping data', () => {
     const state = createState();
     const serialized = JSON.stringify({
-      schemaVersion: 4,
+      schemaVersion: 5,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: { ...state, futureField: { mustNotBeLost: true } },
     });
@@ -115,7 +115,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(4);
+    expect(migrated.value.schemaVersion).toBe(5);
     expect(migrated.value.gameState.timeline).toEqual({
       phase: 'free',
       scheduledTasks: [],
@@ -146,8 +146,8 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(4);
-    expect(migrated.value.gameState.organization).toEqual({ personnel: [] });
+    expect(migrated.value.schemaVersion).toBe(5);
+    expect(migrated.value.gameState.organization).toEqual({ personnel: [], experienceUnits: 0, experienceHistory: [] });
     expect(migrated.value.gameState.competition).toEqual({ problemSettingProjects: [] });
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
@@ -160,7 +160,7 @@ describe('versioned save file', () => {
       time: state.time,
       timeline: state.timeline,
       association: state.association,
-      organization: state.organization,
+      organization: { personnel: state.organization.personnel },
       competition: state.competition,
       rng: state.rng,
     };
@@ -174,7 +174,28 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(4);
+    expect(migrated.value.schemaVersion).toBe(5);
+    expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
+  });
+
+
+  it('migrates version four saves with an empty experience ledger', () => {
+    const state = createState();
+    const legacyState = {
+      ...state,
+      organization: { personnel: state.organization.personnel },
+      contests: { instances: [], reports: [] },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 4,
+      savedAt: '2026-12-06T01:00:00.000Z',
+      gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(5);
+    expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
+    expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
 

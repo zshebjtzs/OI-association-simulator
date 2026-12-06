@@ -2,7 +2,7 @@ import type { ContestDefinition } from '../../core/domain/contest/types';
 
 /**
  * First concrete contest template. Evaluation dimensions expose evidence only;
- * they intentionally do not lock a final metric set, weighting, or aggregate score.
+ * risk and experience rules are explicit, versioned inputs to the contest simulation.
  */
 export const noipContestDefinition: ContestDefinition = {
   id: 'noip',
@@ -13,4 +13,19 @@ export const noipContestDefinition: ContestDefinition = {
     { id: 'verification-status', label: '质量控制', source: 'verification-status' },
     { id: 'defect-exposure', label: '缺陷状态', source: 'defect-exposure' },
   ],
+  riskRules: {
+    probabilityBySeverity: { low: 0.08, medium: 0.2, high: 0.4 },
+    verifiedMultiplier: 0.65,
+    skippedMultiplier: 1,
+    impactBySeverity: { low: 1, medium: 3, high: 6 },
+  },
+  experienceRules: {
+    baseUnits: 4,
+    scale: 3,
+    scaleWeight: 2,
+    complexityWeight: 3,
+    qualityWeight: 5,
+    completedMultiplier: 1,
+    degradedMultiplier: 0.75,
+  },
 };

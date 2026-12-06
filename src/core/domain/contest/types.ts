@@ -22,11 +22,30 @@ export interface ContestEvaluationDimensionDefinition {
   readonly source: ContestEvaluationSource;
 }
 
+export interface ContestRiskRules {
+  readonly probabilityBySeverity: Readonly<Record<DefectSeverity, number>>;
+  readonly verifiedMultiplier: number;
+  readonly skippedMultiplier: number;
+  readonly impactBySeverity: Readonly<Record<DefectSeverity, number>>;
+}
+
+export interface ContestExperienceRules {
+  readonly baseUnits: number;
+  readonly scale: number;
+  readonly scaleWeight: number;
+  readonly complexityWeight: number;
+  readonly qualityWeight: number;
+  readonly completedMultiplier: number;
+  readonly degradedMultiplier: number;
+}
+
 export interface ContestDefinition {
   readonly id: string;
   readonly name: string;
   readonly calendarEntryId: string;
   readonly evaluationDimensions: readonly ContestEvaluationDimensionDefinition[];
+  readonly riskRules: ContestRiskRules;
+  readonly experienceRules: ContestExperienceRules;
 }
 
 export interface ContestInstanceInput {
@@ -83,6 +102,41 @@ export interface ContestQualityAssessment {
   readonly overview: string;
 }
 
+export type ContestRiskOutcome = 'prevented' | 'occurred' | 'not-occurred';
+
+export interface ContestRiskEvaluation {
+  readonly defectId: string;
+  readonly defectType: DefectType;
+  readonly severity: DefectSeverity;
+  readonly sourceStatus: DefectStatus;
+  readonly probability: number;
+  readonly outcome: ContestRiskOutcome;
+}
+
+export interface ContestRiskIncident {
+  readonly id: string;
+  readonly defectId: string;
+  readonly defectType: DefectType;
+  readonly severity: DefectSeverity;
+  readonly impact: number;
+}
+
+export interface ContestRiskAssessment {
+  readonly evaluations: readonly ContestRiskEvaluation[];
+  readonly actualIncidents: readonly ContestRiskIncident[];
+  readonly potentialDefectCount: number;
+  readonly unexposedDefectCount: number;
+  readonly totalImpact: number;
+}
+
+export interface ContestExperienceImpact {
+  readonly units: number;
+  readonly qualityScore: number;
+  readonly scale: number;
+  readonly complexity: number;
+  readonly outcomeMultiplier: number;
+}
+
 export interface ContestPerformance {
   readonly status: ContestOutcomeStatus;
   readonly scheduledAt: GameTime;
@@ -112,6 +166,8 @@ export interface ContestPostmortemReport {
   readonly problemSettingSnapshot: ProblemSettingSnapshot | null;
   readonly performance: ContestPerformance;
   readonly qualityAssessment: ContestQualityAssessment | null;
+  readonly riskAssessment: ContestRiskAssessment | null;
+  readonly experienceImpact: ContestExperienceImpact | null;
   readonly longTermImpacts: readonly ContestLongTermImpact[];
   readonly notes: readonly ContestReportNote[];
 }
