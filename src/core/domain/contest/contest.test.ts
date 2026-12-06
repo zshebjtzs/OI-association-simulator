@@ -51,7 +51,7 @@ const createState = (): GameState => {
   return result.value;
 };
 
-const createProblemSetting = (state: GameState, durationMonths = 1): GameState => {
+const createProblemSetting = (state: GameState, durationMonths = 1, projectRules = rules): GameState => {
   const result = createProblemSettingProject(state, {
     id: 'noip-problem-set-2027',
     competitionId: 'noip',
@@ -59,7 +59,7 @@ const createProblemSetting = (state: GameState, durationMonths = 1): GameState =
     teamMemberIds: ['setter-a'],
     leaderId: 'setter-a',
     durationMonths,
-    rules,
+    rules: projectRules,
   }, '2026-12-06T01:00:00.000Z');
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
@@ -105,8 +105,8 @@ const advance = (state: GameState, minute: number): GameState => {
   return result.value;
 };
 
-const prepareNoip = (): GameState => {
-  let state = createContest(startProblemSetting(createProblemSetting(createState())));
+const prepareNoip = (shouldVerify = true, projectRules = rules): GameState => {
+  let state = createContest(startProblemSetting(createProblemSetting(createState(), 1, projectRules)));
 
   state = advance(state, 3); // September -> October
   state = advance(state, 4); // October命题完成，进入 November
@@ -118,7 +118,7 @@ const prepareNoip = (): GameState => {
   const verified = verifyProblemSettingProject(
     state,
     project.id,
-    true,
+    shouldVerify,
     '2026-12-06T01:05:00.000Z',
   );
   if (!verified.ok) throw new Error(verified.error.message);
@@ -204,6 +204,33 @@ describe('contest lifecycle', () => {
     });
     expect(result.timeline.phase).toBe('free');
     expect(createSaveFile(result, '2026-12-06T01:06:00.000Z').ok).toBe(true);
+  });
+
+
+  it('preserves skipped verification and latent defects as a degraded contest outcome', () => {
+    const rulesWithLatentDefect: ProblemSettingRules = {
+      ...rules,
+      defects: {
+        ...rules.defects,
+        probability: { data: 1, statement: 0, difficulty: 0, quality: 0 },
+      },
+    };
+    const result = advance(prepareNoip(false, rulesWithLatentDefect), 6);
+    const report = result.contests.reports[0];
+
+    expect(result.contests.instances[0]?.status).toBe('degraded');
+    expect(report).toMatchObject({
+      performance: {
+        status: 'degraded',
+        issueCodes: ['verification-skipped', 'latent-defects-present'],
+      },
+      problemSettingSnapshot: {
+        verificationStatus: 'skipped',
+        defects: [{ type: 'data', status: 'latent' }],
+      },
+    });
+    expect(report?.notes.some((note) => note.kind === 'inference')).toBe(true);
+    expect(createSaveFile(result, '2026-12-06T01:07:00.000Z').ok).toBe(true);
   });
 
   it('produces deterministic results from the same initial state and RNG', () => {
