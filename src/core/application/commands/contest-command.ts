@@ -20,6 +20,12 @@ export type ContestCommandError =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
+  const actual = Reflect.ownKeys(value);
+  return actual.length === keys.length &&
+    actual.every((key) => typeof key === 'string' && keys.includes(key));
+};
+
 export const executeContestCommand = (
   state: GameState,
   input: unknown,
@@ -30,7 +36,7 @@ export const executeContestCommand = (
     typeof input.definitionId !== 'string' ||
     typeof input.occurredAt !== 'string' ||
     !isRecord(input.instance) ||
-    Object.keys(input.instance).length !== 3 ||
+    !hasExactKeys(input.instance, ['id', 'seasonStartYear', 'problemSettingProjectId']) ||
     typeof input.instance.id !== 'string' ||
     typeof input.instance.seasonStartYear !== 'number' ||
     !Number.isSafeInteger(input.instance.seasonStartYear) ||
