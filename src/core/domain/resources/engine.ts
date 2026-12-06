@@ -1,6 +1,8 @@
 import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
+import { isValidGameTime, type GameTime } from '../shared/game-time';
 import type { ResourceKind, ResourcesState } from './types';
+import { getResourcePoolCapacity } from './capacity';
 
 export type ResourceError =
   | { readonly code: 'invalid-timestamp'; readonly message: string }
@@ -13,6 +15,9 @@ export type ResourceError =
   | { readonly code: 'invalid-reservation'; readonly message: string }
   | { readonly code: 'duplicate-reservation'; readonly message: string }
   | { readonly code: 'insufficient-capacity'; readonly message: string }
+  | { readonly code: 'invalid-capacity-change'; readonly message: string }
+  | { readonly code: 'capacity-change-in-past'; readonly message: string }
+  | { readonly code: 'capacity-change-time-reversed'; readonly message: string }
   | { readonly code: 'reservation-not-found'; readonly message: string }
   | { readonly code: 'reservation-not-releasable'; readonly message: string };
 
@@ -20,6 +25,12 @@ export interface CreateResourcePoolInput {
   readonly id: string;
   readonly kind: ResourceKind;
   readonly name: string;
+  readonly capacityUnits: number;
+}
+
+export interface SetMonthlyResourceCapacityInput {
+  readonly resourcePoolId: string;
+  readonly effectiveAt: GameTime;
   readonly capacityUnits: number;
 }
 
@@ -75,6 +86,72 @@ export const createResourcePool = (
   });
 };
 
+export const setMonthlyResourceCapacity = (
+  state: GameState,
+  input: SetMonthlyResourceCapacityInput,
+  occurredAt: string,
+): Result<GameState, ResourceError> => {
+  if (!isIsoTimestamp(occurredAt)) {
+    return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
+  }
+  if (
+    typeof input.resourcePoolId !== 'string' || input.resourcePoolId.trim().length === 0 ||
+    !isValidGameTime(input.effectiveAt) ||
+    !Number.isSafeInteger(input.capacityUnits) || input.capacityUnits < 0
+  ) {
+    return err({ code: 'invalid-capacity-change', message: 'A monthly capacity change requires a pool ID, valid month, and non-negative safe-integer capacity.' });
+  }
+
+  const pool = state.resources.pools.find((item) => item.id === input.resourcePoolId.trim());
+  if (!pool) return err({ code: 'pool-not-found', message: 'The referenced resource pool does not exist.' });
+  if (Date.parse(occurredAt) < Date.parse(pool.createdAt)) {
+    return err({ code: 'invalid-capacity-change', message: 'A capacity change cannot predate its resource pool.' });
+  }
+  if (monthIndex(input.effectiveAt) < monthIndex(state.time)) {
+    return err({ code: 'capacity-change-in-past', message: 'Monthly capacity cannot be changed for a past game month.' });
+  }
+
+  const existing = state.resources.capacityOverrides.find((item) =>
+    item.resourcePoolId === pool.id &&
+    item.year === input.effectiveAt.year &&
+    item.month === input.effectiveAt.month,
+  );
+  if (existing && Date.parse(occurredAt) < Date.parse(existing.updatedAt)) {
+    return err({ code: 'capacity-change-time-reversed', message: 'A monthly capacity update cannot move its recorded timestamp backwards.' });
+  }
+
+  const usedUnits = state.resources.reservations
+    .filter((reservation) => {
+      if (reservation.resourcePoolId !== pool.id || reservation.status === 'released') return false;
+      const contest = state.contests.instances.find((item) => item.id === reservation.contestInstanceId);
+      return contest?.scheduledAt.year === input.effectiveAt.year &&
+        contest.scheduledAt.month === input.effectiveAt.month;
+    })
+    .reduce((total, reservation) => total + reservation.units, 0);
+  if (input.capacityUnits < usedUnits) {
+    return err({ code: 'insufficient-capacity', message: 'The new monthly capacity is lower than the capacity already reserved or fulfilled for that month.' });
+  }
+
+  const override = {
+    resourcePoolId: pool.id,
+    year: input.effectiveAt.year,
+    month: input.effectiveAt.month,
+    capacityUnits: input.capacityUnits,
+    updatedAt: occurredAt,
+  };
+  const capacityOverrides = existing
+    ? state.resources.capacityOverrides.map((item) =>
+        item === existing ? override : item,
+      )
+    : [...state.resources.capacityOverrides, override];
+
+  return ok({
+    ...state,
+    meta: { ...state.meta, updatedAt: occurredAt },
+    resources: { ...state.resources, capacityOverrides },
+  });
+};
+
 export const reserveResourceForContest = (
   state: GameState,
   input: ReserveResourceInput,
@@ -125,7 +202,8 @@ export const reserveResourceForContest = (
     })
     .reduce((sum, item) => sum + item.units, 0);
 
-  if (!Number.isSafeInteger(usedUnits + input.units) || usedUnits + input.units > pool.capacityUnits) {
+  const capacityUnits = getResourcePoolCapacity(state.resources, pool.id, contest.scheduledAt);
+  if (capacityUnits === null || !Number.isSafeInteger(usedUnits + input.units) || usedUnits + input.units > capacityUnits) {
     return err({ code: 'insufficient-capacity', message: 'The requested reservation exceeds this pool’s capacity for the contest month.' });
   }
 
