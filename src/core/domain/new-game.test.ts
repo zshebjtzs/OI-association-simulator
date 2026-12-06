@@ -20,6 +20,7 @@ describe('createNewGame', () => {
     expect(result.value.time).toEqual({ year: 2027, month: 9 });
     expect(result.value.association.name).toBe('新 OI 协会');
     expect(result.value.rng.seed).toBe(123456);
+    expect(result.value.timeline.phase).toBe('free');
   });
 
   it('rejects invalid initial time and empty association names', () => {
