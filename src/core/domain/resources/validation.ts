@@ -90,12 +90,12 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
     const included = new Set<string>();
     for (const item of assessment.poolBreakdown) {
       const pool = pools.find((candidate) => candidate.id === item.resourcePoolId);
-      if (!pool || pool.kind === 'personnel' || Date.parse(pool.createdAt) >= Date.parse(assessment.assessedAt) ||
+      if (!pool || pool.kind === 'personnel' || Date.parse(pool.createdAt) > Date.parse(assessment.assessedAt) ||
           getResourcePoolCapacity(value as unknown as ResourcesState, pool.id, time) !== item.capacityUnits) return false;
       included.add(pool.id);
     }
     const expected = pools.filter((pool) => pool.kind !== 'personnel' && Date.parse(pool.createdAt) < Date.parse(assessment.assessedAt)).map((pool) => pool.id);
-    if (expected.length !== included.size || expected.some((id) => !included.has(id))) return false;
+    if (expected.some((id) => !included.has(id))) return false;
   }
 
   const usageByPoolMonth = new Map<string, number>();
