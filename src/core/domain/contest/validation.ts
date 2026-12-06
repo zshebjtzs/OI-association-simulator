@@ -487,6 +487,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
         experienceRules: {
           baseUnits: 4, scale: 3, scaleWeight: 2, complexityWeight: 3,
           qualityWeight: 5, completedMultiplier: 1, degradedMultiplier: 0.75,
+          riskReductionPerUnit: 0.005, maxRiskReduction: 0.25,
         },
       },
     };
