@@ -37,6 +37,8 @@ export interface ContestExperienceRules {
   readonly qualityWeight: number;
   readonly completedMultiplier: number;
   readonly degradedMultiplier: number;
+  readonly riskReductionPerUnit: number;
+  readonly maxRiskReduction: number;
 }
 
 export interface ContestDefinition {
@@ -126,6 +128,8 @@ export interface ContestRiskAssessment {
   readonly actualIncidents: readonly ContestRiskIncident[];
   readonly potentialDefectCount: number;
   readonly unexposedDefectCount: number;
+  readonly applicableExperienceUnits: number;
+  readonly experienceRiskMultiplier: number;
   readonly totalImpact: number;
 }
 

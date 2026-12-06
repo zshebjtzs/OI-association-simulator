@@ -27,5 +27,7 @@ export const noipContestDefinition: ContestDefinition = {
     qualityWeight: 5,
     completedMultiplier: 1,
     degradedMultiplier: 0.75,
+    riskReductionPerUnit: 0.005,
+    maxRiskReduction: 0.25,
   },
 };

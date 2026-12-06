@@ -7,12 +7,12 @@ import { isValidRngState } from '../domain/shared/rng';
 import { createInitialCompetitionState } from '../domain/competition/problem-setting/types';
 import { isValidCompetitionState } from '../domain/competition/problem-setting/validation';
 import { createInitialContestState } from '../domain/contest/types';
-import { isValidContestState, isValidContestStateV4 } from '../domain/contest/validation';
-import { isValidOrganizationState, isValidOrganizationStateV4 } from '../domain/organization/validation';
+import { isValidContestState, isValidContestStateV4, isValidContestStateV5 } from '../domain/contest/validation';
+import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizationStateV5 } from '../domain/organization/validation';
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 5;
+export const CURRENT_SAVE_SCHEMA_VERSION = 6;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -281,6 +281,55 @@ const isValidGameStateV3 = (value: unknown): boolean => {
   return timelineMatchesGameTime && hasConsistentProblemSettingTasks(gameState);
 };
 
+const upgradeV5GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const legacyOrganization = value.organization as Record<string, unknown>;
+  const legacyContests = value.contests as Record<string, unknown>;
+  const instances = (legacyContests.instances as unknown[]).map((instance) => {
+    const item = instance as Record<string, unknown>;
+    const snapshot = item.definitionSnapshot as Record<string, unknown>;
+    const rules = snapshot.experienceRules as Record<string, unknown>;
+    return {
+      ...item,
+      definitionSnapshot: {
+        ...snapshot,
+        experienceRules: { ...rules, riskReductionPerUnit: 0.005, maxRiskReduction: 0.25 },
+      },
+    };
+  });
+  const instanceById = new Map(instances.map((instance) => {
+    const item = instance as Record<string, unknown>;
+    return [item.id as string, item.definitionId as string] as const;
+  }));
+  const experienceHistory = (legacyOrganization.experienceHistory as unknown[]).map((record) => {
+    const item = record as Record<string, unknown>;
+    return { ...item, definitionId: instanceById.get(item.contestInstanceId as string) ?? '' };
+  });
+  const reports = (legacyContests.reports as unknown[]).map((report) => {
+    const item = report as Record<string, unknown>;
+    if (item.riskAssessment === null) return item;
+    const assessment = item.riskAssessment as Record<string, unknown>;
+    return { ...item, riskAssessment: { ...assessment, applicableExperienceUnits: 0, experienceRiskMultiplier: 1 } };
+  });
+  return {
+    ...value,
+    organization: { ...legacyOrganization, experienceHistory },
+    contests: { ...legacyContests, instances, reports },
+  };
+};
+
+const isValidGameStateV5 = (value: unknown): boolean => {
+  if (
+    !isPlainRecord(value) ||
+    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+    !hasValidCoreFields(value) ||
+    !isValidTimeEngineState(value.timeline) ||
+    !isValidOrganizationStateV5(value.organization) ||
+    !isValidCompetitionState(value.competition) ||
+    !isValidContestStateV5(value.contests)
+  ) return false;
+  return isValidGameState(upgradeV5GameState(value));
+};
+
 const isValidGameStateV4 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
@@ -381,6 +430,12 @@ const isValidSaveFileV4 = (value: unknown): value is {
   readonly gameState: Record<string, unknown>;
 } => isValidSaveEnvelope(value, 4) && isValidGameStateV4((value as { gameState: unknown }).gameState);
 
+const isValidSaveFileV5 = (value: unknown): value is {
+  readonly schemaVersion: 5;
+  readonly savedAt: string;
+  readonly gameState: Record<string, unknown>;
+} => isValidSaveEnvelope(value, 5) && isValidGameStateV5((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -463,7 +518,7 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
     const legacyState = current.gameState as unknown as GameState;
     const legacyContests = legacyState.contests;
     current = {
-      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      schemaVersion: 5,
       savedAt: current.savedAt,
       gameState: {
         ...legacyState,
@@ -493,6 +548,17 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
           })),
         },
       },
+    };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 5) {
+    if (!isValidSaveFileV5(current)) {
+      return err({ code: 'invalid-save', message: 'Version 5 save data does not match its schema.' });
+    }
+    current = {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: current.savedAt,
+      gameState: upgradeV5GameState(current.gameState as Record<string, unknown>),
     };
   }
 

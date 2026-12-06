@@ -8,6 +8,7 @@ export interface PersonnelMember {
 export interface OrganizationExperienceRecord {
   readonly id: string;
   readonly contestInstanceId: string;
+  readonly definitionId: string;
   readonly reportId: string;
   readonly awardedAt: string;
   readonly units: number;
