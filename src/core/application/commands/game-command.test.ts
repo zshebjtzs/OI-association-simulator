@@ -51,6 +51,7 @@ describe('game command boundary', () => {
       year: 2027,
       month: 9,
       randomDrawCount: 0,
+      timePhase: 'free',
     });
   });
 });
