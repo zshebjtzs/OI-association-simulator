@@ -95,7 +95,7 @@ const createContest = (state: GameState, reserveResources = true): GameState => 
   if (!reserveResources) return result.value;
 
   let next = result.value;
-  for (const [index, requirement] of noipContestDefinition.resourceRequirements.entries()) {
+  for (const requirement of noipContestDefinition.resourceRequirements) {
     const poolId = `noip-${requirement.kind}-pool`;
     const created = executeResourceCommand(next, {
       type: 'resource.create-pool',
@@ -205,7 +205,7 @@ describe('contest lifecycle', () => {
       { id: 'equipment-a', kind: 'equipment' as const, capacity: 1, units: 1 },
       { id: 'venue-a', kind: 'venue' as const, capacity: 1, units: 1 },
     ];
-    for (const [index, allocation] of allocations.entries()) {
+    for (const allocation of allocations) {
       const created = executeResourceCommand(state, {
         type: 'resource.create-pool',
         id: allocation.id,

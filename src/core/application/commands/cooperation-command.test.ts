@@ -43,7 +43,7 @@ const createOpportunityState = (): GameState => {
   });
   if (!scheduled.ok) throw new Error(scheduled.error.message);
   let prepared = scheduled.value;
-  for (const [index, requirement] of noipContestDefinition.resourceRequirements.entries()) {
+  for (const requirement of noipContestDefinition.resourceRequirements) {
     const poolId = `noip-${requirement.kind}-pool`;
     const created = executeResourceCommand(prepared, {
       type: 'resource.create-pool',
