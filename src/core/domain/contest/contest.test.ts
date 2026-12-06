@@ -184,6 +184,10 @@ describe('contest lifecycle', () => {
     const state = createContest(startProblemSetting(createProblemSetting(createState())), false);
     expect(state.contests.instances[0]?.definitionSnapshot.resourceRequirements)
       .toEqual(noipContestDefinition.resourceRequirements);
+    expect(state.contests.instances[0]?.definitionSnapshot.resourceRequirements)
+      .not.toBe(noipContestDefinition.resourceRequirements);
+    expect(state.contests.instances[0]?.definitionSnapshot.resourceRequirements[0])
+      .not.toBe(noipContestDefinition.resourceRequirements[0]);
 
     expect(isValidContestDefinition({
       ...noipContestDefinition,
@@ -275,7 +279,28 @@ describe('contest lifecycle', () => {
     expect(released.ok).toBe(true);
     if (!released.ok) return;
 
-    const prepared = advance(advance(released.value, 3), 4);
+    const activePool = executeResourceCommand(released.value, {
+      type: 'resource.create-pool',
+      id: 'active-staff',
+      kind: 'personnel',
+      name: '仍然有效的人员容量',
+      capacityUnits: 1,
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(activePool.ok).toBe(true);
+    if (!activePool.ok) return;
+    const activeReservation = executeResourceCommand(activePool.value, {
+      type: 'resource.reserve-for-contest',
+      reservationId: 'active-staff-reservation',
+      resourcePoolId: 'active-staff',
+      contestInstanceId: 'noip-2027',
+      units: 1,
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(activeReservation.ok).toBe(true);
+    if (!activeReservation.ok) return;
+
+    const prepared = advance(advance(activeReservation.value, 3), 4);
     const verified = verifyProblemSettingProject(
       prepared,
       'noip-problem-set-2027',
@@ -293,11 +318,12 @@ describe('contest lifecycle', () => {
     expect(report?.qualityAssessment).toBeNull();
     expect(report?.experienceImpact).toBeNull();
     expect(report?.notes).toEqual(expect.arrayContaining([
-      { kind: 'fact', text: '赛事资源检查：人员需求 2 单位，已预留 0 单位，缺口 2 单位。' },
+      { kind: 'fact', text: '赛事资源检查：人员需求 2 单位，已预留 1 单位，缺口 1 单位。' },
       { kind: 'fact', text: '赛事资源检查：设备需求 1 单位，已预留 0 单位，缺口 1 单位。' },
       { kind: 'fact', text: '赛事资源检查：场地需求 1 单位，已预留 0 单位，缺口 1 单位。' },
     ]));
-    expect(result.resources.reservations[0]?.status).toBe('released');
+    expect(result.resources.reservations).toHaveLength(2);
+    expect(result.resources.reservations.every((item) => item.status === 'released')).toBe(true);
     expect(result.organization.experienceHistory).toHaveLength(0);
     expect(result.organization.cooperationOpportunities).toHaveLength(0);
     expect(isValidContestState(result.contests)).toBe(true);
