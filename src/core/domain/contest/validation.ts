@@ -117,33 +117,29 @@ const isContestInstance = (value: unknown): value is ContestInstance => {
 };
 
 const isProblemSettingSnapshot = (value: unknown): value is ProblemSettingSnapshot => {
+  if (!isRecord(value) || !hasExactKeys(value, [
+    'projectId',
+    'qualityScore',
+    'difficultyDistribution',
+    'defects',
+    'verificationStatus',
+    'resourceCostUnits',
+  ])) {
+    return false;
+  }
+
+  const distribution = value.difficultyDistribution;
+  const defects = value.defects;
   if (
-    !isRecord(value) ||
-    !hasExactKeys(value, [
-      'projectId',
-      'qualityScore',
-      'difficultyDistribution',
-      'defects',
-      'verificationStatus',
-      'resourceCostUnits',
-    ]) ||
     !isNonEmptyString(value.projectId) ||
     typeof value.qualityScore !== 'number' ||
     !Number.isFinite(value.qualityScore) ||
     value.qualityScore < 0 ||
     value.qualityScore > 100 ||
-    !isRecord(value.difficultyDistribution) ||
-    !hasExactKeys(value.difficultyDistribution, ['easy', 'medium', 'hard']) ||
-    !['easy', 'medium', 'hard'].every((key) =>
-      typeof value.difficultyDistribution[key] === 'number' &&
-      Number.isSafeInteger(value.difficultyDistribution[key]) &&
-      (value.difficultyDistribution[key] as number) >= 0,
-    ) ||
-    (value.difficultyDistribution.easy as number) +
-      (value.difficultyDistribution.medium as number) +
-      (value.difficultyDistribution.hard as number) !== 100 ||
-    !isDenseArray(value.defects) ||
-    !value.defects.every((defect: unknown) =>
+    !isRecord(distribution) ||
+    !hasExactKeys(distribution, ['easy', 'medium', 'hard']) ||
+    !isDenseArray(defects) ||
+    !defects.every((defect: unknown) =>
       isRecord(defect) &&
       hasExactKeys(defect, ['id', 'type', 'severity', 'status']) &&
       isNonEmptyString(defect.id) &&
@@ -159,8 +155,25 @@ const isProblemSettingSnapshot = (value: unknown): value is ProblemSettingSnapsh
     return false;
   }
 
-  const defects = value.defects as readonly { readonly id: string }[];
-  return new Set(defects.map((defect) => defect.id)).size === defects.length;
+  const difficulty = distribution as Record<string, unknown>;
+  if (!['easy', 'medium', 'hard'].every((key) =>
+    typeof difficulty[key] === 'number' &&
+    Number.isSafeInteger(difficulty[key]) &&
+    (difficulty[key] as number) >= 0,
+  )) {
+    return false;
+  }
+
+  if (
+    (difficulty.easy as number) +
+      (difficulty.medium as number) +
+      (difficulty.hard as number) !== 100
+  ) {
+    return false;
+  }
+
+  const defectList = defects as readonly { readonly id: string }[];
+  return new Set(defectList.map((defect) => defect.id)).size === defectList.length;
 };
 
 const isQualityDimension = (value: unknown): value is ContestQualityDimension => {
@@ -174,23 +187,25 @@ const isQualityDimension = (value: unknown): value is ContestQualityDimension =>
     return false;
   }
 
-  if (value.evidence.kind === 'score') {
-    return hasExactKeys(value.evidence, ['kind', 'value']) &&
-      typeof value.evidence.value === 'number' &&
-      Number.isFinite(value.evidence.value) &&
-      value.evidence.value >= 0 &&
-      value.evidence.value <= 100;
+  const evidence = value.evidence;
+  if (evidence.kind === 'score') {
+    return hasExactKeys(evidence, ['kind', 'value']) &&
+      typeof evidence.value === 'number' &&
+      Number.isFinite(evidence.value) &&
+      evidence.value >= 0 &&
+      evidence.value <= 100;
   }
-  if (value.evidence.kind === 'status') {
-    return hasExactKeys(value.evidence, ['kind', 'value']) && isNonEmptyString(value.evidence.value);
+  if (evidence.kind === 'status') {
+    return hasExactKeys(evidence, ['kind', 'value']) && isNonEmptyString(evidence.value);
   }
-  return value.evidence.kind === 'defect-counts' &&
-    hasExactKeys(value.evidence, ['kind', 'latent', 'discovered', 'fixed']) &&
-    ['latent', 'discovered', 'fixed'].every((key) =>
-      typeof value.evidence[key] === 'number' &&
-      Number.isSafeInteger(value.evidence[key]) &&
-      (value.evidence[key] as number) >= 0,
-    );
+  if (evidence.kind !== 'defect-counts' || !hasExactKeys(evidence, ['kind', 'latent', 'discovered', 'fixed'])) {
+    return false;
+  }
+  return ['latent', 'discovered', 'fixed'].every((key) =>
+    typeof evidence[key] === 'number' &&
+    Number.isSafeInteger(evidence[key]) &&
+    (evidence[key] as number) >= 0,
+  );
 };
 
 const isQualityAssessment = (value: unknown): value is ContestQualityAssessment => {
