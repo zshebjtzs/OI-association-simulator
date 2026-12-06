@@ -109,7 +109,7 @@ describe('monthly time engine', () => {
     const state = createState();
     const planned = replaceFutureSchedule(state, [
       task('critical-decision', state.time),
-      task('after-decision', state.time),
+      task('after-decision', state.time, [{ taskId: 'critical-decision', kind: 'hard' }]),
     ], '2026-12-06T01:00:00.000Z');
     expect(planned.ok).toBe(true);
     if (!planned.ok) return;
