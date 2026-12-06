@@ -9,6 +9,8 @@ export interface OrganizationState {
   readonly personnel: readonly PersonnelMember[];
 }
 
-export const createInitialOrganizationState = (): OrganizationState => ({
-  personnel: [],
+export const createInitialOrganizationState = (
+  personnel: readonly PersonnelMember[] = [],
+): OrganizationState => ({
+  personnel: personnel.map((person) => ({ ...person })),
 });
