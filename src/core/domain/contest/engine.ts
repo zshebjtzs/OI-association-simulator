@@ -8,6 +8,7 @@ import type {
   ContestInstance,
   ContestInstanceInput,
   ContestPostmortemReport,
+  ContestParticipationResult,
   ContestQualityAssessment,
   ContestRiskAssessment,
   ContestExperienceImpact,
