@@ -1,0 +1,59 @@
+import { err, ok, type Result } from '../shared/result';
+import type { GameState } from './game-state';
+import { isValidGameTime, type GameTime } from './shared/game-time';
+import { createRng } from './shared/rng';
+
+export interface NewGameOptions {
+  readonly id: string;
+  readonly createdAt: string;
+  readonly initialTime: GameTime;
+  readonly associationName: string;
+  readonly rngSeed: number;
+}
+
+export type NewGameError =
+  | { readonly code: 'invalid-id'; readonly message: string }
+  | { readonly code: 'invalid-date'; readonly message: string }
+  | { readonly code: 'invalid-time'; readonly message: string }
+  | { readonly code: 'invalid-association-name'; readonly message: string }
+  | { readonly code: 'invalid-rng-seed'; readonly message: string };
+
+export const createNewGame = (options: NewGameOptions): Result<GameState, NewGameError> => {
+  if (options.id.trim().length === 0) {
+    return err({ code: 'invalid-id', message: 'Game ID must not be empty.' });
+  }
+
+  if (Number.isNaN(Date.parse(options.createdAt))) {
+    return err({ code: 'invalid-date', message: 'createdAt must be a valid date string.' });
+  }
+
+  if (!isValidGameTime(options.initialTime)) {
+    return err({ code: 'invalid-time', message: 'Initial game time must contain a valid year and month.' });
+  }
+
+  const associationName = options.associationName.trim();
+  if (associationName.length === 0) {
+    return err({
+      code: 'invalid-association-name',
+      message: 'Association name must not be empty.',
+    });
+  }
+
+  let rng;
+  try {
+    rng = createRng(options.rngSeed);
+  } catch {
+    return err({ code: 'invalid-rng-seed', message: 'RNG seed must be an unsigned 32-bit integer.' });
+  }
+
+  return ok({
+    meta: {
+      id: options.id,
+      createdAt: new Date(options.createdAt).toISOString(),
+      updatedAt: new Date(options.createdAt).toISOString(),
+    },
+    time: { ...options.initialTime },
+    association: { name: associationName },
+    rng,
+  });
+};
