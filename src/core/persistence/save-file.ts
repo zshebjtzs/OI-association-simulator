@@ -420,7 +420,7 @@ const upgradeV9GameState = (value: Record<string, unknown>): Record<string, unkn
 const isValidGameStateV9 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) &&
-  isValidGameStateV11(upgradeV11GameState(upgradeV10GameState({ ...value, finance: createInitialFinanceState() })));
+  isValidGameState(upgradeV11GameState(upgradeV10GameState({ ...value, finance: createInitialFinanceState() })));
 
 const upgradeV10GameState = (value: Record<string, unknown>): Record<string, unknown> => {
   const legacyContests = isPlainRecord(value.contests) ? value.contests : {};
@@ -446,7 +446,7 @@ const isValidGameStateV10 = (value: unknown): boolean => {
       value.contests.reports.some((report) => !isPlainRecord(report) || Object.hasOwn(report, 'financialSettlementId'))) {
     return false;
   }
-  return isValidGameStateV11(upgradeV11GameState(upgradeV10GameState(value)));
+  return isValidGameState(upgradeV11GameState(upgradeV10GameState(value)));
 };
 
 const upgradeV11GameState = (value: Record<string, unknown>): Record<string, unknown> => ({
