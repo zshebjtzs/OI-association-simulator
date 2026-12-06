@@ -403,7 +403,7 @@ export const executeContestInstance = (
   let riskRng: RngState | null = null;
   let experienceImpact: ContestExperienceImpact | null = null;
   let externalImpact: ContestExternalImpact | null = null;
-  let issueCodes: string[] = [];
+  const issueCodes: string[] = [];
   const notes: ContestPostmortemReport['notes'][number][] = [];
 
   if (!isExecutable) {

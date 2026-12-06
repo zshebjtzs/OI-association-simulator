@@ -244,7 +244,7 @@ describe('contest lifecycle', () => {
   });
 
   it('records resource shortfalls as a not-held business result and releases partial reservations', () => {
-    let state = createContest(startProblemSetting(createProblemSetting(createState())), false);
+    const state = createContest(startProblemSetting(createProblemSetting(createState())), false);
     const pool = executeResourceCommand(state, {
       type: 'resource.create-pool',
       id: 'partial-staff',
