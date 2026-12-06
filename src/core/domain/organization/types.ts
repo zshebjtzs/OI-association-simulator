@@ -38,7 +38,8 @@ export interface CooperationOpportunity {
   readonly createdAt: string;
   readonly category: 'general';
   readonly recognitionValue: number;
-  readonly status: 'available';
+  readonly status: 'available' | 'pursuing' | 'declined';
+  readonly decidedAt: string | null;
 }
 
 export interface OrganizationState {

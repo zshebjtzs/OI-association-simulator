@@ -1,0 +1,150 @@
+import { describe, expect, it } from 'vitest';
+import { createContestTaskExecutor } from '../../application/tasks/contest-task';
+import { createProblemSettingTaskExecutor } from '../../application/tasks/problem-setting-task';
+import { executeContestCommand } from './contest-command';
+import { executeCooperationCommand } from './cooperation-command';
+import { createNewGame } from '../../domain/new-game';
+import type { GameState } from '../../domain/game-state';
+import { advanceMonth } from '../../domain/time/engine';
+import { createProblemSettingProject, startProblemSettingProject, verifyProblemSettingProject } from '../../domain/competition/problem-setting/engine';
+import type { ProblemSettingRules } from '../../domain/competition/problem-setting/types';
+import { createSaveFile, deserializeSaveFile, serializeSaveFile } from '../../persistence/save-file';
+
+const rules: ProblemSettingRules = {
+  quality: { skillWeight: 0.7, stabilityWeight: 0.3, leaderInfluence: 0.5, durationBonusPerMonth: 0, maxDurationBonusMonths: 2, randomAmplitude: 0 },
+  difficulty: { easy: 30, medium: 50, hard: 20, randomShift: 0 },
+  defects: { probability: { data: 0, statement: 0, difficulty: 0, quality: 0 }, severityWeights: { low: 0.5, medium: 0.3, high: 0.2 }, stabilityMitigation: 0 },
+  verification: { detectionProbability: { low: 1, medium: 1, high: 1 }, verificationCostUnits: 2, correctionCostUnits: 1 },
+};
+
+const createOpportunityState = (): GameState => {
+  const created = createNewGame({
+    id: 'cooperation-command-test', createdAt: '2026-12-06T00:00:00.000Z',
+    initialTime: { year: 2027, month: 9 }, associationName: '合作机会测试协会', rngSeed: 20261206,
+    initialPersonnel: [{ id: 'setter', name: '命题人', problemSettingSkill: 85, stability: 90 }],
+  });
+  if (!created.ok) throw new Error('Test fixture creation failed.');
+  const project = createProblemSettingProject(created.value, {
+    id: 'noip-project', competitionId: 'noip', title: 'NOIP 命题项目',
+    teamMemberIds: ['setter'], leaderId: 'setter', durationMonths: 1, rules,
+  }, '2026-12-06T01:00:00.000Z');
+  if (!project.ok) throw new Error(project.error.message);
+  const started = startProblemSettingProject(project.value, 'noip-project', '2026-12-06T01:02:00.000Z');
+  if (!started.ok) throw new Error(started.error.message);
+  const scheduled = executeContestCommand(started.value, {
+    type: 'contest.create-instance', definitionId: 'noip',
+    instance: { id: 'noip-2027', seasonStartYear: 2027, problemSettingProjectId: 'noip-project' },
+    occurredAt: '2026-12-06T01:03:00.000Z',
+  });
+  if (!scheduled.ok) throw new Error(scheduled.error.message);
+  const executor = createProblemSettingTaskExecutor(createContestTaskExecutor());
+  const advance = (state: GameState, minute: number): GameState => {
+    const result = advanceMonth(state, `2026-12-06T01:${String(minute).padStart(2, '0')}:00.000Z`, executor);
+    if (!result.ok) throw new Error(result.error.message);
+    return result.value;
+  };
+  let state = advance(scheduled.value, 3);
+  state = advance(state, 4);
+  const projectToVerify = state.competition.problemSettingProjects[0];
+  if (!projectToVerify || projectToVerify.status !== 'awaiting-verification') throw new Error('Expected a project awaiting verification.');
+  const verified = verifyProblemSettingProject(state, projectToVerify.id, true, '2026-12-06T01:05:00.000Z');
+  if (!verified.ok) throw new Error(verified.error.message);
+  const configured: GameState = {
+    ...verified.value,
+    contests: {
+      ...verified.value.contests,
+      instances: verified.value.contests.instances.map((instance) => ({
+        ...instance,
+        definitionSnapshot: {
+          ...instance.definitionSnapshot,
+          externalImpactRules: { ...instance.definitionSnapshot.externalImpactRules, cooperationOpportunityThreshold: 1 },
+        },
+      })),
+    },
+  };
+  state = advance(configured, 6);
+  if (state.organization.cooperationOpportunities.length !== 1) throw new Error('Expected one generated cooperation opportunity.');
+  return state;
+};
+
+const decide = (state: GameState, decision: 'pursue' | 'decline', occurredAt = '2026-12-06T01:07:00.000Z') =>
+  executeCooperationCommand(state, {
+    type: 'cooperation-opportunity.decide',
+    opportunityId: state.organization.cooperationOpportunities[0]!.id,
+    decision, occurredAt,
+  });
+
+describe('cooperation opportunity commands', () => {
+  it('moves an available opportunity into follow-up without creating a partnership or resources', () => {
+    const state = createOpportunityState();
+    const originalOpportunity = state.organization.cooperationOpportunities[0]!;
+    const result = decide(state, 'pursue');
+    expect(result.ok).toBe(true);
+    expect(state.organization.cooperationOpportunities[0]).toEqual(originalOpportunity);
+    if (!result.ok) return;
+    expect(result.value.organization.cooperationOpportunities[0]).toMatchObject({
+      status: 'pursuing', decidedAt: '2026-12-06T01:07:00.000Z',
+    });
+    expect(result.value.organization.externalRecognitionHistory).toEqual(state.organization.externalRecognitionHistory);
+    expect(result.value.organization.experienceUnits).toBe(state.organization.experienceUnits);
+    expect(result.value.meta.updatedAt).toBe('2026-12-06T01:07:00.000Z');
+  });
+
+  it('allows the player to decline an opportunity', () => {
+    const result = decide(createOpportunityState(), 'decline');
+    expect(result).toMatchObject({
+      ok: true, value: { organization: { cooperationOpportunities: [{ status: 'declined', decidedAt: '2026-12-06T01:07:00.000Z' }] } },
+    });
+  });
+
+  it('rejects malformed commands, unknown opportunities, and repeated decisions', () => {
+    const state = createOpportunityState();
+    expect(executeCooperationCommand(state, { type: 'cooperation-opportunity.decide' })).toMatchObject({ ok: false, error: { code: 'invalid-command' } });
+    expect(executeCooperationCommand(state, {
+      type: 'cooperation-opportunity.decide', opportunityId: 'missing', decision: 'pursue', occurredAt: '2026-12-06T01:07:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'opportunity-not-found' } });
+    const first = decide(state, 'pursue');
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(decide(first.value, 'decline', '2026-12-06T01:08:00.000Z')).toMatchObject({ ok: false, error: { code: 'opportunity-already-decided' } });
+  });
+
+  it('rejects timestamps before creation and blocks decisions during monthly resolution', () => {
+    const state = createOpportunityState();
+    expect(decide(state, 'pursue', '2026-12-06T01:05:00.000Z')).toMatchObject({ ok: false, error: { code: 'invalid-timestamp' } });
+    const resolving = { ...state, timeline: { ...state.timeline, phase: 'resolving' as const, resolution: {} as never } };
+    expect(decide(resolving, 'pursue')).toMatchObject({ ok: false, error: { code: 'time-not-free' } });
+  });
+
+  it('round-trips a player decision and migrates v7 opportunities as undecided', () => {
+    const state = createOpportunityState();
+    const decided = decide(state, 'pursue');
+    expect(decided.ok).toBe(true);
+    if (!decided.ok) return;
+    const save = createSaveFile(decided.value, '2026-12-06T01:08:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
+
+    const legacyState = {
+      ...state,
+      organization: {
+        ...state.organization,
+        cooperationOpportunities: state.organization.cooperationOpportunities.map(({ decidedAt, ...item }) => {
+          void decidedAt;
+          return item;
+        }),
+      },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 7, savedAt: '2026-12-06T01:08:00.000Z', gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({ status: 'available', decidedAt: null });
+  });
+});

@@ -113,20 +113,47 @@ const isExternalRecognitionRecord = (value: unknown): boolean =>
   typeof value.incidentImpact === 'number' && Number.isFinite(value.incidentImpact) && value.incidentImpact >= 0 &&
   ['completed', 'degraded', 'not-held'].includes(String(value.outcome));
 
-const isCooperationOpportunity = (value: unknown): boolean =>
+const isIsoTimestamp = (value: unknown): value is string =>
+  typeof value === 'string' && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
+
+const isCooperationOpportunityV7 = (value: unknown): boolean =>
   isRecord(value) &&
   hasExactKeys(value, ['id', 'recognitionRecordId', 'contestInstanceId', 'reportId', 'createdAt', 'category', 'recognitionValue', 'status']) &&
   typeof value.id === 'string' && value.id.trim().length > 0 &&
   typeof value.recognitionRecordId === 'string' && value.recognitionRecordId.trim().length > 0 &&
   typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
   typeof value.reportId === 'string' && value.reportId.trim().length > 0 &&
-  typeof value.createdAt === 'string' && !Number.isNaN(Date.parse(value.createdAt)) && new Date(value.createdAt).toISOString() === value.createdAt &&
+  isIsoTimestamp(value.createdAt) &&
   value.category === 'general' &&
   typeof value.recognitionValue === 'number' && Number.isSafeInteger(value.recognitionValue) && value.recognitionValue > 0 && value.recognitionValue <= 10 &&
   value.status === 'available';
 
+const isCooperationOpportunity = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, ['id', 'recognitionRecordId', 'contestInstanceId', 'reportId', 'createdAt', 'category', 'recognitionValue', 'status', 'decidedAt']) &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.recognitionRecordId === 'string' && value.recognitionRecordId.trim().length > 0 &&
+  typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
+  typeof value.reportId === 'string' && value.reportId.trim().length > 0 &&
+  isIsoTimestamp(value.createdAt) &&
+  value.category === 'general' &&
+  typeof value.recognitionValue === 'number' && Number.isSafeInteger(value.recognitionValue) && value.recognitionValue > 0 && value.recognitionValue <= 10 &&
+  ((value.status === 'available' && value.decidedAt === null) ||
+    ((value.status === 'pursuing' || value.status === 'declined') && isIsoTimestamp(value.decidedAt) &&
+      Date.parse(value.decidedAt) >= Date.parse(value.createdAt)));
+
 /** Validate the v6 organization shape before the external-influence ledger was added. */
 export const isValidOrganizationStateV6 = isValidOrganizationStateBase;
+
+/** Validate the v7 organization shape before cooperation opportunities gained decisions. */
+export const isValidOrganizationStateV7 = (value: unknown): boolean => {
+  if (!isRecord(value) || !hasExactKeys(value, ['personnel', 'experienceUnits', 'experienceHistory', 'externalRecognitionHistory', 'cooperationOpportunities']) ||
+      !isDenseArray(value.cooperationOpportunities) || !value.cooperationOpportunities.every(isCooperationOpportunityV7)) return false;
+  return isValidOrganizationState({
+    ...value,
+    cooperationOpportunities: value.cooperationOpportunities.map((item) => isRecord(item) ? { ...item, decidedAt: null } : item),
+  });
+};
 
 export const isValidOrganizationState = (value: unknown): value is OrganizationState =>
   isRecord(value) &&
