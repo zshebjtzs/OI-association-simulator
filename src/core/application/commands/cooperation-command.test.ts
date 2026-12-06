@@ -95,6 +95,22 @@ const createOpportunityState = (): GameState => {
   return state;
 };
 
+const stripV19ContestFields = (state: GameState) => ({
+  ...state,
+  contests: {
+    instances: state.contests.instances.map((instance) => {
+      const { operatingCostRules, ...definitionSnapshot } = instance.definitionSnapshot;
+      void operatingCostRules;
+      return { ...instance, definitionSnapshot };
+    }),
+    reports: state.contests.reports.map((report) => {
+      const { resourceUsage, ...legacyReport } = report;
+      void resourceUsage;
+      return legacyReport;
+    }),
+  },
+});
+
 const decide = (state: GameState, decision: 'pursue' | 'decline', occurredAt = '2026-12-06T01:07:00.000Z') =>
   executeCooperationCommand(state, {
     type: 'cooperation-opportunity.decide',
@@ -157,7 +173,7 @@ describe('cooperation opportunity commands', () => {
     if (!serialized.ok) return;
     expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
 
-    const { finance, resources, ...legacyGameState } = state;
+    const { finance, resources, ...legacyGameState } = stripV19ContestFields(state);
     void finance;
     void resources;
     const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = state.organization;
@@ -168,15 +184,17 @@ describe('cooperation opportunity commands', () => {
     const legacyInstances = legacyGameState.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { resourceRequirements, demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
       void demandRules;
+      void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const legacyReports = legacyGameState.contests.reports.map((report) => {
-      const { financialSettlementId, participation, ...legacyReport } = report;
+      const { financialSettlementId, participation, resourceUsage, ...legacyReport } = report;
       void financialSettlementId;
       void participation;
+      void resourceUsage;
       return legacyReport;
     });
     const legacyState = {
@@ -213,7 +231,7 @@ describe('cooperation opportunity commands', () => {
     const pursued = decide(state, 'pursue');
     expect(pursued.ok).toBe(true);
     if (!pursued.ok) return;
-    const { finance, resources, ...legacyGameState } = pursued.value;
+    const { finance, resources, ...legacyGameState } = stripV19ContestFields(pursued.value);
     void finance;
     void resources;
     const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = pursued.value.organization;
@@ -224,15 +242,17 @@ describe('cooperation opportunity commands', () => {
     const legacyInstances = legacyGameState.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { resourceRequirements, demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
       void demandRules;
+      void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const legacyReports = legacyGameState.contests.reports.map((report) => {
-      const { financialSettlementId, participation, ...legacyReport } = report;
+      const { financialSettlementId, participation, resourceUsage, ...legacyReport } = report;
       void financialSettlementId;
       void participation;
+      void resourceUsage;
       return legacyReport;
     });
     const legacyState = {
