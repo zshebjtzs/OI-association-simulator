@@ -581,14 +581,14 @@ const isValidGameStateV18 = (value: unknown): boolean => {
       !Array.isArray(value.contests.instances) || !Array.isArray(value.contests.reports) ||
       value.contests.instances.some((instance) => !isPlainRecord(instance) || !isPlainRecord(instance.definitionSnapshot) || Object.hasOwn(instance.definitionSnapshot, 'operatingCostRules')) ||
       value.contests.reports.some((report) => !isPlainRecord(report) || Object.hasOwn(report, 'resourceUsage'))) return false;
-  return isValidGameState(upgradeV18GameState(value));
+  return isValidGameStateV19(upgradeV18GameState(value));
 };
 
 const isValidGameStateV17 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.organization) || !isPlainRecord(value.contests) ||
       !Array.isArray(value.organization.personnel) || !Array.isArray(value.contests.instances) || Object.hasOwn(value.organization, 'personnelContestRoleProfiles') ||
       value.contests.instances.some((instance) => !isPlainRecord(instance) || Object.hasOwn(instance, 'staffingAssignments'))) return false;
-  return isValidGameState(upgradeV18GameState(upgradeV17GameState(value)));
+  return isValidGameStateV19(upgradeV18GameState(upgradeV17GameState(value)));
 };
 
 const isValidGameStateV16 = (value: unknown): boolean => {

@@ -64,8 +64,8 @@ export const createResourcePool = (
   input: CreateResourcePoolInput,
   occurredAt: string,
 ): Result<GameState, ResourceError> => {
-  if (!isIsoTimestamp(occurredAt)) {
-    return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
+  if (!isIsoTimestamp(occurredAt) || Date.parse(occurredAt) < Date.parse(state.meta.updatedAt)) {
+    return err({ code: 'invalid-timestamp', message: 'Resource-pool creation must not predate the latest game update.' });
   }
   if (
     typeof input.id !== 'string' || input.id.trim().length === 0 ||
