@@ -77,6 +77,10 @@ export const setPersonnelServiceCapacity = (
   const profiles = state.organization.personnelServiceProfiles.map((item) =>
     item.personnelId === personnelId ? { ...item, contestSupportCapacityUnits: input.capacityUnits } : item,
   );
+  const totalBaseCapacity = profiles.reduce((sum, item) => sum + item.contestSupportCapacityUnits, 0);
+  if (!Number.isSafeInteger(totalBaseCapacity)) {
+    return err({ code: 'invalid-capacity', message: 'Total personnel service capacity must remain a safe integer.' });
+  }
   return ok({
     ...state,
     meta: { ...state.meta, updatedAt: occurredAt },
