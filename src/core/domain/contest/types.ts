@@ -190,6 +190,7 @@ export interface ContestPostmortemReport {
   readonly riskAssessment: ContestRiskAssessment | null;
   readonly experienceImpact: ContestExperienceImpact | null;
   readonly externalImpact: ContestExternalImpact | null;
+  readonly financialSettlementId: string | null;
   readonly longTermImpacts: readonly ContestLongTermImpact[];
   readonly notes: readonly ContestReportNote[];
 }
