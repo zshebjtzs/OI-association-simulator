@@ -150,10 +150,23 @@ export const createContestInstance = (
       !Array.isArray(task.payload) &&
       (task.payload as { readonly projectId?: unknown }).projectId === project.id,
   );
-  if (!problemSettingTask || project.status === 'planned') {
+  const preparationTaskMatchesProject =
+    project.status === 'working'
+      ? problemSettingTask?.status === 'planned' && problemSettingTask.outcome === null
+      : problemSettingTask?.status === 'completed' && problemSettingTask.outcome?.kind === 'completed';
+  if (!problemSettingTask || project.status === 'planned' || !preparationTaskMatchesProject) {
     return err({
       code: 'problem-setting-not-started',
-      message: 'The linked problem-setting project must be started before scheduling the contest.',
+      message: 'The linked problem-setting project must have a matching active or completed system task before scheduling the contest.',
+    });
+  }
+  if (
+    problemSettingTask.status === 'planned' &&
+    monthIndex(problemSettingTask.due) < monthIndex(state.time)
+  ) {
+    return err({
+      code: 'problem-setting-too-late',
+      message: 'The linked problem-setting project has an overdue completion task.',
     });
   }
   if (monthIndex(problemSettingTask.due) > monthIndex(scheduledAt)) {
