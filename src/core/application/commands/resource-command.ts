@@ -1,0 +1,86 @@
+import { err, type Result } from '../../shared/result';
+import type { GameState } from '../../domain/game-state';
+import {
+  createResourcePool,
+  releaseResourceReservation,
+  reserveResourceForContest,
+  type ResourceError,
+} from '../../domain/resources/engine';
+import type { ResourceKind } from '../../domain/resources/types';
+
+export type ResourceCommandError =
+  | { readonly code: 'invalid-command'; readonly message: string }
+  | { readonly code: 'time-not-free'; readonly message: string }
+  | ResourceError;
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
+  const actual = Reflect.ownKeys(value);
+  return actual.length === keys.length &&
+    actual.every((key) => typeof key === 'string' && keys.includes(key));
+};
+
+export const executeResourceCommand = (
+  state: GameState,
+  input: unknown,
+): Result<GameState, ResourceCommandError> => {
+  if (state.timeline.phase !== 'free') {
+    return err({ code: 'time-not-free', message: 'Resource management commands are unavailable during monthly resolution.' });
+  }
+  if (!isRecord(input) || typeof input.type !== 'string') {
+    return err({ code: 'invalid-command', message: 'Resource command must be an object with a type.' });
+  }
+
+  if (input.type === 'resource.create-pool') {
+    if (
+      !hasExactKeys(input, ['type', 'id', 'kind', 'name', 'capacityUnits', 'occurredAt']) ||
+      typeof input.id !== 'string' ||
+      typeof input.kind !== 'string' ||
+      typeof input.name !== 'string' ||
+      typeof input.capacityUnits !== 'number' ||
+      typeof input.occurredAt !== 'string'
+    ) {
+      return err({ code: 'invalid-command', message: 'resource.create-pool requires id, kind, name, capacityUnits, and occurredAt.' });
+    }
+    return createResourcePool(state, {
+      id: input.id,
+      kind: input.kind as ResourceKind,
+      name: input.name,
+      capacityUnits: input.capacityUnits,
+    }, input.occurredAt);
+  }
+
+  if (input.type === 'resource.reserve-for-contest') {
+    if (
+      !hasExactKeys(input, ['type', 'reservationId', 'resourcePoolId', 'contestInstanceId', 'units', 'occurredAt']) ||
+      typeof input.reservationId !== 'string' ||
+      typeof input.resourcePoolId !== 'string' ||
+      typeof input.contestInstanceId !== 'string' ||
+      typeof input.units !== 'number' ||
+      typeof input.occurredAt !== 'string'
+    ) {
+      return err({ code: 'invalid-command', message: 'resource.reserve-for-contest requires reservationId, resourcePoolId, contestInstanceId, units, and occurredAt.' });
+    }
+    return reserveResourceForContest(state, {
+      reservationId: input.reservationId,
+      resourcePoolId: input.resourcePoolId,
+      contestInstanceId: input.contestInstanceId,
+      units: input.units,
+    }, input.occurredAt);
+  }
+
+  if (input.type === 'resource.release-reservation') {
+    if (
+      !hasExactKeys(input, ['type', 'reservationId', 'occurredAt']) ||
+      typeof input.reservationId !== 'string' ||
+      typeof input.occurredAt !== 'string'
+    ) {
+      return err({ code: 'invalid-command', message: 'resource.release-reservation requires reservationId and occurredAt.' });
+    }
+    return releaseResourceReservation(state, input.reservationId, input.occurredAt);
+  }
+
+  return err({ code: 'invalid-command', message: \`Unknown resource command: \${input.type}\` });
+};

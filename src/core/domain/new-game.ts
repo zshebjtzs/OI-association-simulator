@@ -1,6 +1,7 @@
 import { err, ok, type Result } from '../shared/result';
 import type { GameState } from './game-state';
 import { createInitialFinanceState } from './finance/types';
+import { createInitialResourcesState } from './resources/types';
 import { createInitialTimeEngineState } from './time/types';
 import { createInitialOrganizationState, type PersonnelMember } from './organization/types';
 import { isValidOrganizationState } from './organization/validation';
@@ -80,6 +81,7 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
     timeline: createInitialTimeEngineState(),
     association: { name: associationName },
     finance: createInitialFinanceState(initialFunds),
+    resources: createInitialResourcesState(),
     organization: initialOrganization,
     competition: createInitialCompetitionState(),
     contests: createInitialContestState(),

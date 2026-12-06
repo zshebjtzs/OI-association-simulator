@@ -132,8 +132,9 @@ describe('cooperation opportunity commands', () => {
     if (!serialized.ok) return;
     expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
 
-    const { finance, ...legacyGameState } = state;
+    const { finance, resources, ...legacyGameState } = state;
     void finance;
+    void resources;
     const { partnerships, ...legacyOrganization } = state.organization;
     void partnerships;
     const legacyReports = legacyGameState.contests.reports.map((report) => {
@@ -163,7 +164,7 @@ describe('cooperation opportunity commands', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(11);
+    expect(migrated.value.schemaVersion).toBe(12);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'available', decidedAt: null, resolvedAt: null,
     });
@@ -175,8 +176,9 @@ describe('cooperation opportunity commands', () => {
     const pursued = decide(state, 'pursue');
     expect(pursued.ok).toBe(true);
     if (!pursued.ok) return;
-    const { finance, ...legacyGameState } = pursued.value;
+    const { finance, resources, ...legacyGameState } = pursued.value;
     void finance;
+    void resources;
     const { partnerships, ...legacyOrganization } = pursued.value.organization;
     void partnerships;
     const legacyReports = legacyGameState.contests.reports.map((report) => {
@@ -203,7 +205,7 @@ describe('cooperation opportunity commands', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(11);
+    expect(migrated.value.schemaVersion).toBe(12);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'pursuing',
       decidedAt: '2026-12-06T01:07:00.000Z',

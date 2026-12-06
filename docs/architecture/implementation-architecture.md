@@ -53,6 +53,7 @@ Contains validated definitions for competitions, events, staff templates, scenar
           time/
           association/
           finance/
+          resources/
           organization/
           competition/
           contest/
