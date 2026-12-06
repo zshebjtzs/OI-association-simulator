@@ -38,8 +38,20 @@ export interface CooperationOpportunity {
   readonly createdAt: string;
   readonly category: 'general';
   readonly recognitionValue: number;
-  readonly status: 'available' | 'pursuing' | 'declined';
+  readonly status: 'available' | 'pursuing' | 'declined' | 'established' | 'unsuccessful';
   readonly decidedAt: string | null;
+  readonly resolvedAt: string | null;
+}
+
+export interface CooperationPartnership {
+  readonly id: string;
+  readonly opportunityId: string;
+  readonly recognitionRecordId: string;
+  readonly contestInstanceId: string;
+  readonly reportId: string;
+  readonly category: 'general';
+  readonly formedAt: string;
+  readonly status: 'active';
 }
 
 export interface OrganizationState {
@@ -48,6 +60,7 @@ export interface OrganizationState {
   readonly experienceHistory: readonly OrganizationExperienceRecord[];
   readonly externalRecognitionHistory: readonly ExternalRecognitionRecord[];
   readonly cooperationOpportunities: readonly CooperationOpportunity[];
+  readonly partnerships: readonly CooperationPartnership[];
 }
 
 export const createInitialOrganizationState = (
@@ -58,4 +71,5 @@ export const createInitialOrganizationState = (
   experienceHistory: [],
   externalRecognitionHistory: [],
   cooperationOpportunities: [],
+  partnerships: [],
 });
