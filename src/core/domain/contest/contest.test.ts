@@ -16,7 +16,7 @@ import {
 import type { ProblemSettingRules } from '../competition/problem-setting/types';
 import { noipContestDefinition } from '../../../data/competitions/noip';
 import { createSaveFile, deserializeSaveFile, isValidGameState, serializeSaveFile } from '../../persistence/save-file';
-import { executeContestInstance } from './engine';
+import { calculateContestResourceUsage, executeContestInstance } from './engine';
 import { isValidContestDefinition, isValidContestState } from './validation';
 import { isValidResourceState } from '../resources/validation';
 import { calculateCashBalance } from '../finance/ledger';
@@ -179,6 +179,28 @@ describe('contest lifecycle', () => {
       payload: { contestInstanceId: 'noip-2027' },
     });
     expect(createSaveFile(state, '2026-12-06T01:02:00.000Z').ok).toBe(true);
+  });
+
+  it('calculates resource usage and costs while treating staffing as the personnel cost basis', () => {
+    const usage = calculateContestResourceUsage(
+      800,
+      { personnel: 6, equipment: 2, venue: 3 },
+      [{ personnelId: 'judge-a', role: 'judge', units: 4, assignedAt: '2026-12-06T01:00:00.000Z' }],
+      {
+        fixedCost: 100,
+        costPerParticipant: 2,
+        personnelServiceCostPerUnit: 10,
+        equipmentReservationCostPerUnit: 5,
+        venueReservationCostPerUnit: 20,
+      },
+    );
+    expect(usage).toEqual({
+      source: 'simulated',
+      participants: 800,
+      reservationUnits: { personnel: 6, equipment: 2, venue: 3 },
+      staffingServiceUnits: 4,
+      costBreakdown: { fixed: 100, participation: 1600, personnel: 40, equipment: 10, venue: 60, total: 1810 },
+    });
   });
 
   it('validates unique positive resource requirements and freezes them in the contest definition snapshot', () => {
@@ -349,6 +371,13 @@ describe('contest lifecycle', () => {
         verificationStatus: 'completed',
         difficultyDistribution: { easy: 30, medium: 50, hard: 20 },
       },
+    });
+    expect(report?.resourceUsage).toMatchObject({
+      source: 'simulated',
+      participants: report?.participation.registeredParticipants,
+      reservationUnits: { personnel: 2, equipment: 1, venue: 1 },
+      staffingServiceUnits: 0,
+      costBreakdown: { total: 0 },
     });
     expect(report?.qualityAssessment?.dimensions.map((item) => item.id)).toEqual([
       'problem-setting-quality',
@@ -687,7 +716,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -800,20 +829,22 @@ describe('contest lifecycle', () => {
     const legacyInstances = executed.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { externalImpactRules, resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { externalImpactRules, resourceRequirements, demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       const { riskReductionPerUnit, maxRiskReduction, ...experienceRules } = legacyDefinition.experienceRules;
       void externalImpactRules;
       void resourceRequirements;
       void demandRules;
+      void operatingCostRules;
       void riskReductionPerUnit;
       void maxRiskReduction;
       return { ...legacyInstance, definitionSnapshot: { ...legacyDefinition, experienceRules } };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { externalImpact, financialSettlementId, participation, ...legacyReport } = report;
+      const { externalImpact, financialSettlementId, participation, resourceUsage, ...legacyReport } = report;
       void externalImpact;
       void financialSettlementId;
       void participation;
+      void resourceUsage;
       const longTermImpacts = report.longTermImpacts.filter((impact) => impact.category === 'organizational-experience');
       if (report.riskAssessment === null) return { ...legacyReport, longTermImpacts };
       const { applicableExperienceUnits, experienceRiskMultiplier, ...riskAssessment } = report.riskAssessment;
@@ -841,7 +872,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
@@ -904,6 +935,44 @@ describe('contest lifecycle', () => {
     })).toMatchObject({ ok: false, error: { code: 'settlement-already-recorded' } });
   });
 
+  it('requires the financial settlement to include the calculated resource operating cost', () => {
+    const executed = advance(prepareNoip(), 6);
+    const originalReport = executed.contests.reports[0]!;
+    const costRules = {
+      fixedCost: 100,
+      costPerParticipant: 0,
+      personnelServiceCostPerUnit: 0,
+      equipmentReservationCostPerUnit: 0,
+      venueReservationCostPerUnit: 0,
+    };
+    const usage = calculateContestResourceUsage(
+      originalReport.participation.registeredParticipants ?? 0,
+      { personnel: 2, equipment: 1, venue: 1 },
+      [],
+      costRules,
+    );
+    const withCalculatedCost: GameState = {
+      ...executed,
+      finance: { openingBalance: 1000, transactions: [] },
+      contests: {
+        ...executed.contests,
+        instances: executed.contests.instances.map((instance) => ({
+          ...instance,
+          definitionSnapshot: { ...instance.definitionSnapshot, operatingCostRules: costRules },
+        })),
+        reports: executed.contests.reports.map((report) => ({ ...report, resourceUsage: usage })),
+      },
+    };
+    const settlement = executeContestFinancialSettlementCommand(withCalculatedCost, {
+      type: 'contest.settle-finances',
+      reportId: originalReport.id,
+      revenue: 0,
+      directCosts: 99,
+      occurredAt: '2026-12-06T01:07:00.000Z',
+    });
+    expect(settlement).toMatchObject({ ok: false, error: { code: 'invalid-settlement' } });
+  });
+
   it('rejects insufficient funds and invalid timestamps without partially changing state', () => {
     const executed = advance(prepareNoip(), 6);
     const funded: GameState = {
@@ -949,6 +1018,8 @@ describe('contest lifecycle', () => {
     };
     const report = funded.contests.reports[0]!;
     expect(report.performance.status).toBe('not-held');
+    expect(report.participation.registeredParticipants).toBeNull();
+    expect(report.resourceUsage).toBeNull();
     const settled = executeContestFinancialSettlementCommand(funded, {
       type: 'contest.settle-finances',
       reportId: report.id,
@@ -967,9 +1038,10 @@ describe('contest lifecycle', () => {
     const legacyInstances = scheduled.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { resourceRequirements, demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
       void demandRules;
+      void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const { capacityOverrides, personnelSupplyMode, ...legacyResources } = scheduled.resources;
@@ -992,21 +1064,23 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.resourceRequirements).toEqual([]);
   });
 
   it('migrates version ten reports without inventing historical contest settlements', () => {
     const executed = advance(prepareNoip(), 6);
-    const { financialSettlementId, participation, ...legacyReport } = executed.contests.reports[0]!;
+    const { financialSettlementId, participation, resourceUsage, ...legacyReport } = executed.contests.reports[0]!;
     void financialSettlementId;
     void participation;
+    void resourceUsage;
     const legacyInstances = executed.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { resourceRequirements, demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       void resourceRequirements;
       void demandRules;
+      void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const { resources, ...stateWithoutResources } = executed;
@@ -1027,7 +1101,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]?.financialSettlementId).toBeNull();
   });
@@ -1048,13 +1122,15 @@ describe('contest lifecycle', () => {
     const legacyInstances = executed.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      const { demandRules, ...legacyDefinition } = instance.definitionSnapshot;
+      const { demandRules, operatingCostRules, ...legacyDefinition } = instance.definitionSnapshot;
       void demandRules;
+      void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { participation, ...legacyReport } = report;
+      const { participation, resourceUsage, ...legacyReport } = report;
       void participation;
+      void resourceUsage;
       return legacyReport;
     });
     const { personnelContestRoleProfiles, ...legacyOrganization } = executed.organization;
@@ -1139,7 +1215,9 @@ describe('contest lifecycle', () => {
     const legacyInstances = scheduled.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
-      return legacyInstance;
+      const { operatingCostRules, ...definitionSnapshot } = instance.definitionSnapshot;
+      void operatingCostRules;
+      return { ...legacyInstance, definitionSnapshot };
     });
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 17,
@@ -1152,11 +1230,49 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(18);
+    expect(migrated.value.schemaVersion).toBe(19);
     expect(migrated.value.gameState.organization.personnelContestRoleProfiles).toEqual([
       { personnelId: 'setter-a', roles: [] },
     ]);
     expect(migrated.value.gameState.contests.instances[0]?.staffingAssignments).toEqual([]);
+  });
+
+  it('migrates v18 contest history without inventing resource usage or operating costs', () => {
+    const executed = advance(prepareNoip(), 6);
+    const legacyInstances = executed.contests.instances.map((instance) => {
+      const { operatingCostRules, ...legacyDefinitionSnapshot } = instance.definitionSnapshot;
+      void operatingCostRules;
+      return { ...instance, definitionSnapshot: legacyDefinitionSnapshot };
+    });
+    const legacyReports = executed.contests.reports.map((report) => {
+      const { resourceUsage, ...legacyReport } = report;
+      void resourceUsage;
+      return legacyReport;
+    });
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 18,
+      savedAt: '2026-12-06T01:08:00.000Z',
+      gameState: {
+        ...executed,
+        contests: { instances: legacyInstances, reports: legacyReports },
+      },
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(19);
+    expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.operatingCostRules).toEqual({
+      fixedCost: 0,
+      costPerParticipant: 0,
+      personnelServiceCostPerUnit: 0,
+      equipmentReservationCostPerUnit: 0,
+      venueReservationCostPerUnit: 0,
+    });
+    expect(migrated.value.gameState.contests.reports[0]?.resourceUsage).toMatchObject({
+      source: 'historical-unavailable',
+      participants: null,
+      costBreakdown: { total: 0 },
+    });
+    expect(migrated.value.gameState.contests.reports[0]?.participation.registeredParticipants).not.toBeNull();
   });
 
 });

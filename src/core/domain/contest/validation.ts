@@ -14,6 +14,8 @@ import type {
   ProblemSettingSnapshot,
   ContestRiskAssessment,
   ContestExternalImpactRules,
+  ContestOperatingCostRules,
+  ContestResourceUsageAssessment,
 } from './types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -104,6 +106,61 @@ const isValidDemandRules = (value: unknown): boolean =>
   value.maxDeviation >= 0 && value.maxDeviation <= 250_000 &&
   value.expectedParticipants + value.maxDeviation <= 1_000_000;
 
+const isValidOperatingCostRules = (value: unknown): value is ContestOperatingCostRules =>
+  isRecord(value) &&
+  hasExactKeys(value, ['fixedCost', 'costPerParticipant', 'personnelServiceCostPerUnit', 'equipmentReservationCostPerUnit', 'venueReservationCostPerUnit']) &&
+  ['fixedCost', 'costPerParticipant', 'personnelServiceCostPerUnit', 'equipmentReservationCostPerUnit', 'venueReservationCostPerUnit'].every((key) =>
+    typeof value[key] === 'number' && Number.isSafeInteger(value[key]) && (value[key] as number) >= 0 && (value[key] as number) <= 1_000_000,
+  );
+
+const isResourceUsageAssessment = (value: unknown): value is ContestResourceUsageAssessment => {
+  if (!isRecord(value) || !hasExactKeys(value, ['source', 'participants', 'reservationUnits', 'staffingServiceUnits', 'costBreakdown'])) return false;
+  const reservationUnits = value.reservationUnits;
+  const costBreakdown = value.costBreakdown;
+  if (!['simulated', 'historical-unavailable'].includes(String(value.source)) ||
+      (value.participants !== null && (typeof value.participants !== 'number' || !Number.isSafeInteger(value.participants) || value.participants < 0 || value.participants > 1_000_000)) ||
+      !isRecord(reservationUnits) ||
+      !hasExactKeys(reservationUnits, ['personnel', 'equipment', 'venue']) ||
+      !['personnel', 'equipment', 'venue'].every((key) => typeof reservationUnits[key] === 'number' && Number.isSafeInteger(reservationUnits[key]) && (reservationUnits[key] as number) >= 0) ||
+      typeof value.staffingServiceUnits !== 'number' || !Number.isSafeInteger(value.staffingServiceUnits) || value.staffingServiceUnits < 0 ||
+      !isRecord(costBreakdown) ||
+      !hasExactKeys(costBreakdown, ['fixed', 'participation', 'personnel', 'equipment', 'venue', 'total']) ||
+      !['fixed', 'participation', 'personnel', 'equipment', 'venue', 'total'].every((key) => typeof costBreakdown[key] === 'number' && Number.isSafeInteger(costBreakdown[key]) && (costBreakdown[key] as number) >= 0)) {
+    return false;
+  }
+  const costs = costBreakdown as {
+    readonly fixed: number;
+    readonly participation: number;
+    readonly personnel: number;
+    readonly equipment: number;
+    readonly venue: number;
+    readonly total: number;
+  };
+  const expectedTotal = costs.fixed + costs.participation + costs.personnel + costs.equipment + costs.venue;
+  if (!Number.isSafeInteger(expectedTotal) || costs.total !== expectedTotal) return false;
+  return value.source === 'historical-unavailable'
+    ? value.participants === null && value.staffingServiceUnits === 0 &&
+      Object.values(reservationUnits).every((units) => units === 0) &&
+      Object.values(costs).every((amount) => amount === 0)
+    : value.participants !== null;
+};
+
+const historicalResourceUsage = {
+  source: 'historical-unavailable',
+  participants: null,
+  reservationUnits: { personnel: 0, equipment: 0, venue: 0 },
+  staffingServiceUnits: 0,
+  costBreakdown: { fixed: 0, participation: 0, personnel: 0, equipment: 0, venue: 0, total: 0 },
+} as const;
+
+const defaultOperatingCostRules = {
+  fixedCost: 0,
+  costPerParticipant: 0,
+  personnelServiceCostPerUnit: 0,
+  equipmentReservationCostPerUnit: 0,
+  venueReservationCostPerUnit: 0,
+} as const;
+
 const isContestResourceRequirement = (value: unknown): value is ContestResourceRequirement =>
   isRecord(value) &&
   hasExactKeys(value, ['kind', 'units']) &&
@@ -137,12 +194,13 @@ export const isValidContestDefinition = (value: unknown): value is ContestDefini
   if (
     !isRecord(value) ||
     !hasExactKeys(value, [
-      'id', 'name', 'calendarEntryId', 'resourceRequirements', 'demandRules', 'evaluationDimensions', 'riskRules', 'experienceRules', 'externalImpactRules',
+      'id', 'name', 'calendarEntryId', 'resourceRequirements', 'demandRules', 'operatingCostRules', 'evaluationDimensions', 'riskRules', 'experienceRules', 'externalImpactRules',
     ]) ||
     !isNonEmptyString(value.id) ||
     !isNonEmptyString(value.name) ||
     !isNonEmptyString(value.calendarEntryId) ||
     !isValidDemandRules(value.demandRules) ||
+    !isValidOperatingCostRules(value.operatingCostRules) ||
     !isValidRiskRules(value.riskRules) ||
     !isValidExperienceRules(value.experienceRules) ||
     !isValidExternalImpactRules(value.externalImpactRules) ||
@@ -398,6 +456,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
       'problemSettingSnapshot',
       'performance',
       'participation',
+      'resourceUsage',
       'qualityAssessment',
       'riskAssessment',
       'experienceImpact',
@@ -414,6 +473,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
     !['planned', 'working', 'awaiting-verification', 'awaiting-corrections', 'ready'].includes(String(value.problemSettingStatus)) ||
     (value.problemSettingSnapshot !== null && !isProblemSettingSnapshot(value.problemSettingSnapshot)) ||
     !isParticipationResult(value.participation) ||
+    (value.resourceUsage !== null && !isResourceUsageAssessment(value.resourceUsage)) ||
     !isRecord(value.performance) ||
     !hasExactKeys(value.performance, ['status', 'scheduledAt', 'completedAt', 'issueCodes']) ||
     !['completed', 'degraded', 'not-held'].includes(String(value.performance.status)) ||
@@ -465,6 +525,9 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   const status = value.performance.status;
   const participation = value.participation as ContestParticipationResult;
   if (participation.source === 'simulated' && ((status === 'not-held' && participation.registeredParticipants !== null) || ((status === 'completed' || status === 'degraded') && participation.registeredParticipants === null))) return false;
+  if ((status === 'not-held' && value.resourceUsage !== null &&
+       (value.resourceUsage as ContestResourceUsageAssessment).source !== 'historical-unavailable') ||
+      ((status === 'completed' || status === 'degraded') && value.resourceUsage === null)) return false;
   const hasAssessment = value.qualityAssessment !== null;
   const hasSnapshot = value.problemSettingSnapshot !== null;
   const experienceImpacts = (value.longTermImpacts as readonly Record<string, unknown>[]).filter(
@@ -517,9 +580,31 @@ export const isValidContestState = (value: unknown): value is ContestState => {
       const instance = instances.find((item) => item.id === report.contestInstanceId);
       if (!instance) return false;
       const rules = instance.definitionSnapshot.demandRules;
-      return report.participation.expectedDemand === rules.expectedParticipants &&
-        report.participation.minimumDemand === Math.max(0, rules.expectedParticipants - rules.maxDeviation) &&
-        report.participation.maximumDemand === rules.expectedParticipants + rules.maxDeviation;
+      const usage = report.resourceUsage;
+      if (report.participation.expectedDemand !== rules.expectedParticipants ||
+          report.participation.minimumDemand !== Math.max(0, rules.expectedParticipants - rules.maxDeviation) ||
+          report.participation.maximumDemand !== rules.expectedParticipants + rules.maxDeviation) return false;
+      if (report.performance.status === 'not-held') return usage === null || usage.source === 'historical-unavailable';
+      if (!usage || usage.source === 'historical-unavailable') return usage !== null;
+      if (usage.participants === null ||
+          usage.participants !== report.participation.registeredParticipants ||
+          usage.staffingServiceUnits !== instance.staffingAssignments.reduce((sum, assignment) => sum + assignment.units, 0)) return false;
+      const costs = instance.definitionSnapshot.operatingCostRules;
+      const expectedCosts = {
+        fixed: costs.fixedCost,
+        participation: usage.participants * costs.costPerParticipant,
+        personnel: usage.staffingServiceUnits * costs.personnelServiceCostPerUnit,
+        equipment: usage.reservationUnits.equipment * costs.equipmentReservationCostPerUnit,
+        venue: usage.reservationUnits.venue * costs.venueReservationCostPerUnit,
+      };
+      const expectedTotal = expectedCosts.fixed + expectedCosts.participation + expectedCosts.personnel + expectedCosts.equipment + expectedCosts.venue;
+      return Number.isSafeInteger(expectedTotal) &&
+        usage.costBreakdown.fixed === expectedCosts.fixed &&
+        usage.costBreakdown.participation === expectedCosts.participation &&
+        usage.costBreakdown.personnel === expectedCosts.personnel &&
+        usage.costBreakdown.equipment === expectedCosts.equipment &&
+        usage.costBreakdown.venue === expectedCosts.venue &&
+        usage.costBreakdown.total === expectedTotal;
     })
   );
 };
@@ -544,6 +629,7 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
         ...instance.definitionSnapshot,
         resourceRequirements: [],
         demandRules: { expectedParticipants: 0, maxDeviation: 0 },
+        operatingCostRules: defaultOperatingCostRules,
         experienceRules: { ...instance.definitionSnapshot.experienceRules, riskReductionPerUnit: 0.005, maxRiskReduction: 0.25 },
         externalImpactRules: defaultExternalImpactRules,
       },
@@ -552,12 +638,13 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
   const reports = value.reports.map((report) => {
     if (!isRecord(report)) return report;
     if (report.riskAssessment === null || !isRecord(report.riskAssessment)) {
-      return { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, externalImpact: null, financialSettlementId: null };
+      return { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, resourceUsage: historicalResourceUsage, externalImpact: null, financialSettlementId: null };
     }
     return {
       ...report,
       riskAssessment: { ...report.riskAssessment, applicableExperienceUnits: 0, experienceRiskMultiplier: 1 },
       participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null },
+      resourceUsage: historicalResourceUsage,
       externalImpact: null,
       financialSettlementId: null,
     };
@@ -578,6 +665,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
         ...instance.definitionSnapshot,
         resourceRequirements: [],
         demandRules: { expectedParticipants: 0, maxDeviation: 0 },
+        operatingCostRules: defaultOperatingCostRules,
         riskRules: {
           probabilityBySeverity: { low: 0.08, medium: 0.2, high: 0.4 },
           verifiedMultiplier: 0.65, skippedMultiplier: 1,
@@ -593,7 +681,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
     };
   });
   const reports = value.reports.map((report) =>
-    isRecord(report) ? { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, riskAssessment: null, experienceImpact: null, externalImpact: null, financialSettlementId: null } : report,
+    isRecord(report) ? { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, resourceUsage: historicalResourceUsage, riskAssessment: null, experienceImpact: null, externalImpact: null, financialSettlementId: null } : report,
   );
   return isValidContestState({ instances, reports });
 };

@@ -13,6 +13,9 @@ import type {
   ContestRiskAssessment,
   ContestExperienceImpact,
   ContestExternalImpact,
+  ContestOperatingCostRules,
+  ContestResourceUsageAssessment,
+  ContestStaffingAssignment,
   ProblemSettingSnapshot,
 } from './types';
 import { isValidContestDefinition } from './validation';
@@ -283,6 +286,7 @@ export const createContestInstance = (
       ...definition,
       resourceRequirements: definition.resourceRequirements.map((requirement) => ({ ...requirement })),
       demandRules: { ...definition.demandRules },
+      operatingCostRules: { ...definition.operatingCostRules },
       evaluationDimensions: definition.evaluationDimensions.map((dimension) => ({ ...dimension })),
       riskRules: {
         ...definition.riskRules,
@@ -359,6 +363,44 @@ const sampleParticipation = (rules: ContestDefinition['demandRules'], initialRng
   return { participation: createParticipationEstimate(rules, registeredParticipants), rng: draw.rng };
 };
 
+export const calculateContestResourceUsage = (
+  participants: number,
+  reservationUnits: Readonly<Record<'personnel' | 'equipment' | 'venue', number>>,
+  staffingAssignments: readonly ContestStaffingAssignment[],
+  rules: ContestOperatingCostRules,
+): ContestResourceUsageAssessment => {
+  const staffingServiceUnits = staffingAssignments.reduce((sum, assignment) => sum + assignment.units, 0);
+  const fixed = rules.fixedCost;
+  const participation = participants * rules.costPerParticipant;
+  const personnel = staffingServiceUnits * rules.personnelServiceCostPerUnit;
+  const equipment = reservationUnits.equipment * rules.equipmentReservationCostPerUnit;
+  const venue = reservationUnits.venue * rules.venueReservationCostPerUnit;
+  const total = fixed + participation + personnel + equipment + venue;
+  if (![staffingServiceUnits, fixed, participation, personnel, equipment, venue, total].every(Number.isSafeInteger)) {
+    throw new Error('Contest resource usage costs exceed the safe integer range.');
+  }
+  return {
+    source: 'simulated',
+    participants,
+    reservationUnits: { ...reservationUnits },
+    staffingServiceUnits,
+    costBreakdown: { fixed, participation, personnel, equipment, venue, total },
+  };
+};
+
+const getContestReservationUnits = (
+  state: GameState,
+  instanceId: string,
+): Record<'personnel' | 'equipment' | 'venue', number> => {
+  const units: Record<'personnel' | 'equipment' | 'venue', number> = { personnel: 0, equipment: 0, venue: 0 };
+  for (const reservation of state.resources.reservations) {
+    if (reservation.contestInstanceId !== instanceId || reservation.status !== 'reserved') continue;
+    const pool = state.resources.pools.find((item) => item.id === reservation.resourcePoolId);
+    if (pool) units[pool.kind] += reservation.units;
+  }
+  return units;
+};
+
 const resourceKindLabels = {
   personnel: '人员',
   equipment: '设备',
@@ -421,6 +463,7 @@ export const executeContestInstance = (
   let experienceImpact: ContestExperienceImpact | null = null;
   let externalImpact: ContestExternalImpact | null = null;
   let participation = createParticipationEstimate(frozenDefinition.demandRules, null);
+  let resourceUsage: ContestResourceUsageAssessment | null = null;
   const issueCodes: string[] = [];
   const notes: ContestPostmortemReport['notes'][number][] = [];
 
@@ -460,6 +503,12 @@ export const executeContestInstance = (
       .reduce((sum, record) => sum + record.units, 0);
     const participationResult = sampleParticipation(frozenDefinition.demandRules, state.rng);
     participation = participationResult.participation;
+    resourceUsage = calculateContestResourceUsage(
+      participation.registeredParticipants ?? 0,
+      getContestReservationUnits(state, instance.id),
+      instance.staffingAssignments,
+      frozenDefinition.operatingCostRules,
+    );
     const riskResult = createRiskAssessment(
       snapshot, frozenDefinition, participationResult.rng, applicableExperienceUnits,
     );
@@ -481,6 +530,10 @@ export const executeContestInstance = (
     });
     notes.push({ kind: 'fact', text: `报名需求预计 ${participation.expectedDemand} 人，受控波动范围为 ${participation.minimumDemand}–${participation.maximumDemand} 人；实际报名 ${participation.registeredParticipants} 人。` });
     notes.push({ kind: 'fact', text: '当前组织经验计算仍使用赛事定义中的抽象规模参数，不将参赛人数直接换算为经验值。' });
+    notes.push({
+      kind: 'fact',
+      text: `资源使用核算：人员资源池预留 ${resourceUsage?.reservationUnits.personnel ?? 0} 单位，人员排班服务 ${resourceUsage?.staffingServiceUnits ?? 0} 单位；设备使用 ${resourceUsage?.reservationUnits.equipment ?? 0} 单位；场地使用 ${resourceUsage?.reservationUnits.venue ?? 0} 单位。资源成本合计 ${resourceUsage?.costBreakdown.total ?? 0}，其中人员排班只计费一次，不重复计算人员资源池预留。`,
+    });
     notes.push({
       kind: 'fact',
       text: `验题状态为 ${snapshot.verificationStatus}；潜在缺陷 ${latentDefects} 项，已修复缺陷 ${snapshot.defects.filter((defect) => defect.status === 'fixed').length} 项。`,
@@ -540,6 +593,7 @@ export const executeContestInstance = (
     problemSettingSnapshot: snapshot,
     performance,
     participation,
+    resourceUsage,
     qualityAssessment,
     riskAssessment,
     experienceImpact,

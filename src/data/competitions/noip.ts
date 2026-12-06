@@ -16,6 +16,14 @@ export const noipContestDefinition: ContestDefinition = {
   ],
   // Prototype gameplay parameters, not a claim about real NOIP enrollment.
   demandRules: { expectedParticipants: 1000, maxDeviation: 200 },
+  // Neutral prototype rates until balance testing calibrates in-game currency costs.
+  operatingCostRules: {
+    fixedCost: 0,
+    costPerParticipant: 0,
+    personnelServiceCostPerUnit: 0,
+    equipmentReservationCostPerUnit: 0,
+    venueReservationCostPerUnit: 0,
+  },
   evaluationDimensions: [
     { id: 'problem-setting-quality', label: '命题质量', source: 'problem-setting-quality' },
     { id: 'verification-status', label: '质量控制', source: 'verification-status' },

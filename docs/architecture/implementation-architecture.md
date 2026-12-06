@@ -288,3 +288,17 @@ A planned contest instance stores explicit staffing assignments by member, role,
 Assignments remain attached to completed, degraded, or not-held contest instances as historical records. Historical assignments do not consume current/future monthly capacity and are not revalidated against a member's current role qualifications. This slice does not yet define minimum staffing requirements per contest, convert participant counts into staffing demand, or translate staffing units into payroll/real-world hours.
 
 Save schema v18 adds empty role profiles for existing personnel and empty staffing assignment lists for existing contest instances. The v17 → v18 migration does not infer historical qualifications or staffing.
+
+
+
+## 18. Contest resource usage and operating-cost accounting
+
+Each contest definition declares validated operating-cost rates, and each contest instance freezes those rates with the other definition rules. The first cost model is intentionally narrow: fixed event cost, per-registered-participant cost, per-personnel-service-unit cost, and per-reserved equipment/venue unit cost. The initial NOIP rates are neutral zero values until balance testing supplies evidence for calibration; these are game-currency parameters, not claims about real-world prices.
+
+For completed or degraded contests, the postmortem records actual registered participants, reserved resource units by category, assigned personnel service units, and a transparent cost breakdown. Personnel assignments are the detailed service-cost basis; personnel resource-pool reservations remain the capacity/readiness ledger and are not charged a second time. Equipment and venue costs use fulfilled reservation units. Cost calculation is deterministic and does not consume RNG.
+
+A not-held contest has no actual participation, resource usage, or operating cost. Existing reports migrated from v18 or earlier receive an explicit historical-unavailable marker with neutral values; historical usage and costs are never inferred.
+
+The report's calculated operating cost is a required component of the eventual contest direct-cost settlement. The financial ledger still records one aggregate direct-cost amount; this slice does not create a second cash transaction for the same resource cost. Monthly fixed maintenance charges, unpaid liabilities, debt, bankruptcy, and resource suspension are deliberately deferred until insufficient-cash behavior is designed.
+
+Save schema v19 adds frozen operating-cost rules and resource-usage report data. The v18 → v19 migration assigns neutral rates and marks all historical resource usage as unavailable.

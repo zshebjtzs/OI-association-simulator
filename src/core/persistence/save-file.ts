@@ -16,7 +16,7 @@ import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizati
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 18;
+export const CURRENT_SAVE_SCHEMA_VERSION = 19;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -523,11 +523,52 @@ const upgradeV17GameState = (value: Record<string, unknown>): Record<string, unk
   };
 };
 
+const upgradeV18GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const contests = value.contests as Record<string, unknown>;
+  return {
+    ...value,
+    contests: {
+      ...contests,
+      instances: (contests.instances as Array<Record<string, unknown>>).map((instance) => ({
+        ...instance,
+        definitionSnapshot: {
+          ...(instance.definitionSnapshot as Record<string, unknown>),
+          operatingCostRules: {
+            fixedCost: 0,
+            costPerParticipant: 0,
+            personnelServiceCostPerUnit: 0,
+            equipmentReservationCostPerUnit: 0,
+            venueReservationCostPerUnit: 0,
+          },
+        },
+      })),
+      reports: (contests.reports as Array<Record<string, unknown>>).map((report) => ({
+        ...report,
+        resourceUsage: {
+          source: 'historical-unavailable',
+          participants: null,
+          reservationUnits: { personnel: 0, equipment: 0, venue: 0 },
+          staffingServiceUnits: 0,
+          costBreakdown: { fixed: 0, participation: 0, personnel: 0, equipment: 0, venue: 0, total: 0 },
+        },
+      })),
+    },
+  };
+};
+
+const isValidGameStateV18 = (value: unknown): boolean => {
+  if (!isPlainRecord(value) || !isPlainRecord(value.contests) ||
+      !Array.isArray(value.contests.instances) || !Array.isArray(value.contests.reports) ||
+      value.contests.instances.some((instance) => !isPlainRecord(instance) || !isPlainRecord(instance.definitionSnapshot) || Object.hasOwn(instance.definitionSnapshot, 'operatingCostRules')) ||
+      value.contests.reports.some((report) => !isPlainRecord(report) || Object.hasOwn(report, 'resourceUsage'))) return false;
+  return isValidGameState(upgradeV18GameState(value));
+};
+
 const isValidGameStateV17 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.organization) || !isPlainRecord(value.contests) ||
       !Array.isArray(value.organization.personnel) || !Array.isArray(value.contests.instances) || Object.hasOwn(value.organization, 'personnelContestRoleProfiles') ||
       value.contests.instances.some((instance) => !isPlainRecord(instance) || Object.hasOwn(instance, 'staffingAssignments'))) return false;
-  return isValidGameState(upgradeV17GameState(value));
+  return isValidGameState(upgradeV18GameState(upgradeV17GameState(value)));
 };
 
 const isValidGameStateV16 = (value: unknown): boolean => {
@@ -869,6 +910,10 @@ const isValidSaveFileV17 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 17) &&
   isValidGameStateV17((value as { gameState: unknown }).gameState);
 
+const isValidSaveFileV18 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 18) &&
+  isValidGameStateV18((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -899,7 +944,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v14 adds zero-capacity personnel service profiles without inferring historical operational ability;
  * v15 adds personnel service profiles; v16 adds personnel supply source mode;
  * v17 adds contest demand rules and participation facts, marking historical counts unavailable;
- * v18 adds empty personnel role profiles and contest staffing lists without inferring historical assignments.
+ * v18 adds empty personnel role profiles and contest staffing lists without inferring historical assignments;
+ * v19 adds contest operating-cost rules and marks pre-existing resource usage as historically unavailable.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -1117,6 +1163,11 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
   if (isPlainRecord(current) && current.schemaVersion === 17) {
     if (!isValidSaveFileV17(current)) return err({ code: 'invalid-save', message: 'Version 17 save data does not match its schema.' });
     current = { schemaVersion: 18, savedAt: current.savedAt, gameState: upgradeV17GameState(current.gameState as Record<string, unknown>) };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 18) {
+    if (!isValidSaveFileV18(current)) return err({ code: 'invalid-save', message: 'Version 18 save data does not match its schema.' });
+    current = { schemaVersion: 19, savedAt: current.savedAt, gameState: upgradeV18GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {
