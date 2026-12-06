@@ -147,6 +147,7 @@ const completeMonth = (state: GameState, occurredAt: string): Result<GameState, 
     month: targetTime.month,
     completedTaskIds,
     businessFailedTaskIds,
+    taskResults: results.map((result) => ({ ...result })),
     summary: `本月结算完成：完成 ${completedTaskIds.length} 项，业务未能正常完成 ${businessFailedTaskIds.length} 项。`,
   };
 
