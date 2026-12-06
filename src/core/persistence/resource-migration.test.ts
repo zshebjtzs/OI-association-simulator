@@ -79,7 +79,7 @@ describe('resource ledger save migration', () => {
     const legacyGameState = {
       ...created.value,
       organization: legacyOrganization,
-      resources: { pools: [pool], reservations: [], capacityOverrides: [] },
+      resources: { pools: [pool], reservations: [] },
     };
     const migrated = migrateSaveFile({
       schemaVersion: 13,
