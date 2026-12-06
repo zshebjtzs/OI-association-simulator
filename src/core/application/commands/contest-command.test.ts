@@ -67,7 +67,10 @@ describe('contest application commands', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect(result.value.contests.instances[0]?.scheduledAt).toEqual({ year: 2027, month: 11 });
-    expect(result.value.timeline.scheduledTasks[0]?.kind).toBe('system.contest.execute');
+    expect(result.value.timeline.scheduledTasks.find((task) => task.kind === 'system.contest.execute')).toBeDefined();
+    expect(result.value.timeline.scheduledTasks.find((task) => task.kind === 'system.contest.execute')?.dependencies).toEqual([
+      { taskId: 'problem-setting:noip-project', kind: 'hard' },
+    ]);
   });
 
   it('rejects malformed commands and unknown definitions', () => {
