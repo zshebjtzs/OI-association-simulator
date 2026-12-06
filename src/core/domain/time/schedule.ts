@@ -35,7 +35,7 @@ const sameMonth = (
 ): boolean => left.year === right.year && left.month === right.month;
 
 const compareTaskPriority = (left: ScheduledTask, right: ScheduledTask): number =>
-  right.priority - left.priority || left.id.localeCompare(right.id);
+  right.priority - left.priority || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 
 const cloneJson = <T>(value: T): T => {
   if (Array.isArray(value)) return value.map((item) => cloneJson(item)) as T;
