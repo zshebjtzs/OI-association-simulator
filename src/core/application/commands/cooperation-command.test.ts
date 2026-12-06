@@ -133,7 +133,10 @@ describe('cooperation opportunity commands', () => {
       ...state,
       organization: {
         ...state.organization,
-        cooperationOpportunities: state.organization.cooperationOpportunities.map(({ decidedAt: _decidedAt, ...item }) => item),
+        cooperationOpportunities: state.organization.cooperationOpportunities.map(({ decidedAt, ...item }) => {
+          void decidedAt;
+          return item;
+        }),
       },
     };
     const migrated = deserializeSaveFile(JSON.stringify({
