@@ -10,7 +10,8 @@ export type GameCommand = {
 export type CommandError =
   | { readonly code: 'unknown-command'; readonly message: string }
   | { readonly code: 'invalid-payload'; readonly message: string }
-  | { readonly code: 'invalid-association-name'; readonly message: string };
+  | { readonly code: 'invalid-association-name'; readonly message: string }
+  | { readonly code: 'time-not-free'; readonly message: string };
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -24,6 +25,10 @@ export const executeCommand = (
   state: GameState,
   input: unknown,
 ): Result<GameState, CommandError> => {
+  if (state.timeline.phase !== 'free') {
+    return err({ code: 'time-not-free', message: 'Player management commands are unavailable during monthly resolution.' });
+  }
+
   if (!isRecord(input) || typeof input.type !== 'string') {
     return err({ code: 'invalid-payload', message: 'Command must be an object with a type.' });
   }
