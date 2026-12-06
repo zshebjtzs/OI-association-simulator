@@ -309,7 +309,12 @@ const hasConsistentOrganizationExperience = (gameState: GameState): boolean => {
     const report = gameState.contests.reports.find((item) => item.id === record.reportId);
     return instance !== undefined && report !== undefined &&
       instance.resultReportId === report.id && report.contestInstanceId === instance.id &&
-      report.experienceImpact !== null && report.experienceImpact.units === record.units &&
+      report.experienceImpact !== null &&
+      report.experienceImpact.units === record.units &&
+      report.experienceImpact.qualityScore === record.qualityScore &&
+      report.experienceImpact.scale === record.scale &&
+      report.experienceImpact.complexity === record.complexity &&
+      report.generatedAt === record.awardedAt &&
       report.performance.status === record.outcome &&
       record.id === `contest-experience:${instance.id}`;
   });

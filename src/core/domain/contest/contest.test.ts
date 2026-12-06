@@ -171,7 +171,12 @@ describe('contest lifecycle', () => {
       'verification-status',
       'defect-exposure',
     ]);
-    expect(report?.experienceImpact?.units).toBeGreaterThan(0);
+    expect(report?.experienceImpact).toMatchObject({
+      units: 16,
+      scale: 3,
+      complexity: 0.45,
+      outcomeMultiplier: 1,
+    });
     expect(report?.longTermImpacts).toContainEqual(expect.objectContaining({
       category: 'organizational-experience',
       value: report?.experienceImpact?.units,

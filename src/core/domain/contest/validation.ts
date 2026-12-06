@@ -308,7 +308,9 @@ const isRiskAssessment = (value: unknown): value is ContestRiskAssessment => {
   if (!value.evaluations.every(validEvaluation) || !value.actualIncidents.every(validIncident)) return false;
   const evaluations = value.evaluations as Array<Record<string, unknown>>;
   const incidents = value.actualIncidents as Array<Record<string, unknown>>;
-  return new Set(evaluations.map((item) => item.defectId)).size === evaluations.length &&
+  return evaluations.length === value.potentialDefectCount &&
+    value.unexposedDefectCount === evaluations.filter((item) => item.sourceStatus === 'fixed').length &&
+    new Set(evaluations.map((item) => item.defectId)).size === evaluations.length &&
     new Set(incidents.map((item) => item.id)).size === incidents.length &&
     incidents.every((incident) => evaluations.some((evaluation) =>
       evaluation.defectId === incident.defectId && evaluation.outcome === 'occurred',
@@ -386,6 +388,15 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   const status = value.performance.status;
   const hasAssessment = value.qualityAssessment !== null;
   const hasSnapshot = value.problemSettingSnapshot !== null;
+  const experienceImpacts = (value.longTermImpacts as readonly Record<string, unknown>[]).filter(
+    (impact) => impact.category === 'organizational-experience',
+  );
+  if (
+    (value.experienceImpact === null && experienceImpacts.length !== 0) ||
+    (value.experienceImpact !== null &&
+      (experienceImpacts.length !== 1 ||
+        experienceImpacts[0]?.value !== (value.experienceImpact as Record<string, unknown>).units))
+  ) return false;
   return (
     (status === 'not-held' && !hasAssessment && !hasSnapshot && value.problemSettingStatus !== 'ready' &&
       value.riskAssessment === null && value.experienceImpact === null) ||
