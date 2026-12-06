@@ -9,6 +9,14 @@ export interface ResourcePool {
   readonly createdAt: string;
 }
 
+export interface ResourceCapacityOverride {
+  readonly resourcePoolId: string;
+  readonly year: number;
+  readonly month: number;
+  readonly capacityUnits: number;
+  readonly updatedAt: string;
+}
+
 export interface ResourceReservation {
   readonly id: string;
   readonly resourcePoolId: string;
@@ -22,9 +30,11 @@ export interface ResourceReservation {
 export interface ResourcesState {
   readonly pools: readonly ResourcePool[];
   readonly reservations: readonly ResourceReservation[];
+  readonly capacityOverrides: readonly ResourceCapacityOverride[];
 }
 
 export const createInitialResourcesState = (): ResourcesState => ({
   pools: [],
   reservations: [],
+  capacityOverrides: [],
 });

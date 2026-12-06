@@ -1,5 +1,7 @@
 import type { ContestState } from '../contest/types';
-import type { ResourcePool, ResourcesState, ResourceReservation } from './types';
+import { isValidGameTime } from '../shared/game-time';
+import type { ResourceCapacityOverride, ResourcePool, ResourcesState, ResourceReservation } from './types';
+import { getResourcePoolCapacity } from './capacity';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -35,6 +37,16 @@ const isResourcePool = (value: unknown): value is ResourcePool =>
   value.capacityUnits > 0 &&
   isIsoTimestamp(value.createdAt);
 
+const isResourceCapacityOverride = (value: unknown): value is ResourceCapacityOverride =>
+  isRecord(value) &&
+  hasExactKeys(value, ['resourcePoolId', 'year', 'month', 'capacityUnits', 'updatedAt']) &&
+  isNonEmptyString(value.resourcePoolId) &&
+  isValidGameTime({ year: value.year, month: value.month }) &&
+  typeof value.capacityUnits === 'number' &&
+  Number.isSafeInteger(value.capacityUnits) &&
+  value.capacityUnits >= 0 &&
+  isIsoTimestamp(value.updatedAt);
+
 const isResourceReservation = (value: unknown): value is ResourceReservation =>
   isRecord(value) &&
   hasExactKeys(value, [
@@ -58,19 +70,27 @@ export const isValidResourceState = (
 ): value is ResourcesState => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ['pools', 'reservations']) ||
+    !hasExactKeys(value, ['pools', 'reservations', 'capacityOverrides']) ||
     !isDenseArray(value.pools) ||
     !value.pools.every(isResourcePool) ||
     !isDenseArray(value.reservations) ||
-    !value.reservations.every(isResourceReservation)
+    !value.reservations.every(isResourceReservation) ||
+    !isDenseArray(value.capacityOverrides) ||
+    !value.capacityOverrides.every(isResourceCapacityOverride)
   ) {
     return false;
   }
 
   const pools = value.pools as readonly ResourcePool[];
   const reservations = value.reservations as readonly ResourceReservation[];
+  const capacityOverrides = value.capacityOverrides as readonly ResourceCapacityOverride[];
   if (new Set(pools.map((pool) => pool.id)).size !== pools.length) return false;
   if (new Set(reservations.map((reservation) => reservation.id)).size !== reservations.length) return false;
+  if (new Set(capacityOverrides.map((item) => `${item.resourcePoolId}:${item.year}-${item.month}`)).size !== capacityOverrides.length) return false;
+  for (const override of capacityOverrides) {
+    const pool = pools.find((item) => item.id === override.resourcePoolId);
+    if (!pool || Date.parse(override.updatedAt) < Date.parse(pool.createdAt)) return false;
+  }
   if (new Set(reservations.map((reservation) =>
     `${reservation.resourcePoolId}:${reservation.contestInstanceId}`,
   )).size !== reservations.length) return false;
@@ -92,7 +112,8 @@ export const isValidResourceState = (
     const monthKey = `${pool.id}:${contest.scheduledAt.year}-${contest.scheduledAt.month}`;
     if (reservation.status !== 'released') {
       const used = (usageByPoolMonth.get(monthKey) ?? 0) + reservation.units;
-      if (!Number.isSafeInteger(used) || used > pool.capacityUnits) return false;
+      const capacity = getResourcePoolCapacity(value as unknown as ResourcesState, pool.id, contest.scheduledAt);
+      if (capacity === null || !Number.isSafeInteger(used) || used > capacity) return false;
       usageByPoolMonth.set(monthKey, used);
     }
   }

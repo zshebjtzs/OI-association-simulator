@@ -665,7 +665,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(13);
+    expect(migrated.value.schemaVersion).toBe(14);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -814,7 +814,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(13);
+    expect(migrated.value.schemaVersion).toBe(14);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
@@ -942,18 +942,21 @@ describe('contest lifecycle', () => {
       void resourceRequirements;
       return { ...instance, definitionSnapshot: legacyDefinition };
     });
+    const { capacityOverrides, ...legacyResources } = scheduled.resources;
+    void capacityOverrides;
     const legacySave = {
       schemaVersion: 12,
       savedAt: '2026-12-06T01:04:00.000Z',
       gameState: {
         ...scheduled,
+        resources: legacyResources,
         contests: { ...scheduled.contests, instances: legacyInstances as never },
       },
     };
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(13);
+    expect(migrated.value.schemaVersion).toBe(14);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.resourceRequirements).toEqual([]);
   });
 
@@ -979,7 +982,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(13);
+    expect(migrated.value.schemaVersion).toBe(14);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]?.financialSettlementId).toBeNull();
   });

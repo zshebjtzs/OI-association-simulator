@@ -244,3 +244,13 @@ At execution time, the contest domain compares the frozen requirements with acti
 Capacity units are abstract, configurable game parameters. They do not claim a direct conversion to real staff headcount, computers, seats, or venue size. The first NOIP values are prototype defaults, not final balance rules.
 
 Save schema v13 adds `resourceRequirements` to contest definition snapshots. The v12 → v13 migration assigns an empty list to historical snapshots rather than inferring past demand.
+
+## 13. Monthly resource capacity
+
+Resource pools retain a base capacity used by months without an explicit override. A monthly capacity override changes the available abstract units for exactly one game month; zero means the pool is unavailable for that month. The domain exposes one capacity lookup function, and reservations, capacity changes, and resource-state validation all use that result.
+
+Capacity is shared by all non-released reservations for the same pool and month. A capacity update that would make existing reservations exceed supply is rejected. Players may configure the current or a future month, but cannot rewrite a past month. This is a manually configured supply model, not a staffing, equipment-maintenance, or venue-network simulation.
+
+The existing personnel profile only describes problem-setting skill and stability, so it is not a valid source for deriving contest-service capacity. Personnel scheduling and role availability require a separate model and implementation slice.
+
+Save schema v14 adds an empty `capacityOverrides` list to v13 resource state. The v13 → v14 migration preserves existing pools and reservations without inferring historical monthly supply.

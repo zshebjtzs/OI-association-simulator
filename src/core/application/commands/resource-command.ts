@@ -4,9 +4,11 @@ import {
   createResourcePool,
   releaseResourceReservation,
   reserveResourceForContest,
+  setMonthlyResourceCapacity,
   type ResourceError,
 } from '../../domain/resources/engine';
 import type { ResourceKind } from '../../domain/resources/types';
+import type { GameTime } from '../../domain/shared/game-time';
 
 export type ResourceCommandError =
   | { readonly code: 'invalid-command'; readonly message: string }
@@ -48,6 +50,24 @@ export const executeResourceCommand = (
       id: input.id,
       kind: input.kind as ResourceKind,
       name: input.name,
+      capacityUnits: input.capacityUnits,
+    }, input.occurredAt);
+  }
+
+  if (input.type === 'resource.set-monthly-capacity') {
+    if (
+      !hasExactKeys(input, ['type', 'resourcePoolId', 'effectiveAt', 'capacityUnits', 'occurredAt']) ||
+      typeof input.resourcePoolId !== 'string' ||
+      typeof input.effectiveAt !== 'object' || input.effectiveAt === null || Array.isArray(input.effectiveAt) ||
+      !hasExactKeys(input.effectiveAt as Record<string, unknown>, ['year', 'month']) ||
+      typeof input.capacityUnits !== 'number' ||
+      typeof input.occurredAt !== 'string'
+    ) {
+      return err({ code: 'invalid-command', message: 'resource.set-monthly-capacity requires resourcePoolId, effectiveAt, capacityUnits, and occurredAt.' });
+    }
+    return setMonthlyResourceCapacity(state, {
+      resourcePoolId: input.resourcePoolId,
+      effectiveAt: input.effectiveAt as GameTime,
       capacityUnits: input.capacityUnits,
     }, input.occurredAt);
   }
