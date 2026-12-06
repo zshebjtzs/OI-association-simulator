@@ -67,7 +67,7 @@ describe('versioned save file', () => {
   it('rejects unexpected fields instead of silently dropping data', () => {
     const state = createState();
     const serialized = JSON.stringify({
-      schemaVersion: 3,
+      schemaVersion: 4,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: { ...state, futureField: { mustNotBeLost: true } },
     });
@@ -146,7 +146,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(3);
+    expect(migrated.value.schemaVersion).toBe(4);
     expect(migrated.value.gameState.organization).toEqual({ personnel: [] });
     expect(migrated.value.gameState.competition).toEqual({ problemSettingProjects: [] });
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
