@@ -197,6 +197,8 @@ const hasConsistentContestTasks = (gameState: GameState): boolean => {
         report.id !== instance.resultReportId ||
         report.definitionId !== instance.definitionId ||
         report.problemSettingProjectId !== instance.problemSettingProjectId ||
+        (report.problemSettingSnapshot !== null &&
+          report.problemSettingSnapshot.projectId !== instance.problemSettingProjectId) ||
         report.problemSettingStatus !== gameState.competition.problemSettingProjects.find(
           (project) => project.id === instance.problemSettingProjectId,
         )?.status ||
