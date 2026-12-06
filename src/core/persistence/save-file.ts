@@ -360,6 +360,7 @@ const hasConsistentOrganizationExperience = (gameState: GameState): boolean => {
       instance.resultReportId === report.id && report.contestInstanceId === instance.id &&
       report.experienceImpact !== null &&
       report.experienceImpact.units === record.units &&
+      record.definitionId === instance.definitionId &&
       report.experienceImpact.qualityScore === record.qualityScore &&
       report.experienceImpact.scale === record.scale &&
       report.experienceImpact.complexity === record.complexity &&

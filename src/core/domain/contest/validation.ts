@@ -435,7 +435,6 @@ export const isValidContestState = (value: unknown): value is ContestState => {
 };
 
 
-/** Validate the pre-risk schema used by version 4 save files. */
 /** Validate v5 contest data after adding neutral v6 experience metadata. */
 export const isValidContestStateV5 = (value: unknown): boolean => {
   if (!isRecord(value) || !hasExactKeys(value, ['instances', 'reports']) ||
@@ -469,6 +468,7 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
   return isValidContestState({ instances, reports });
 };
 
+/** Validate the pre-risk schema used by version 4 save files. */
 export const isValidContestStateV4 = (value: unknown): boolean => {
   if (!isRecord(value) || !hasExactKeys(value, ['instances', 'reports']) ||
       !isDenseArray(value.instances) || !isDenseArray(value.reports)) return false;
