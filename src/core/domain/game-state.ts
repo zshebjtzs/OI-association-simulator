@@ -1,4 +1,5 @@
 import type { CompetitionState } from './competition/problem-setting/types';
+import type { FinanceState } from './finance/types';
 import type { ContestState } from './contest/types';
 import type { OrganizationState } from './organization/types';
 import type { TimeEngineState } from './time/types';
@@ -20,6 +21,7 @@ export interface GameState {
   readonly time: GameTime;
   readonly timeline: TimeEngineState;
   readonly association: AssociationState;
+  readonly finance: FinanceState;
   readonly organization: OrganizationState;
   readonly competition: CompetitionState;
   readonly contests: ContestState;

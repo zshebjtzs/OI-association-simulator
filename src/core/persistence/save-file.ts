@@ -1,5 +1,7 @@
 import { err, ok, type Result } from '../shared/result';
 import type { GameState } from '../domain/game-state';
+import { createInitialFinanceState } from '../domain/finance/types';
+import { isValidFinanceState } from '../domain/finance/validation';
 import { isValidGameTime } from '../domain/shared/game-time';
 import type { GameTime } from '../domain/shared/game-time';
 import type { TimeEngineState } from '../domain/time/types';
@@ -12,7 +14,7 @@ import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizati
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 9;
+export const CURRENT_SAVE_SCHEMA_VERSION = 10;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -405,8 +407,18 @@ const isValidGameStateV8 = (value: unknown): boolean => {
       !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
       !hasValidCoreFields(value) || !isValidTimeEngineState(value.timeline) ||
       !isValidOrganizationStateV8(value.organization) || !isValidCompetitionState(value.competition)) return false;
-  return isValidGameState(upgradeV8GameState(value));
+  return isValidGameStateV9(upgradeV8GameState(value));
 };
+
+const upgradeV9GameState = (value: Record<string, unknown>): Record<string, unknown> => ({
+  ...value,
+  finance: createInitialFinanceState(),
+});
+
+const isValidGameStateV9 = (value: unknown): boolean =>
+  isPlainRecord(value) &&
+  hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) &&
+  isValidGameState({ ...value, finance: createInitialFinanceState() });
 
 const isValidGameStateV4 = (value: unknown): boolean => {
   if (
@@ -496,12 +508,33 @@ const hasConsistentExternalInfluence = (gameState: GameState): boolean => {
   return opportunitiesMatch && partnershipsMatch;
 };
 
+const hasConsistentFinance = (gameState: GameState): boolean =>
+  gameState.finance.transactions.every((transaction) => {
+    const partnership = gameState.organization.partnerships.find((item) => item.id === transaction.partnershipId);
+    if (!partnership || partnership.status !== 'active' || Date.parse(transaction.occurredAt) < Date.parse(partnership.formedAt)) return false;
+    const opportunity = gameState.organization.cooperationOpportunities.find((item) => item.id === partnership.opportunityId);
+    const recognition = gameState.organization.externalRecognitionHistory.find((item) => item.id === partnership.recognitionRecordId);
+    const report = gameState.contests.reports.find((item) => item.id === partnership.reportId);
+    const instance = gameState.contests.instances.find((item) => item.id === partnership.contestInstanceId);
+    return opportunity !== undefined && opportunity.status === 'established' &&
+      opportunity.resolvedAt === partnership.formedAt &&
+      opportunity.recognitionRecordId === partnership.recognitionRecordId &&
+      opportunity.contestInstanceId === partnership.contestInstanceId &&
+      opportunity.reportId === partnership.reportId &&
+      recognition !== undefined && recognition.contestInstanceId === partnership.contestInstanceId &&
+      recognition.reportId === partnership.reportId &&
+      report !== undefined && report.contestInstanceId === partnership.contestInstanceId &&
+      report.id === partnership.reportId &&
+      instance !== undefined && instance.resultReportId === report.id;
+  });
+
 export const isValidGameState = (value: unknown): value is GameState => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'organization', 'competition', 'contests', 'rng']) ||
     !hasValidCoreFields(value) ||
     !isValidTimeEngineState(value.timeline) ||
+    !isValidFinanceState(value.finance) ||
     !isValidOrganizationState(value.organization) ||
     !isValidCompetitionState(value.competition) ||
     !isValidContestState(value.contests)
@@ -520,7 +553,8 @@ export const isValidGameState = (value: unknown): value is GameState => {
     hasConsistentProblemSettingTasks(gameState) &&
     hasConsistentContestTasks(gameState) &&
     hasConsistentOrganizationExperience(gameState) &&
-    hasConsistentExternalInfluence(gameState);
+    hasConsistentExternalInfluence(gameState) &&
+    hasConsistentFinance(gameState);
 };
 
 const isValidSaveEnvelope = (value: unknown, version: number): value is Record<string, unknown> =>
@@ -582,6 +616,12 @@ const isValidSaveFileV8 = (value: unknown): value is {
   readonly gameState: Record<string, unknown>;
 } => isValidSaveEnvelope(value, 8) && isValidGameStateV8((value as { gameState: unknown }).gameState);
 
+const isValidSaveFileV9 = (value: unknown): value is {
+  readonly schemaVersion: 9;
+  readonly savedAt: string;
+  readonly gameState: Record<string, unknown>;
+} => isValidSaveEnvelope(value, 9) && isValidGameStateV9((value as { gameState: unknown }).gameState);
+
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -603,7 +643,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * Ordered migrations:
  * v1 adds the monthly timeline; v2 adds organization and problem-setting roots;
  * v3 adds the contest root; v6 adds external influence; v7 adds opportunity decisions;
- * v8 adds negotiation outcomes and partnership history without inventing past agreements.
+ * v8 adds negotiation outcomes and partnership history without inventing past agreements;
+ * v9 adds an empty finance ledger without inventing historical cash flows.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -739,6 +780,17 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
       schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
       savedAt: current.savedAt,
       gameState: upgradeV8GameState(current.gameState as Record<string, unknown>),
+    };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 9) {
+    if (!isValidSaveFileV9(current)) {
+      return err({ code: 'invalid-save', message: 'Version 9 save data does not match its schema.' });
+    }
+    current = {
+      schemaVersion: CURRENT_SAVE_SCHEMA_VERSION,
+      savedAt: current.savedAt,
+      gameState: upgradeV9GameState(current.gameState as Record<string, unknown>),
     };
   }
 

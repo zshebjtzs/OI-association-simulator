@@ -19,6 +19,7 @@ describe('createNewGame', () => {
     expect(result.value.meta.id).toBe('game-001');
     expect(result.value.time).toEqual({ year: 2027, month: 9 });
     expect(result.value.association.name).toBe('新 OI 协会');
+    expect(result.value.finance).toEqual({ openingBalance: 0, transactions: [] });
     expect(result.value.rng.seed).toBe(123456);
     expect(result.value.timeline.phase).toBe('free');
     expect(result.value.organization.personnel).toEqual([]);
@@ -48,6 +49,14 @@ describe('createNewGame', () => {
         stability: 50,
       }],
     }).ok).toBe(false);
+  });
+
+  it('accepts explicit initial funds and rejects invalid amounts', () => {
+    const funded = createNewGame({ ...validOptions, initialFunds: 12500 });
+    expect(funded).toMatchObject({ ok: true, value: { finance: { openingBalance: 12500, transactions: [] } } });
+    expect(createNewGame({ ...validOptions, initialFunds: -1 })).toMatchObject({ ok: false, error: { code: 'invalid-initial-funds' } });
+    expect(createNewGame({ ...validOptions, initialFunds: 1.5 })).toMatchObject({ ok: false, error: { code: 'invalid-initial-funds' } });
+    expect(createNewGame({ ...validOptions, initialFunds: Number.MAX_SAFE_INTEGER + 1 })).toMatchObject({ ok: false, error: { code: 'invalid-initial-funds' } });
   });
 
   it('rejects invalid initial time and empty association names', () => {
