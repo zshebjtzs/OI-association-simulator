@@ -94,6 +94,7 @@ const isContestInstance = (value: unknown): value is ContestInstance => {
     !isNonEmptyString(value.definitionId) ||
     !isValidContestDefinition(value.definitionSnapshot) ||
     value.definitionSnapshot.id !== value.definitionId ||
+    value.definitionSnapshot.calendarEntryId !== value.calendarEntryId ||
     !isNonEmptyString(value.seasonId) ||
     typeof value.seasonStartYear !== 'number' ||
     !Number.isSafeInteger(value.seasonStartYear) ||
