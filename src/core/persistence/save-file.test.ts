@@ -187,7 +187,7 @@ describe('versioned save file', () => {
       contests: { instances: [], reports: [] },
     };
     const migrated = deserializeSaveFile(JSON.stringify({
-      schemaVersion: 5,
+      schemaVersion: 4,
       savedAt: '2026-12-06T01:00:00.000Z',
       gameState: legacyState,
     }));

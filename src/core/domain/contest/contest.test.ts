@@ -192,6 +192,10 @@ describe('contest lifecycle', () => {
     const task = result.timeline.scheduledTasks.find((item) => item.kind === 'system.contest.execute');
 
     expect(instance?.status).toBe('not-held');
+    expect(result.organization.experienceUnits).toBe(0);
+    expect(result.organization.experienceHistory).toEqual([]);
+    expect(report?.experienceImpact).toBeNull();
+    expect(report?.riskAssessment).toBeNull();
     expect(report).toMatchObject({
       performance: { status: 'not-held', issueCodes: ['problem-setting-not-ready'] },
       problemSettingStatus: 'awaiting-verification',
