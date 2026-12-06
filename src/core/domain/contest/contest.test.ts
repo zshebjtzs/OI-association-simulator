@@ -171,7 +171,11 @@ describe('contest lifecycle', () => {
       'verification-status',
       'defect-exposure',
     ]);
-    expect(report?.longTermImpacts).toEqual([]);
+    expect(report?.experienceImpact?.units).toBeGreaterThan(0);
+    expect(report?.longTermImpacts).toContainEqual(expect.objectContaining({
+      category: 'organizational-experience',
+      value: report?.experienceImpact?.units,
+    }));
 
     const save = createSaveFile(result, '2026-12-06T01:07:00.000Z');
     expect(save.ok).toBe(true);
@@ -219,7 +223,22 @@ describe('contest lifecycle', () => {
         probability: { data: 1, statement: 0, difficulty: 0, quality: 0 },
       },
     };
-    const result = advance(prepareNoip(false, rulesWithLatentDefect), 6);
+    const prepared = prepareNoip(false, rulesWithLatentDefect);
+    const instance = prepared.contests.instances[0]!;
+    const riskRules = {
+      ...instance.definitionSnapshot.riskRules,
+      probabilityBySeverity: { low: 0, medium: 0, high: 0 },
+    };
+    const noIncidentState = {
+      ...prepared,
+      contests: {
+        ...prepared.contests,
+        instances: prepared.contests.instances.map((item) => item.id === instance.id
+          ? { ...item, definitionSnapshot: { ...item.definitionSnapshot, riskRules } }
+          : item),
+      },
+    };
+    const result = advance(noIncidentState, 6);
     const report = result.contests.reports[0];
 
     expect(result.contests.instances[0]?.status).toBe('degraded');
