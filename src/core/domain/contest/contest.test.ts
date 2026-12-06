@@ -944,11 +944,15 @@ describe('contest lifecycle', () => {
     });
     const { capacityOverrides, ...legacyResources } = scheduled.resources;
     void capacityOverrides;
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = scheduled.organization;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
     const legacySave = {
       schemaVersion: 12,
       savedAt: '2026-12-06T01:04:00.000Z',
       gameState: {
         ...scheduled,
+        organization: legacyOrganization,
         resources: legacyResources,
         contests: { ...scheduled.contests, instances: legacyInstances as never },
       },
@@ -971,8 +975,12 @@ describe('contest lifecycle', () => {
     });
     const { resources, ...stateWithoutResources } = executed;
     void resources;
+    const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacyOrganization } = stateWithoutResources.organization;
+    void personnelServiceProfiles;
+    void personnelAvailabilityOverrides;
     const legacyState = {
       ...stateWithoutResources,
+      organization: legacyOrganization,
       contests: { instances: legacyInstances as never, reports: [legacyReport] as never },
     };
     const migrated = deserializeSaveFile(JSON.stringify({
