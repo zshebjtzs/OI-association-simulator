@@ -146,7 +146,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.schemaVersion).toBe(9);
     expect(migrated.value.gameState.organization).toEqual({ personnel: [], experienceUnits: 0, experienceHistory: [], externalRecognitionHistory: [], cooperationOpportunities: [], partnerships: [] });
     expect(migrated.value.gameState.competition).toEqual({ problemSettingProjects: [] });
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
@@ -174,7 +174,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.schemaVersion).toBe(9);
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
 
@@ -193,7 +193,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.schemaVersion).toBe(9);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
@@ -215,7 +215,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.schemaVersion).toBe(9);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
     expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
@@ -266,7 +266,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(8);
+    expect(migrated.value.schemaVersion).toBe(9);
     expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
     expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
   });
