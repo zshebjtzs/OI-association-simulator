@@ -107,23 +107,26 @@ describe('contest personnel staffing', () => {
   });
 
   it('prevents role removal and capacity reduction while planned staffing depends on them', () => {
-    let state = addContest(createState(), 'contest-a');
+    let state = addContest(addContest(createState(), 'contest-a', 11), 'contest-b', 12);
     const roles = setRoles(state, 'member-a', ['judge']);
     expect(roles.ok).toBe(true);
     if (!roles.ok) return;
-    const capacity = setCapacity(roles.value, 'member-a', 4);
+    const capacity = setCapacity(roles.value, 'member-a', 5);
     expect(capacity.ok).toBe(true);
     if (!capacity.ok) return;
-    const assignment = assign(capacity.value, 'contest-a', 'member-a', 'judge', 3);
-    expect(assignment.ok).toBe(true);
-    if (!assignment.ok) return;
-    expect(setRoles(assignment.value, 'member-a', [])).toMatchObject({ ok: false, error: { code: 'role-in-use' } });
-    expect(setCapacity(assignment.value, 'member-a', 2)).toMatchObject({ ok: false, error: { code: 'resource-commitment-exceeded' } });
-    expect(executePersonnelCommand(assignment.value, {
+    const november = assign(capacity.value, 'contest-a', 'member-a', 'judge', 2);
+    expect(november.ok).toBe(true);
+    if (!november.ok) return;
+    const december = assign(november.value, 'contest-b', 'member-a', 'judge', 2);
+    expect(december.ok).toBe(true);
+    if (!december.ok) return;
+    expect(setRoles(december.value, 'member-a', [])).toMatchObject({ ok: false, error: { code: 'role-in-use' } });
+    expect(setCapacity(december.value, 'member-a', 1)).toMatchObject({ ok: false, error: { code: 'resource-commitment-exceeded' } });
+    expect(executePersonnelCommand(december.value, {
       type: 'personnel.set-monthly-availability',
       personnelId: 'member-a',
       effectiveAt: { year: 2027, month: 11 },
-      capacityUnits: 2,
+      capacityUnits: 1,
       occurredAt: '2026-12-06T01:03:00.000Z',
     })).toMatchObject({ ok: false, error: { code: 'resource-commitment-exceeded' } });
   });
