@@ -182,9 +182,13 @@ export const createProblemSettingProject = (
     return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
   }
   if (
+    typeof input.id !== 'string' ||
     input.id.trim().length === 0 ||
+    typeof input.competitionId !== 'string' ||
     input.competitionId.trim().length === 0 ||
+    typeof input.title !== 'string' ||
     input.title.trim().length === 0 ||
+    typeof input.leaderId !== 'string' ||
     !Number.isSafeInteger(input.durationMonths) ||
     input.durationMonths < 1
   ) {
