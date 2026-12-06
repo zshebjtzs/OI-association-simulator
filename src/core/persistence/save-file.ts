@@ -98,11 +98,12 @@ const isValidGameStateV2 = (value: unknown): boolean => {
     }
 
     if (!task || task.kind !== 'system.problem-setting.complete') return false;
+    const taskPayload = task.payload as { readonly projectId?: unknown };
     if (
       typeof task.payload !== 'object' ||
       task.payload === null ||
       Array.isArray(task.payload) ||
-      task.payload.projectId !== project.id
+      taskPayload.projectId !== project.id
     ) {
       return false;
     }
@@ -123,12 +124,13 @@ const isValidGameStateV2 = (value: unknown): boolean => {
 
   for (const task of timeline.scheduledTasks) {
     if (task.kind !== 'system.problem-setting.complete') continue;
+    const taskPayload = task.payload as { readonly projectId?: unknown };
     if (
       typeof task.payload !== 'object' ||
       task.payload === null ||
       Array.isArray(task.payload) ||
       !gameState.competition.problemSettingProjects.some(
-        (project) => project.id === task.payload.projectId,
+        (project) => project.id === taskPayload.projectId,
       )
     ) {
       return false;
