@@ -1,5 +1,5 @@
 import { isValidGameTime } from '../shared/game-time';
-import type { OrganizationState, PersonnelAvailabilityOverride, PersonnelMember, PersonnelServiceProfile } from './types';
+import { CONTEST_PERSONNEL_ROLES, type OrganizationState, type PersonnelAvailabilityOverride, type PersonnelContestRoleProfile, type PersonnelMember, type PersonnelServiceProfile } from './types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -37,6 +37,12 @@ const isPersonnelServiceProfile = (value: unknown): value is PersonnelServicePro
   typeof value.personnelId === 'string' && value.personnelId.trim().length > 0 &&
   typeof value.contestSupportCapacityUnits === 'number' &&
   Number.isSafeInteger(value.contestSupportCapacityUnits) && value.contestSupportCapacityUnits >= 0;
+
+const isPersonnelContestRoleProfile = (value: unknown): value is PersonnelContestRoleProfile =>
+  isRecord(value) && hasExactKeys(value, ['personnelId', 'roles']) &&
+  typeof value.personnelId === 'string' && value.personnelId.trim().length > 0 &&
+  isDenseArray(value.roles) && value.roles.every((role) => CONTEST_PERSONNEL_ROLES.includes(role as (typeof CONTEST_PERSONNEL_ROLES)[number])) &&
+  new Set(value.roles).size === value.roles.length;
 
 const isPersonnelAvailabilityOverride = (value: unknown): value is PersonnelAvailabilityOverride =>
   isRecord(value) && hasExactKeys(value, ['personnelId', 'year', 'month', 'capacityUnits', 'updatedAt']) &&
@@ -236,15 +242,19 @@ export const isValidOrganizationStateV14 = (value: unknown): boolean =>
 
 export const isValidOrganizationState = (value: unknown): value is OrganizationState => {
   if (!isRecord(value) || !hasExactKeys(value, [
-    'personnel', 'personnelServiceProfiles', 'personnelAvailabilityOverrides',
+    'personnel', 'personnelServiceProfiles', 'personnelAvailabilityOverrides', 'personnelContestRoleProfiles',
     'experienceUnits', 'experienceHistory', 'externalRecognitionHistory',
     'cooperationOpportunities', 'partnerships',
   ])) return false;
-  const { personnelServiceProfiles, personnelAvailabilityOverrides, ...legacy } = value;
+  const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacy } = value;
   if (!isValidOrganizationStateV14(legacy) ||
       !isDenseArray(personnelServiceProfiles) || !personnelServiceProfiles.every(isPersonnelServiceProfile) ||
-      !isDenseArray(personnelAvailabilityOverrides) || !personnelAvailabilityOverrides.every(isPersonnelAvailabilityOverride)) return false;
+      !isDenseArray(personnelAvailabilityOverrides) || !personnelAvailabilityOverrides.every(isPersonnelAvailabilityOverride) ||
+      !isDenseArray(personnelContestRoleProfiles) || !personnelContestRoleProfiles.every(isPersonnelContestRoleProfile)) return false;
   const personnelIds = new Set((legacy.personnel as PersonnelMember[]).map((person) => person.id));
+  if (personnelContestRoleProfiles.length !== personnelIds.size ||
+      new Set(personnelContestRoleProfiles.map((item) => item.personnelId)).size !== personnelContestRoleProfiles.length ||
+      personnelContestRoleProfiles.some((item) => !personnelIds.has(item.personnelId))) return false;
   if (personnelServiceProfiles.length !== personnelIds.size ||
       new Set(personnelServiceProfiles.map((item) => item.personnelId)).size !== personnelServiceProfiles.length ||
       personnelServiceProfiles.some((item) => !personnelIds.has(item.personnelId))) return false;

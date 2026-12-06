@@ -54,6 +54,14 @@ export interface CooperationPartnership {
   readonly status: 'active';
 }
 
+export const CONTEST_PERSONNEL_ROLES = ['event-coordinator', 'judge', 'technical-support', 'venue-support'] as const;
+export type ContestPersonnelRole = (typeof CONTEST_PERSONNEL_ROLES)[number];
+
+export interface PersonnelContestRoleProfile {
+  readonly personnelId: string;
+  readonly roles: readonly ContestPersonnelRole[];
+}
+
 export interface PersonnelServiceProfile {
   readonly personnelId: string;
   readonly contestSupportCapacityUnits: number;
@@ -71,6 +79,7 @@ export interface OrganizationState {
   readonly personnel: readonly PersonnelMember[];
   readonly personnelServiceProfiles: readonly PersonnelServiceProfile[];
   readonly personnelAvailabilityOverrides: readonly PersonnelAvailabilityOverride[];
+  readonly personnelContestRoleProfiles: readonly PersonnelContestRoleProfile[];
   readonly experienceUnits: number;
   readonly experienceHistory: readonly OrganizationExperienceRecord[];
   readonly externalRecognitionHistory: readonly ExternalRecognitionRecord[];
@@ -87,6 +96,7 @@ export const createInitialOrganizationState = (
     contestSupportCapacityUnits: 0,
   })),
   personnelAvailabilityOverrides: [],
+  personnelContestRoleProfiles: personnel.map((person) => ({ personnelId: person.id, roles: [] })),
   experienceUnits: 0,
   experienceHistory: [],
   externalRecognitionHistory: [],
