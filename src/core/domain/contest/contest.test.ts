@@ -445,8 +445,10 @@ describe('contest lifecycle', () => {
       longTermImpacts: [],
       notes: report.notes,
     }));
+    const { finance, ...legacyGameState } = executed;
+    void finance;
     const legacyState = {
-      ...executed,
+      ...legacyGameState,
       organization: { personnel: executed.organization.personnel },
       contests: { instances: legacyInstances, reports: legacyReports },
     };
@@ -457,7 +459,7 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(9);
+    expect(migrated.value.schemaVersion).toBe(10);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -588,11 +590,13 @@ describe('contest lifecycle', () => {
       void definitionId;
       return legacyRecord;
     });
+    const { finance, ...legacyGameState } = executed;
+    void finance;
     const legacySave = {
       schemaVersion: 5,
       savedAt: '2026-12-06T01:08:00.000Z',
       gameState: {
-        ...executed,
+        ...legacyGameState,
         organization: { personnel: executed.organization.personnel, experienceUnits: executed.organization.experienceUnits, experienceHistory: legacyHistory },
         contests: { instances: legacyInstances, reports: legacyReports },
       },
@@ -600,7 +604,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(9);
+    expect(migrated.value.schemaVersion).toBe(10);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,

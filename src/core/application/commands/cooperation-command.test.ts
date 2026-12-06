@@ -4,6 +4,8 @@ import { createProblemSettingTaskExecutor } from '../../application/tasks/proble
 import { executeContestCommand } from './contest-command';
 import { executeCooperationCommand } from './cooperation-command';
 import { executeCooperationOutcomeCommand } from './cooperation-outcome-command';
+import { executeFinanceCommand } from './finance-command';
+import { calculateCashBalance } from '../../domain/finance/ledger';
 import { createNewGame } from '../../domain/new-game';
 import type { GameState } from '../../domain/game-state';
 import { advanceMonth } from '../../domain/time/engine';
@@ -130,10 +132,12 @@ describe('cooperation opportunity commands', () => {
     if (!serialized.ok) return;
     expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
 
+    const { finance, ...legacyGameState } = state;
+    void finance;
     const { partnerships, ...legacyOrganization } = state.organization;
     void partnerships;
     const legacyState = {
-      ...state,
+      ...legacyGameState,
       organization: {
         ...legacyOrganization,
         personnel: state.organization.personnel,
@@ -153,7 +157,7 @@ describe('cooperation opportunity commands', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(9);
+    expect(migrated.value.schemaVersion).toBe(10);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'available', decidedAt: null, resolvedAt: null,
     });
@@ -165,10 +169,12 @@ describe('cooperation opportunity commands', () => {
     const pursued = decide(state, 'pursue');
     expect(pursued.ok).toBe(true);
     if (!pursued.ok) return;
+    const { finance, ...legacyGameState } = pursued.value;
+    void finance;
     const { partnerships, ...legacyOrganization } = pursued.value.organization;
     void partnerships;
     const legacyState = {
-      ...pursued.value,
+      ...legacyGameState,
       organization: {
         ...legacyOrganization,
         cooperationOpportunities: legacyOrganization.cooperationOpportunities.map((item) => {
@@ -185,7 +191,7 @@ describe('cooperation opportunity commands', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(9);
+    expect(migrated.value.schemaVersion).toBe(10);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'pursuing',
       decidedAt: '2026-12-06T01:07:00.000Z',
@@ -235,6 +241,60 @@ describe('cooperation opportunity commands', () => {
     expect(serialized.ok).toBe(true);
     if (!serialized.ok) return;
     expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
+  });
+
+  it('records externally supplied partnership cash flows in the finance ledger', () => {
+    const state = createOpportunityState();
+    const pursued = decide(state, 'pursue');
+    expect(pursued.ok).toBe(true);
+    if (!pursued.ok) return;
+    const opportunity = pursued.value.organization.cooperationOpportunities[0]!;
+    const established = executeCooperationOutcomeCommand(pursued.value, {
+      type: 'cooperation-opportunity.record-outcome',
+      opportunityId: opportunity.id,
+      outcome: 'established',
+      occurredAt: '2026-12-06T01:08:00.000Z',
+    });
+    expect(established.ok).toBe(true);
+    if (!established.ok) return;
+    const partnership = established.value.organization.partnerships[0]!;
+    const funded = executeFinanceCommand(established.value, {
+      type: 'finance.record-partnership-cash-flow',
+      transactionId: 'partner-transfer-001',
+      partnershipId: partnership.id,
+      direction: 'inflow',
+      amount: 2500,
+      occurredAt: '2026-12-06T01:09:00.000Z',
+    });
+    expect(funded.ok).toBe(true);
+    if (!funded.ok) return;
+    expect(calculateCashBalance(funded.value.finance)).toBe(2500);
+    expect(funded.value.finance.transactions).toEqual([{
+      id: 'partner-transfer-001',
+      partnershipId: partnership.id,
+      direction: 'inflow',
+      amount: 2500,
+      occurredAt: '2026-12-06T01:09:00.000Z',
+    }]);
+    const save = createSaveFile(funded.value, '2026-12-06T01:10:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
+    expect(executeFinanceCommand(funded.value, {
+      type: 'finance.record-partnership-cash-flow',
+      transactionId: 'partner-transfer-002',
+      partnershipId: partnership.id,
+      direction: 'outflow',
+      amount: 2501,
+      occurredAt: '2026-12-06T01:11:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'insufficient-funds' } });
+    expect(createSaveFile({
+      ...funded.value,
+      organization: { ...funded.value.organization, partnerships: [] },
+    }, '2026-12-06T01:10:00.000Z')).toMatchObject({ ok: false, error: { code: 'invalid-save' } });
   });
 
   it('records an unsuccessful negotiation without creating a partnership', () => {

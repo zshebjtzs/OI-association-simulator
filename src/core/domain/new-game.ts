@@ -1,5 +1,6 @@
 import { err, ok, type Result } from '../shared/result';
 import type { GameState } from './game-state';
+import { createInitialFinanceState } from './finance/types';
 import { createInitialTimeEngineState } from './time/types';
 import { createInitialOrganizationState, type PersonnelMember } from './organization/types';
 import { isValidOrganizationState } from './organization/validation';
@@ -15,6 +16,7 @@ export interface NewGameOptions {
   readonly associationName: string;
   readonly rngSeed: number;
   readonly initialPersonnel?: readonly PersonnelMember[];
+  readonly initialFunds?: number;
 }
 
 export type NewGameError =
@@ -23,7 +25,8 @@ export type NewGameError =
   | { readonly code: 'invalid-time'; readonly message: string }
   | { readonly code: 'invalid-association-name'; readonly message: string }
   | { readonly code: 'invalid-rng-seed'; readonly message: string }
-  | { readonly code: 'invalid-initial-personnel'; readonly message: string };
+  | { readonly code: 'invalid-initial-personnel'; readonly message: string }
+  | { readonly code: 'invalid-initial-funds'; readonly message: string };
 
 export const createNewGame = (options: NewGameOptions): Result<GameState, NewGameError> => {
   if (options.id.trim().length === 0) {
@@ -45,6 +48,11 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
   const initialOrganization = createInitialOrganizationState(options.initialPersonnel ?? []);
   if (!isValidOrganizationState(initialOrganization)) {
     return err({ code: 'invalid-initial-personnel', message: 'Initial personnel data is invalid.' });
+  }
+
+  const initialFunds = options.initialFunds ?? 0;
+  if (!Number.isSafeInteger(initialFunds) || initialFunds < 0) {
+    return err({ code: 'invalid-initial-funds', message: 'Initial funds must be a non-negative safe integer.' });
   }
 
   const associationName = options.associationName.trim();
@@ -71,6 +79,7 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
     time: { ...options.initialTime },
     timeline: createInitialTimeEngineState(),
     association: { name: associationName },
+    finance: createInitialFinanceState(initialFunds),
     organization: initialOrganization,
     competition: createInitialCompetitionState(),
     contests: createInitialContestState(),
