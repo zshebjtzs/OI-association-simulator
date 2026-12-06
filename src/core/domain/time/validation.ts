@@ -1,13 +1,16 @@
 import { isValidGameTime } from '../shared/game-time';
+import type { GameTime } from '../shared/game-time';
 import type {
   DecisionChoice,
+  DecisionResponse,
   MonthlyReport,
   MonthlyResolution,
   PendingDecision,
+  ResolutionError,
   ScheduledTask,
   SeasonArchive,
-  TaskOutcome,
   TaskExecutionRecord,
+  TaskOutcome,
   TimeEngineState,
 } from './types';
 
@@ -84,7 +87,9 @@ const isTaskOutcome = (value: unknown): value is TaskOutcome => {
   if (!isPlainRecord(value) || !hasExactKeys(value, ['kind', 'code', 'message'])) return false;
   return (
     (value.kind === 'completed' || value.kind === 'business-failed') &&
-    (value.kind === 'completed' ? value.code === null : isString(value.code) && value.code.length > 0) &&
+    (value.kind === 'completed'
+      ? value.code === null
+      : isString(value.code) && value.code.trim().length > 0) &&
     isString(value.message)
   );
 };
@@ -136,9 +141,23 @@ const isTaskExecutionRecord = (value: unknown): value is TaskExecutionRecord =>
   value.taskId.trim().length > 0 &&
   (value.status === 'completed' || value.status === 'business-failed') &&
   isString(value.message) &&
-  (value.code === null || isString(value.code)) &&
   ((value.status === 'completed' && value.code === null) ||
     (value.status === 'business-failed' && isString(value.code) && value.code.trim().length > 0));
+
+const isDecisionResponse = (value: unknown): value is DecisionResponse =>
+  isPlainRecord(value) &&
+  hasExactKeys(value, ['decisionId', 'choiceId']) &&
+  isString(value.decisionId) &&
+  value.decisionId.trim().length > 0 &&
+  isString(value.choiceId) &&
+  value.choiceId.trim().length > 0;
+
+const isResolutionError = (value: unknown): value is ResolutionError =>
+  isPlainRecord(value) &&
+  hasExactKeys(value, ['taskId', 'message']) &&
+  isString(value.taskId) &&
+  value.taskId.trim().length > 0 &&
+  isString(value.message);
 
 const isMonthlyResolution = (value: unknown): value is MonthlyResolution => {
   if (
@@ -153,29 +172,7 @@ const isMonthlyResolution = (value: unknown): value is MonthlyResolution => {
       'pendingDecision',
       'decisionResponse',
       'error',
-    ])
-  ) {
-    return false;
-  }
-
-  const validDecisionResponse =
-    value.decisionResponse === null ||
-    (isPlainRecord(value.decisionResponse) &&
-      hasExactKeys(value.decisionResponse, ['decisionId', 'choiceId']) &&
-      isString(value.decisionResponse.decisionId) &&
-      value.decisionResponse.decisionId.trim().length > 0 &&
-      isString(value.decisionResponse.choiceId) &&
-      value.decisionResponse.choiceId.trim().length > 0);
-
-  const validError =
-    value.error === null ||
-    (isPlainRecord(value.error) &&
-      hasExactKeys(value.error, ['taskId', 'message']) &&
-      isString(value.error.taskId) &&
-      value.error.taskId.trim().length > 0 &&
-      isString(value.error.message));
-
-  if (
+    ]) ||
     !isString(value.id) ||
     value.id.trim().length === 0 ||
     !isValidGameTime(value.targetTime) ||
@@ -192,59 +189,79 @@ const isMonthlyResolution = (value: unknown): value is MonthlyResolution => {
     !value.results.every(isTaskExecutionRecord) ||
     new Set(value.results.map((result) => result.taskId)).size !== value.results.length ||
     (value.pendingDecision !== null && !isPendingDecision(value.pendingDecision)) ||
-    !validDecisionResponse ||
-    !validError
+    (value.decisionResponse !== null && !isDecisionResponse(value.decisionResponse)) ||
+    (value.error !== null && !isResolutionError(value.error))
   ) {
     return false;
   }
 
-  const snapshotIds = value.planSnapshot.map((task) => task.id);
-  const orderedPrefix = value.taskOrder.slice(0, value.nextTaskIndex);
-  const resultIds = value.results.map((result) => result.taskId);
-  const activeTaskId = value.taskOrder[value.nextTaskIndex];
+  const planSnapshot = value.planSnapshot as readonly ScheduledTask[];
+  const taskOrder = value.taskOrder as readonly string[];
+  const results = value.results as readonly TaskExecutionRecord[];
+  const targetTime = value.targetTime as GameTime;
+  const pendingDecision = value.pendingDecision as PendingDecision | null;
+  const decisionResponse = value.decisionResponse as DecisionResponse | null;
+  const error = value.error as ResolutionError | null;
+
+  const snapshotIds = planSnapshot.map((task) => task.id);
+  const orderedPrefix = taskOrder.slice(0, value.nextTaskIndex);
+  const resultIds = results.map((result) => result.taskId);
+  const activeTaskId = taskOrder[value.nextTaskIndex];
 
   return (
-    snapshotIds.length === value.taskOrder.length &&
-    snapshotIds.every((id) => value.taskOrder.includes(id)) &&
-    value.planSnapshot.every((task) =>
+    snapshotIds.length === taskOrder.length &&
+    snapshotIds.every((id) => taskOrder.includes(id)) &&
+    planSnapshot.every((task) =>
       task.status === 'planned' &&
-      task.due.year === value.targetTime.year &&
-      task.due.month === value.targetTime.month,
+      task.due.year === targetTime.year &&
+      task.due.month === targetTime.month,
     ) &&
     resultIds.length === value.nextTaskIndex &&
     resultIds.every((id, index) => id === orderedPrefix[index]) &&
-    (value.pendingDecision === null || value.pendingDecision.taskId === activeTaskId) &&
-    (value.error === null || value.error.taskId === activeTaskId) &&
-    (value.decisionResponse === null || activeTaskId !== undefined)
+    (pendingDecision === null || pendingDecision.taskId === activeTaskId) &&
+    (error === null || error.taskId === activeTaskId) &&
+    (decisionResponse === null || activeTaskId !== undefined)
   );
 };
 
-const isMonthlyReport = (value: unknown): value is MonthlyReport =>
-  isPlainRecord(value) &&
-  hasExactKeys(value, ['id', 'year', 'month', 'completedTaskIds', 'businessFailedTaskIds', 'taskResults', 'summary']) &&
-  isString(value.id) &&
-  typeof value.year === 'number' &&
-  Number.isInteger(value.year) &&
-  value.year >= 1 &&
-  typeof value.month === 'number' &&
-  Number.isInteger(value.month) &&
-  value.month >= 1 &&
-  value.month <= 12 &&
-  isStringArray(value.completedTaskIds) &&
-  isStringArray(value.businessFailedTaskIds) &&
-  Array.isArray(value.taskResults) &&
-  value.taskResults.every(isTaskExecutionRecord) &&
-  new Set(value.completedTaskIds).size === value.completedTaskIds.length &&
-  new Set(value.businessFailedTaskIds).size === value.businessFailedTaskIds.length &&
-  value.completedTaskIds.every((id) => !value.businessFailedTaskIds.includes(id)) &&
-  value.taskResults.length === value.completedTaskIds.length + value.businessFailedTaskIds.length &&
-  value.taskResults.every((result) =>
-    result.status === 'completed'
-      ? value.completedTaskIds.includes(result.taskId)
-      : value.businessFailedTaskIds.includes(result.taskId),
-  ) &&
-  value.id === `report-${value.year}-${String(value.month).padStart(2, '0')}` &&
-  isString(value.summary);
+const isMonthlyReport = (value: unknown): value is MonthlyReport => {
+  if (
+    !isPlainRecord(value) ||
+    !hasExactKeys(value, ['id', 'year', 'month', 'completedTaskIds', 'businessFailedTaskIds', 'taskResults', 'summary']) ||
+    !isString(value.id) ||
+    typeof value.year !== 'number' ||
+    !Number.isInteger(value.year) ||
+    value.year < 1 ||
+    typeof value.month !== 'number' ||
+    !Number.isInteger(value.month) ||
+    value.month < 1 ||
+    value.month > 12 ||
+    !isStringArray(value.completedTaskIds) ||
+    !isStringArray(value.businessFailedTaskIds) ||
+    !Array.isArray(value.taskResults) ||
+    !value.taskResults.every(isTaskExecutionRecord) ||
+    !isString(value.summary)
+  ) {
+    return false;
+  }
+
+  const completedTaskIds = value.completedTaskIds as readonly string[];
+  const businessFailedTaskIds = value.businessFailedTaskIds as readonly string[];
+  const taskResults = value.taskResults as readonly TaskExecutionRecord[];
+
+  return (
+    new Set(completedTaskIds).size === completedTaskIds.length &&
+    new Set(businessFailedTaskIds).size === businessFailedTaskIds.length &&
+    completedTaskIds.every((id) => !businessFailedTaskIds.includes(id)) &&
+    taskResults.length === completedTaskIds.length + businessFailedTaskIds.length &&
+    taskResults.every((result) =>
+      result.status === 'completed'
+        ? completedTaskIds.includes(result.taskId)
+        : businessFailedTaskIds.includes(result.taskId),
+    ) &&
+    value.id === `report-${value.year}-${String(value.month).padStart(2, '0')}`
+  );
+};
 
 const isSeasonArchive = (value: unknown): value is SeasonArchive =>
   isPlainRecord(value) &&
@@ -263,45 +280,49 @@ const isSeasonArchive = (value: unknown): value is SeasonArchive =>
 export const isValidTimeEngineState = (value: unknown): value is TimeEngineState => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['phase', 'scheduledTasks', 'resolution', 'monthlyReports', 'seasonArchives'])
-  ) {
-    return false;
-  }
-
-  const validPhase =
-    value.phase === 'free' ||
-    value.phase === 'resolving' ||
-    value.phase === 'awaiting-decision' ||
-    value.phase === 'error-paused';
-
-  const resolutionValid = value.resolution === null || isMonthlyResolution(value.resolution);
-  const resolution = value.resolution;
-  const hasPendingDecision = resolution !== null && isMonthlyResolution(resolution) && resolution.pendingDecision !== null;
-  const hasError = resolution !== null && isMonthlyResolution(resolution) && resolution.error !== null;
-  const phaseConsistent =
-    (value.phase === 'free') === (resolution === null) &&
-    (value.phase === 'awaiting-decision') === hasPendingDecision &&
-    (value.phase === 'error-paused') === hasError &&
-    (value.phase === 'resolving') === (resolution !== null && !hasPendingDecision && !hasError);
-
-  if (
-    !validPhase ||
+    !hasExactKeys(value, ['phase', 'scheduledTasks', 'resolution', 'monthlyReports', 'seasonArchives']) ||
+    (value.phase !== 'free' &&
+      value.phase !== 'resolving' &&
+      value.phase !== 'awaiting-decision' &&
+      value.phase !== 'error-paused') ||
     !Array.isArray(value.scheduledTasks) ||
     !value.scheduledTasks.every(isValidScheduledTask) ||
-    new Set(value.scheduledTasks.map((task) => task.id)).size !== value.scheduledTasks.length ||
-    !resolutionValid ||
-    !phaseConsistent ||
     !Array.isArray(value.monthlyReports) ||
     !value.monthlyReports.every(isMonthlyReport) ||
-    new Set(value.monthlyReports.map((report) => report.id)).size !== value.monthlyReports.length ||
     !Array.isArray(value.seasonArchives) ||
     !value.seasonArchives.every(isSeasonArchive) ||
-    new Set(value.seasonArchives.map((archive) => archive.id)).size !== value.seasonArchives.length
+    (value.resolution !== null && !isMonthlyResolution(value.resolution))
   ) {
     return false;
   }
 
+  const phase = value.phase;
   const scheduledTasks = value.scheduledTasks as readonly ScheduledTask[];
+  const monthlyReports = value.monthlyReports as readonly MonthlyReport[];
+  const seasonArchives = value.seasonArchives as readonly SeasonArchive[];
+  const resolution = value.resolution as MonthlyResolution | null;
+
+  if (
+    new Set(scheduledTasks.map((task) => task.id)).size !== scheduledTasks.length ||
+    new Set(monthlyReports.map((report) => report.id)).size !== monthlyReports.length ||
+    new Set(seasonArchives.map((archive) => archive.id)).size !== seasonArchives.length
+  ) {
+    return false;
+  }
+
+  if (
+    (phase === 'free' && resolution !== null) ||
+    (phase !== 'free' && resolution === null) ||
+    (phase === 'awaiting-decision' && resolution?.pendingDecision === null) ||
+    (phase !== 'awaiting-decision' && resolution?.pendingDecision !== null) ||
+    (phase === 'error-paused' && resolution?.error === null) ||
+    (phase !== 'error-paused' && resolution?.error !== null) ||
+    (phase === 'resolving' && resolution !== null &&
+      (resolution.pendingDecision !== null || resolution.error !== null))
+  ) {
+    return false;
+  }
+
   const taskById = new Map(scheduledTasks.map((task) => [task.id, task]));
   for (const task of scheduledTasks) {
     if (task.status !== 'planned') continue;
@@ -314,17 +335,13 @@ export const isValidTimeEngineState = (value: unknown): value is TimeEngineState
     }
   }
 
-  const reports = value.monthlyReports as readonly MonthlyReport[];
-  const reportIds = new Set(reports.map((report) => report.id));
-  const archives = value.seasonArchives as readonly SeasonArchive[];
-  if (archives.some((archive) => archive.monthlyReportIds.some((id) => !reportIds.has(id)))) {
+  const reportIds = new Set(monthlyReports.map((report) => report.id));
+  if (seasonArchives.some((archive) => archive.monthlyReportIds.some((id) => !reportIds.has(id)))) {
     return false;
   }
 
-  if (resolution !== null && isMonthlyResolution(resolution)) {
-    const snapshot = resolution.planSnapshot;
-    const snapshotIds = new Set(snapshot.map((task) => task.id));
-    if (snapshot.some((task) => !taskById.has(task.id))) return false;
+  if (resolution !== null) {
+    if (resolution.planSnapshot.some((task) => !taskById.has(task.id))) return false;
     if (resolution.results.some((result) => {
       const task = taskById.get(result.taskId);
       return !task || task.status !== result.status;
