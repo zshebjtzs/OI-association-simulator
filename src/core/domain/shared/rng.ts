@@ -29,21 +29,21 @@ export const createRng = (seed: number): RngState => {
 };
 
 export const isValidRngState = (value: unknown): value is RngState => {
-  if (typeof value !== 'object' || value === null) return false;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
 
   const candidate = value as Record<string, unknown>;
   return (
     candidate.algorithm === RNG_ALGORITHM &&
-    Number.isInteger(candidate.seed) &&
     typeof candidate.seed === 'number' &&
+    Number.isInteger(candidate.seed) &&
     candidate.seed >= 0 &&
     candidate.seed <= UINT32_MAX &&
-    Number.isInteger(candidate.state) &&
     typeof candidate.state === 'number' &&
+    Number.isInteger(candidate.state) &&
     candidate.state > 0 &&
     candidate.state <= UINT32_MAX &&
-    Number.isSafeInteger(candidate.draws) &&
     typeof candidate.draws === 'number' &&
+    Number.isSafeInteger(candidate.draws) &&
     candidate.draws >= 0
   );
 };
