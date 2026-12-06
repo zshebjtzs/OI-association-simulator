@@ -712,7 +712,7 @@ const hasConsistentFinance = (gameState: GameState): boolean =>
 
 const hasConsistentPersonnelStaffing = (gameState: GameState): boolean => {
   const personnelIds = new Set(gameState.organization.personnel.map((person) => person.id));
-  const rolesByPersonnel = new Map(gameState.organization.personnelContestRoleProfiles.map((profile) => [profile.personnelId, new Set(profile.roles)]));
+  const rolesByPersonnel = new Map(gameState.organization.personnelContestRoleProfiles.map((profile) => [profile.personnelId, new Set(profile.roles)] as const));
   const loads = new Map<string, number>();
   for (const instance of gameState.contests.instances) {
     for (const assignment of instance.staffingAssignments) {
@@ -728,7 +728,10 @@ const hasConsistentPersonnelStaffing = (gameState: GameState): boolean => {
   for (const [key, load] of loads) {
     const separator = key.lastIndexOf(':');
     const personnelId = key.slice(0, separator);
-    const [year, month] = key.slice(separator + 1).split('-').map(Number);
+    const [yearText, monthText] = key.slice(separator + 1).split('-');
+    const year = Number(yearText);
+    const month = Number(monthText);
+    if (!Number.isSafeInteger(year) || !Number.isSafeInteger(month)) return false;
     const capacity = getPersonnelCapacityForMonth(gameState.organization, { year, month })
       .members.find((member) => member.personnelId === personnelId)?.capacityUnits ?? 0;
     if (load > capacity) return false;
