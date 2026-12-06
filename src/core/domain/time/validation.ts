@@ -138,7 +138,7 @@ const isTaskExecutionRecord = (value: unknown): value is TaskExecutionRecord =>
   isString(value.message) &&
   (value.code === null || isString(value.code)) &&
   ((value.status === 'completed' && value.code === null) ||
-    (value.status === 'business-failed' && value.code !== null));
+    (value.status === 'business-failed' && isString(value.code) && value.code.trim().length > 0));
 
 const isMonthlyResolution = (value: unknown): value is MonthlyResolution => {
   if (
@@ -304,6 +304,7 @@ export const isValidTimeEngineState = (value: unknown): value is TimeEngineState
   const scheduledTasks = value.scheduledTasks as readonly ScheduledTask[];
   const taskById = new Map(scheduledTasks.map((task) => [task.id, task]));
   for (const task of scheduledTasks) {
+    if (task.status !== 'planned') continue;
     for (const dependency of task.dependencies) {
       const prerequisite = taskById.get(dependency.taskId);
       if (!prerequisite) return false;
