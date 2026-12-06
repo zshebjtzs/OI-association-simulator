@@ -91,7 +91,7 @@ const finishPreparation = (state: GameState): GameState => {
   for (let index = 0; index < 3; index += 1) {
     const advanced = advanceMonth(
       current,
-      `2026-12-06T01:0${index + 1}:00.000Z`,
+      `2026-12-06T01:0${index + 2}:00.000Z`,
       executor,
     );
     if (!advanced.ok) throw new Error(advanced.error.message);
@@ -136,7 +136,7 @@ describe('problem setting and quality control', () => {
       priority: 0,
       dependencies: [],
       payload: { note: 'future plan' },
-    }], '2026-12-06T01:02:00.000Z');
+    }], '2026-12-06T01:01:30.000Z');
     expect(replanned.ok).toBe(true);
     if (!replanned.ok) return;
     expect(replanned.value.timeline.scheduledTasks.map((task) => task.id)).toEqual([
