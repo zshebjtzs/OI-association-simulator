@@ -53,13 +53,6 @@ const isValidGameStateV1 = (value: unknown): boolean => {
     return false;
   }
 
-  if (!isValidTimeEngineState(value.timeline)) return false;
-  const activeResolution = value.timeline.resolution;
-  const resolutionMatchesCurrentMonth =
-    activeResolution === null ||
-    (activeResolution.targetTime.year === value.time.year &&
-      activeResolution.targetTime.month === value.time.month);
-
   return (
     typeof value.meta.id === 'string' &&
     value.meta.id.trim().length > 0 &&
@@ -87,6 +80,13 @@ export const isValidGameState = (value: unknown): value is GameState => {
   ) {
     return false;
   }
+
+  if (!isValidTimeEngineState(value.timeline)) return false;
+  const activeResolution = value.timeline.resolution;
+  const resolutionMatchesCurrentMonth =
+    activeResolution === null ||
+    (activeResolution.targetTime.year === value.time.year &&
+      activeResolution.targetTime.month === value.time.month);
 
   return (
     typeof value.meta.id === 'string' &&
