@@ -2,6 +2,7 @@ import { isValidGameTime } from '../shared/game-time';
 import { getCoreOiCalendar } from '../time/types';
 import type {
   ContestEvaluationDimensionDefinition,
+  ContestParticipationResult,
   ContestResourceRequirement,
   ContestDefinition,
   ContestInstance,
@@ -94,6 +95,14 @@ const isValidExperienceRules = (value: unknown): boolean =>
   typeof value.maxRiskReduction === 'number' && Number.isFinite(value.maxRiskReduction) &&
   value.maxRiskReduction >= 0 && value.maxRiskReduction <= 0.5;
 
+const isValidDemandRules = (value: unknown): boolean =>
+  isRecord(value) && hasExactKeys(value, ['expectedParticipants', 'maxDeviation']) &&
+  typeof value.expectedParticipants === 'number' && Number.isSafeInteger(value.expectedParticipants) &&
+  value.expectedParticipants >= 0 && value.expectedParticipants <= 1_000_000 &&
+  typeof value.maxDeviation === 'number' && Number.isSafeInteger(value.maxDeviation) &&
+  value.maxDeviation >= 0 && value.maxDeviation <= 250_000 &&
+  value.expectedParticipants + value.maxDeviation <= 1_000_000;
+
 const isContestResourceRequirement = (value: unknown): value is ContestResourceRequirement =>
   isRecord(value) &&
   hasExactKeys(value, ['kind', 'units']) &&
@@ -127,11 +136,12 @@ export const isValidContestDefinition = (value: unknown): value is ContestDefini
   if (
     !isRecord(value) ||
     !hasExactKeys(value, [
-      'id', 'name', 'calendarEntryId', 'resourceRequirements', 'evaluationDimensions', 'riskRules', 'experienceRules', 'externalImpactRules',
+      'id', 'name', 'calendarEntryId', 'resourceRequirements', 'demandRules', 'evaluationDimensions', 'riskRules', 'experienceRules', 'externalImpactRules',
     ]) ||
     !isNonEmptyString(value.id) ||
     !isNonEmptyString(value.name) ||
     !isNonEmptyString(value.calendarEntryId) ||
+    !isValidDemandRules(value.demandRules) ||
     !isValidRiskRules(value.riskRules) ||
     !isValidExperienceRules(value.experienceRules) ||
     !isValidExternalImpactRules(value.externalImpactRules) ||
@@ -353,6 +363,19 @@ const isRiskAssessment = (value: unknown): value is ContestRiskAssessment => {
     incidents.reduce((sum, incident) => sum + Number(incident.impact), 0) === value.totalImpact;
 };
 
+const isParticipationResult = (value: unknown): value is ContestParticipationResult => {
+  if (!isRecord(value) || !hasExactKeys(value, ['source', 'expectedDemand', 'minimumDemand', 'maximumDemand', 'registeredParticipants'])) return false;
+  if (!['simulated', 'historical-unavailable'].includes(String(value.source))) return false;
+  const expected = value.expectedDemand;
+  const minimum = value.minimumDemand;
+  const maximum = value.maximumDemand;
+  const registered = value.registeredParticipants;
+  if (![expected, minimum, maximum].every((count) => typeof count === 'number' && Number.isSafeInteger(count) && count >= 0 && count <= 1_000_000)) return false;
+  if (typeof expected !== 'number' || typeof minimum !== 'number' || typeof maximum !== 'number' || minimum > expected || expected > maximum) return false;
+  if (registered !== null && (typeof registered !== 'number' || !Number.isSafeInteger(registered) || registered < minimum || registered > maximum)) return false;
+  return value.source !== 'historical-unavailable' || (expected === 0 && minimum === 0 && maximum === 0 && registered === null);
+};
+
 const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   if (
     !isRecord(value) ||
@@ -365,6 +388,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
       'problemSettingStatus',
       'problemSettingSnapshot',
       'performance',
+      'participation',
       'qualityAssessment',
       'riskAssessment',
       'experienceImpact',
@@ -380,6 +404,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
     !isNonEmptyString(value.problemSettingProjectId) ||
     !['planned', 'working', 'awaiting-verification', 'awaiting-corrections', 'ready'].includes(String(value.problemSettingStatus)) ||
     (value.problemSettingSnapshot !== null && !isProblemSettingSnapshot(value.problemSettingSnapshot)) ||
+    !isParticipationResult(value.participation) ||
     !isRecord(value.performance) ||
     !hasExactKeys(value.performance, ['status', 'scheduledAt', 'completedAt', 'issueCodes']) ||
     !['completed', 'degraded', 'not-held'].includes(String(value.performance.status)) ||
@@ -429,6 +454,8 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   }
 
   const status = value.performance.status;
+  const participation = value.participation as ContestParticipationResult;
+  if (participation.source === 'simulated' && ((status === 'not-held' && participation.registeredParticipants !== null) || ((status === 'completed' || status === 'degraded') && participation.registeredParticipants === null))) return false;
   const hasAssessment = value.qualityAssessment !== null;
   const hasSnapshot = value.problemSettingSnapshot !== null;
   const experienceImpacts = (value.longTermImpacts as readonly Record<string, unknown>[]).filter(
@@ -476,7 +503,15 @@ export const isValidContestState = (value: unknown): value is ContestState => {
     new Set(instances.map((instance) => instance.id)).size === instances.length &&
     new Set(instances.map((instance) => `${instance.definitionId}:${instance.seasonId}`)).size === instances.length &&
     new Set(reports.map((report) => report.id)).size === reports.length &&
-    new Set(reports.map((report) => report.contestInstanceId)).size === reports.length
+    new Set(reports.map((report) => report.contestInstanceId)).size === reports.length &&
+    reports.every((report) => {
+      const instance = instances.find((item) => item.id === report.contestInstanceId);
+      if (!instance) return false;
+      const rules = instance.definitionSnapshot.demandRules;
+      return report.participation.expectedDemand === rules.expectedParticipants &&
+        report.participation.minimumDemand === Math.max(0, rules.expectedParticipants - rules.maxDeviation) &&
+        report.participation.maximumDemand === rules.expectedParticipants + rules.maxDeviation;
+    })
   );
 };
 
@@ -498,6 +533,7 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
       definitionSnapshot: {
         ...instance.definitionSnapshot,
         resourceRequirements: [],
+        demandRules: { expectedParticipants: 0, maxDeviation: 0 },
         experienceRules: { ...instance.definitionSnapshot.experienceRules, riskReductionPerUnit: 0.005, maxRiskReduction: 0.25 },
         externalImpactRules: defaultExternalImpactRules,
       },
@@ -506,11 +542,12 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
   const reports = value.reports.map((report) => {
     if (!isRecord(report)) return report;
     if (report.riskAssessment === null || !isRecord(report.riskAssessment)) {
-      return { ...report, externalImpact: null, financialSettlementId: null };
+      return { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, externalImpact: null, financialSettlementId: null };
     }
     return {
       ...report,
       riskAssessment: { ...report.riskAssessment, applicableExperienceUnits: 0, experienceRiskMultiplier: 1 },
+      participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null },
       externalImpact: null,
       financialSettlementId: null,
     };
@@ -529,6 +566,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
       definitionSnapshot: {
         ...instance.definitionSnapshot,
         resourceRequirements: [],
+        demandRules: { expectedParticipants: 0, maxDeviation: 0 },
         riskRules: {
           probabilityBySeverity: { low: 0.08, medium: 0.2, high: 0.4 },
           verifiedMultiplier: 0.65, skippedMultiplier: 1,
@@ -544,7 +582,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
     };
   });
   const reports = value.reports.map((report) =>
-    isRecord(report) ? { ...report, riskAssessment: null, experienceImpact: null, externalImpact: null, financialSettlementId: null } : report,
+    isRecord(report) ? { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, riskAssessment: null, experienceImpact: null, externalImpact: null, financialSettlementId: null } : report,
   );
   return isValidContestState({ instances, reports });
 };

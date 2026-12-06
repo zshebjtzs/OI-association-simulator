@@ -268,3 +268,12 @@ Save schema v15 adds zero-capacity service profiles for v14 personnel and an emp
 Personnel resource pools support two supply modes. `manual` preserves configured pool capacities and is the migration default for existing saves. `organization` constrains the sum of all personnel pools in a month by the organization’s declared personnel service capacity. The effective aggregate personnel capacity is the minimum of configured personnel-pool capacity and organization supply; each individual pool still independently constrains reservations. Equipment and venue pools are unaffected.
 
 All non-released personnel reservations across all personnel pools count against the same monthly organizational supply. Switching to organization mode, changing a personnel pool’s monthly capacity, or reducing a member’s base/monthly service capacity must not invalidate existing reservations. Such changes are rejected when they would create a shortfall. Save schema v16 adds the supply mode; v15 saves migrate to `manual` so historical reservations retain their prior semantics.
+
+
+## 16. Contest registration demand and participation
+
+Contest definitions declare validated expected registration demand and a maximum absolute variation. The rules are frozen in each contest instance. Execution samples an inclusive integer within the configured range using the persisted game RNG; a zero-width range consumes no draw. Postmortem reports distinguish expected demand, the permitted range, and actual registrations. A `not-held` contest records only an estimate and never fabricates an actual count.
+
+Participation is not a proxy for quality, finance, venue capacity, or abstract resource-pool units. The existing organization-experience `scale` remains an independent abstract parameter in this slice; it is not silently reinterpreted as participant count without a calibrated relationship.
+
+Save schema v17 adds demand rules to contest snapshots and participation results to reports. The v16 → v17 migration assigns neutral zero-demand compatibility rules and marks historical report counts as `historical-unavailable` with a null registered count. Historical participation is never inferred or resampled.

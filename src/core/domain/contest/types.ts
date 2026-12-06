@@ -62,11 +62,17 @@ export interface ContestResourceRequirement {
   readonly units: number;
 }
 
+export interface ContestDemandRules {
+  readonly expectedParticipants: number;
+  readonly maxDeviation: number;
+}
+
 export interface ContestDefinition {
   readonly id: string;
   readonly name: string;
   readonly calendarEntryId: string;
   readonly resourceRequirements: readonly ContestResourceRequirement[];
+  readonly demandRules: ContestDemandRules;
   readonly evaluationDimensions: readonly ContestEvaluationDimensionDefinition[];
   readonly riskRules: ContestRiskRules;
   readonly experienceRules: ContestExperienceRules;
@@ -183,6 +189,14 @@ export interface ContestReportNote {
   readonly text: string;
 }
 
+export interface ContestParticipationResult {
+  readonly source: 'simulated' | 'historical-unavailable';
+  readonly expectedDemand: number;
+  readonly minimumDemand: number;
+  readonly maximumDemand: number;
+  readonly registeredParticipants: number | null;
+}
+
 export interface ContestPostmortemReport {
   readonly id: string;
   readonly contestInstanceId: string;
@@ -192,6 +206,7 @@ export interface ContestPostmortemReport {
   readonly problemSettingStatus: ProblemSettingStatus;
   readonly problemSettingSnapshot: ProblemSettingSnapshot | null;
   readonly performance: ContestPerformance;
+  readonly participation: ContestParticipationResult;
   readonly qualityAssessment: ContestQualityAssessment | null;
   readonly riskAssessment: ContestRiskAssessment | null;
   readonly experienceImpact: ContestExperienceImpact | null;

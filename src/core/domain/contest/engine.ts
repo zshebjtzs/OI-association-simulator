@@ -281,6 +281,7 @@ export const createContestInstance = (
     definitionSnapshot: {
       ...definition,
       resourceRequirements: definition.resourceRequirements.map((requirement) => ({ ...requirement })),
+      demandRules: { ...definition.demandRules },
       evaluationDimensions: definition.evaluationDimensions.map((dimension) => ({ ...dimension })),
       riskRules: {
         ...definition.riskRules,
@@ -341,6 +342,20 @@ const getContestResourceCoverage = (
     shortfallUnits: Math.max(0, requirement.units - reservedUnits),
   };
 });
+
+const getDemandRange = (rules: ContestDefinition['demandRules']) => ({ minimumDemand: Math.max(0, rules.expectedParticipants - rules.maxDeviation), maximumDemand: rules.expectedParticipants + rules.maxDeviation });
+
+const createParticipationEstimate = (rules: ContestDefinition['demandRules'], registeredParticipants: number | null): ContestParticipationResult => ({
+  source: 'simulated', expectedDemand: rules.expectedParticipants, ...getDemandRange(rules), registeredParticipants,
+});
+
+const sampleParticipation = (rules: ContestDefinition['demandRules'], initialRng: RngState): { readonly participation: ContestParticipationResult; readonly rng: RngState } => {
+  const range = getDemandRange(rules);
+  if (range.minimumDemand === range.maximumDemand) return { participation: createParticipationEstimate(rules, range.minimumDemand), rng: initialRng };
+  const draw = nextFloat(initialRng);
+  const registeredParticipants = range.minimumDemand + Math.floor(draw.value * (range.maximumDemand - range.minimumDemand + 1));
+  return { participation: createParticipationEstimate(rules, registeredParticipants), rng: draw.rng };
+};
 
 const resourceKindLabels = {
   personnel: '人员',
@@ -403,6 +418,7 @@ export const executeContestInstance = (
   let riskRng: RngState | null = null;
   let experienceImpact: ContestExperienceImpact | null = null;
   let externalImpact: ContestExternalImpact | null = null;
+  let participation = createParticipationEstimate(frozenDefinition.demandRules, null);
   const issueCodes: string[] = [];
   const notes: ContestPostmortemReport['notes'][number][] = [];
 
@@ -428,6 +444,7 @@ export const executeContestInstance = (
         text: '赛事筹备资源未达到定义要求，无法按计划举办。',
       });
     }
+    notes.push({ kind: 'fact', text: `报名需求预计 ${participation.expectedDemand} 人，需求区间为 ${participation.minimumDemand}–${participation.maximumDemand} 人；赛事未举办，因此没有实际报名人数记录。` });
     notes.push({
       kind: 'assessment',
       text: '赛事未进入正常执行，未生成赛事质量评价。',
@@ -439,8 +456,10 @@ export const executeContestInstance = (
     const applicableExperienceUnits = state.organization.experienceHistory
       .filter((record) => record.definitionId === frozenDefinition.id)
       .reduce((sum, record) => sum + record.units, 0);
+    const participationResult = sampleParticipation(frozenDefinition.demandRules, state.rng);
+    participation = participationResult.participation;
     const riskResult = createRiskAssessment(
-      snapshot, frozenDefinition, state.rng, applicableExperienceUnits,
+      snapshot, frozenDefinition, participationResult.rng, applicableExperienceUnits,
     );
     riskAssessment = riskResult.assessment;
     riskRng = riskResult.rng;
@@ -458,6 +477,8 @@ export const executeContestInstance = (
       kind: 'fact',
       text: `赛事读取了命题项目 ${project.id} 的已保存结果，命题质量评分为 ${snapshot.qualityScore}。`,
     });
+    notes.push({ kind: 'fact', text: `报名需求预计 ${participation.expectedDemand} 人，受控波动范围为 ${participation.minimumDemand}–${participation.maximumDemand} 人；实际报名 ${participation.registeredParticipants} 人。` });
+    notes.push({ kind: 'fact', text: '当前组织经验计算仍使用赛事定义中的抽象规模参数，不将参赛人数直接换算为经验值。' });
     notes.push({
       kind: 'fact',
       text: `验题状态为 ${snapshot.verificationStatus}；潜在缺陷 ${latentDefects} 项，已修复缺陷 ${snapshot.defects.filter((defect) => defect.status === 'fixed').length} 项。`,
@@ -516,6 +537,7 @@ export const executeContestInstance = (
     problemSettingStatus: project.status,
     problemSettingSnapshot: snapshot,
     performance,
+    participation,
     qualityAssessment,
     riskAssessment,
     experienceImpact,
