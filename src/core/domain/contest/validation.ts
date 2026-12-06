@@ -1,4 +1,5 @@
 import { isValidGameTime } from '../shared/game-time';
+import { getCoreOiCalendar } from '../time/types';
 import type {
   ContestEvaluationDimensionDefinition,
   ContestDefinition,
@@ -73,6 +74,7 @@ const isContestInstance = (value: unknown): value is ContestInstance => {
       'definitionId',
       'seasonId',
       'seasonStartYear',
+      'calendarEntryId',
       'scheduledAt',
       'problemSettingProjectId',
       'status',
@@ -84,6 +86,7 @@ const isContestInstance = (value: unknown): value is ContestInstance => {
     typeof value.seasonStartYear !== 'number' ||
     !Number.isSafeInteger(value.seasonStartYear) ||
     value.seasonStartYear < 1 ||
+    !isNonEmptyString(value.calendarEntryId) ||
     !isGameTime(value.scheduledAt) ||
     !isNonEmptyString(value.problemSettingProjectId) ||
     !['planned', 'completed', 'degraded', 'not-held'].includes(String(value.status)) ||
@@ -92,8 +95,14 @@ const isContestInstance = (value: unknown): value is ContestInstance => {
     return false;
   }
 
+  const calendarEntry = getCoreOiCalendar(value.seasonStartYear).find(
+    (entry) => entry.id === value.calendarEntryId,
+  );
   return (
     value.seasonId === `${value.seasonStartYear}-${value.seasonStartYear + 1}` &&
+    calendarEntry !== undefined &&
+    calendarEntry.year === value.scheduledAt.year &&
+    calendarEntry.month === value.scheduledAt.month &&
     (value.status === 'planned' ? value.resultReportId === null : value.resultReportId !== null)
   );
 };
@@ -141,7 +150,7 @@ const isProblemSettingSnapshot = (value: unknown): value is ProblemSettingSnapsh
     return false;
   }
 
-  return new Set(value.defects.map((defect: { id: string }) => defect.id)).size === value.defects.length;
+  return new Set(value.defects.map((defect: unknown) => (defect as { readonly id: string }).id)).size === value.defects.length;
 };
 
 const isQualityDimension = (value: unknown): value is ContestQualityDimension => {
