@@ -37,6 +37,7 @@ export interface ContestInstanceInput {
 export interface ContestInstance {
   readonly id: string;
   readonly definitionId: string;
+  readonly definitionSnapshot: ContestDefinition;
   readonly seasonId: string;
   readonly seasonStartYear: number;
   readonly calendarEntryId: string;
@@ -106,6 +107,7 @@ export interface ContestPostmortemReport {
   readonly definitionId: string;
   readonly generatedAt: string;
   readonly problemSettingProjectId: string;
+  readonly problemSettingStatus: 'planned' | 'working' | 'awaiting-verification' | 'awaiting-corrections' | 'ready' | null;
   readonly problemSettingSnapshot: ProblemSettingSnapshot | null;
   readonly performance: ContestPerformance;
   readonly qualityAssessment: ContestQualityAssessment | null;
