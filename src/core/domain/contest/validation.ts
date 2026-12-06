@@ -450,7 +450,8 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
         experienceImpacts[0]?.value !== (value.experienceImpact as Record<string, unknown>).units))
   ) return false;
   return (
-    (status === 'not-held' && !hasAssessment && !hasSnapshot && value.problemSettingStatus !== 'ready' &&
+    (status === 'not-held' && !hasAssessment && !hasSnapshot &&
+      (value.problemSettingStatus !== 'ready' || value.performance.issueCodes.includes('resources-not-ready')) &&
       value.riskAssessment === null && value.experienceImpact === null) ||
     ((status === 'completed' || status === 'degraded') && hasAssessment && hasSnapshot &&
       value.problemSettingStatus === 'ready')
@@ -496,6 +497,7 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
       ...instance,
       definitionSnapshot: {
         ...instance.definitionSnapshot,
+        resourceRequirements: [],
         experienceRules: { ...instance.definitionSnapshot.experienceRules, riskReductionPerUnit: 0.005, maxRiskReduction: 0.25 },
         externalImpactRules: defaultExternalImpactRules,
       },
@@ -526,6 +528,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
       ...instance,
       definitionSnapshot: {
         ...instance.definitionSnapshot,
+        resourceRequirements: [],
         riskRules: {
           probabilityBySeverity: { low: 0.08, medium: 0.2, high: 0.4 },
           verifiedMultiplier: 0.65, skippedMultiplier: 1,
