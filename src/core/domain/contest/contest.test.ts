@@ -327,7 +327,7 @@ describe('contest lifecycle', () => {
     expect(result.organization.experienceHistory).toHaveLength(0);
     expect(result.organization.cooperationOpportunities).toHaveLength(0);
     expect(isValidContestState(result.contests)).toBe(true);
-    expect(isValidResourceState(result.resources, result.contests)).toBe(true);
+    expect(isValidResourceState(result.resources, result.contests, result.organization, result.time)).toBe(true);
     expect(isValidGameState(result)).toBe(true);
     expect(createSaveFile(result, '2026-12-06T01:07:00.000Z').ok).toBe(true);
   });
