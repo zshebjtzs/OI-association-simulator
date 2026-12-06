@@ -230,6 +230,74 @@ describe('monthly time engine', () => {
     expect(resumed.value.time).toEqual({ year: 2027, month: 10 });
   });
 
+  it('preserves a selected decision when the same task pauses on a program error', () => {
+    const state = createState();
+    const planned = replaceFutureSchedule(state, [task('decision-then-error', state.time)], '2026-12-06T01:00:00.000Z');
+    expect(planned.ok).toBe(true);
+    if (!planned.ok) return;
+
+    let shouldThrow = true;
+    const observedDecisions: Array<string | null> = [];
+    const executor: TaskExecutor = (current, scheduledTask, context) => {
+      observedDecisions.push(context.decision?.choiceId ?? null);
+      if (context.decision === null) {
+        return {
+          kind: 'decision-required',
+          decision: {
+            id: 'decision-before-error',
+            taskId: scheduledTask.id,
+            title: '选择方案',
+            description: '先选择，再执行',
+            choices: [{ id: 'continue', label: '继续' }],
+          },
+        };
+      }
+      if (shouldThrow) throw new Error('error after player choice');
+      return { kind: 'completed', nextState: current, message: context.decision.choiceId };
+    };
+
+    const waiting = advanceMonth(planned.value, '2026-12-06T01:01:00.000Z', executor);
+    expect(waiting.ok).toBe(true);
+    if (!waiting.ok) return;
+
+    const paused = resolveMonthlyDecision(
+      waiting.value,
+      'decision-before-error',
+      'continue',
+      '2026-12-06T01:02:00.000Z',
+      executor,
+    );
+    expect(paused.ok).toBe(true);
+    if (!paused.ok) return;
+    expect(paused.value.timeline.phase).toBe('error-paused');
+    expect(paused.value.timeline.resolution?.decisionResponse).toEqual({
+      decisionId: 'decision-before-error',
+      choiceId: 'continue',
+    });
+
+    const save = createSaveFile(paused.value, '2026-12-06T01:03:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    const loaded = deserializeSaveFile(serialized.value);
+    expect(loaded.ok).toBe(true);
+    if (!loaded.ok) return;
+
+    shouldThrow = false;
+    const resumed = retryPausedResolution(
+      loaded.value.gameState,
+      '2026-12-06T01:04:00.000Z',
+      executor,
+    );
+    expect(resumed.ok).toBe(true);
+    if (!resumed.ok) return;
+
+    expect(observedDecisions).toEqual([null, 'continue', 'continue']);
+    expect(resumed.value.time).toEqual({ year: 2027, month: 10 });
+  });
+
   it('rejects hard dependency cycles and plans that require a future prerequisite', () => {
     const state = createState();
     const cycle = replaceFutureSchedule(state, [
