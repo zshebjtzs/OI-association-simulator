@@ -107,6 +107,7 @@ Conceptual shape (the exact fields are defined incrementally by domain issues):
       time: GameTimeState;
       association: AssociationState;
       finance: FinanceState;
+      resources: ResourcesState;
       organization: OrganizationState;
       competition: CompetitionState;
       contests: ContestState;

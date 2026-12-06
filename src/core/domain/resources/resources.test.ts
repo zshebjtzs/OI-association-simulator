@@ -72,6 +72,24 @@ describe('non-cash resource ledger', () => {
       kind: 'personnel',
       capacityUnits: 12,
     });
+
+    expect(executeResourceCommand(created.value, {
+      type: 'resource.create-pool',
+      id: 'staff-pool',
+      kind: 'personnel',
+      name: '重复人员容量',
+      capacityUnits: 1,
+      occurredAt: '2026-12-06T01:01:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'duplicate-pool' } });
+
+    expect(executeResourceCommand(state, {
+      type: 'resource.create-pool',
+      id: 'invalid-kind',
+      kind: 'spaceship' as never,
+      name: '无效类别',
+      capacityUnits: 1,
+      occurredAt: '2026-12-06T01:00:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'invalid-pool' } });
     expect(executeResourceCommand(state, {
       type: 'resource.create-pool',
       id: 'bad-pool',
@@ -175,6 +193,26 @@ describe('non-cash resource ledger', () => {
     expect(completedResources.reservations.find((item) => item.contestInstanceId === 'completed'))
       .toMatchObject({ status: 'fulfilled' });
     expect(isValidResourceState(completedResources, completedState.contests)).toBe(true);
+
+    const degradedResources = resolveContestResourceReservations(
+      second.value.resources,
+      'completed',
+      'degraded',
+      '2027-11-20T00:00:00.000Z',
+    );
+    const degradedState = {
+      ...second.value,
+      resources: degradedResources,
+      contests: {
+        ...second.value.contests,
+        instances: second.value.contests.instances.map((item) =>
+          item.id === 'completed' ? { ...item, status: 'degraded' as const } : item,
+        ),
+      },
+    };
+    expect(degradedResources.reservations.find((item) => item.contestInstanceId === 'completed'))
+      .toMatchObject({ status: 'fulfilled' });
+    expect(isValidResourceState(degradedResources, degradedState.contests)).toBe(true);
 
     const notHeldResources = resolveContestResourceReservations(
       second.value.resources,
