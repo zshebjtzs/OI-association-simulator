@@ -29,11 +29,6 @@ const isIsoTimestamp = (value: unknown): value is string =>
 const monthIndex = (time: { readonly year: number; readonly month: number }): number =>
   time.year * 12 + time.month;
 
-const sameMonth = (
-  left: { readonly year: number; readonly month: number },
-  right: { readonly year: number; readonly month: number },
-): boolean => left.year === right.year && left.month === right.month;
-
 const compareTaskPriority = (left: ScheduledTask, right: ScheduledTask): number =>
   right.priority - left.priority || (left.id < right.id ? -1 : left.id > right.id ? 1 : 0);
 
