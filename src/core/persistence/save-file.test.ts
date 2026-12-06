@@ -99,7 +99,12 @@ describe('versioned save file', () => {
 
   it('migrates version one saves by adding an empty free timeline', () => {
     const state = createState();
-    const { timeline: _timeline, ...legacyState } = state;
+    const legacyState = {
+      meta: state.meta,
+      time: state.time,
+      association: state.association,
+      rng: state.rng,
+    };
     const legacySave = {
       schemaVersion: 1,
       savedAt: '2026-12-06T01:00:00.000Z',
