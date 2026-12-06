@@ -423,6 +423,7 @@ describe('contest lifecycle', () => {
     expect(result.organization.experienceUnits).toBe(0);
     expect(result.organization.experienceHistory).toEqual([]);
     expect(report?.experienceImpact).toBeNull();
+    expect(report?.participation).toMatchObject({ source: 'simulated', expectedDemand: 1000, minimumDemand: 800, maximumDemand: 1200, registeredParticipants: null });
     expect(report?.riskAssessment).toBeNull();
     expect(report?.externalImpact).toMatchObject({ recognitionValue: -2, opportunityGenerated: false });
     expect(result.organization.externalRecognitionHistory).toMatchObject([{ outcome: 'not-held', value: -2, qualityScore: null }]);
@@ -481,6 +482,22 @@ describe('contest lifecycle', () => {
     });
     expect(report?.notes.some((note) => note.kind === 'inference')).toBe(true);
     expect(createSaveFile(result, '2026-12-06T01:07:00.000Z').ok).toBe(true);
+  });
+
+  it('freezes demand rules and records a bounded, deterministic registration count', () => {
+    const scheduled = createContest(startProblemSetting(createProblemSetting(createState())), false);
+    const instance = scheduled.contests.instances[0]!;
+    expect(instance.definitionSnapshot.demandRules).toEqual({ expectedParticipants: 1000, maxDeviation: 200 });
+    expect(instance.definitionSnapshot.demandRules).not.toBe(noipContestDefinition.demandRules);
+
+    const first = advance(prepareNoip(), 6);
+    const second = advance(prepareNoip(), 6);
+    const participation = first.contests.reports[0]?.participation;
+    expect(participation).toMatchObject({ source: 'simulated', expectedDemand: 1000, minimumDemand: 800, maximumDemand: 1200 });
+    expect(participation?.registeredParticipants).toBeGreaterThanOrEqual(800);
+    expect(participation?.registeredParticipants).toBeLessThanOrEqual(1200);
+    expect(participation?.registeredParticipants).toBe(second.contests.reports[0]?.participation.registeredParticipants);
+    expect(first.rng).toEqual(second.rng);
   });
 
   it('produces deterministic results from the same initial state and RNG', () => {
@@ -665,10 +682,11 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(16);
+    expect(migrated.value.schemaVersion).toBe(17);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
+      participation: { source: 'historical-unavailable', registeredParticipants: null },
       riskAssessment: null,
       experienceImpact: null,
       longTermImpacts: [],
@@ -775,18 +793,20 @@ describe('contest lifecycle', () => {
   it('migrates version five contest reports without changing historical risk outcomes', () => {
     const executed = advance(prepareNoip(), 6);
     const legacyInstances = executed.contests.instances.map((instance) => {
-      const { externalImpactRules, resourceRequirements, ...legacyDefinition } = instance.definitionSnapshot;
+      const { externalImpactRules, resourceRequirements, demandRules, ...legacyDefinition } = instance.definitionSnapshot;
       const { riskReductionPerUnit, maxRiskReduction, ...experienceRules } = legacyDefinition.experienceRules;
       void externalImpactRules;
       void resourceRequirements;
+      void demandRules;
       void riskReductionPerUnit;
       void maxRiskReduction;
       return { ...instance, definitionSnapshot: { ...legacyDefinition, experienceRules } };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { externalImpact, financialSettlementId, ...legacyReport } = report;
+      const { externalImpact, financialSettlementId, participation, ...legacyReport } = report;
       void externalImpact;
       void financialSettlementId;
+      void participation;
       const longTermImpacts = report.longTermImpacts.filter((impact) => impact.category === 'organizational-experience');
       if (report.riskAssessment === null) return { ...legacyReport, longTermImpacts };
       const { applicableExperienceUnits, experienceRiskMultiplier, ...riskAssessment } = report.riskAssessment;
@@ -814,7 +834,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(16);
+    expect(migrated.value.schemaVersion).toBe(17);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
@@ -961,7 +981,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(16);
+    expect(migrated.value.schemaVersion).toBe(17);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.resourceRequirements).toEqual([]);
   });
 
@@ -991,9 +1011,20 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(16);
+    expect(migrated.value.schemaVersion).toBe(17);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]?.financialSettlementId).toBeNull();
+  });
+
+  it('rejects invalid demand rules and does not fabricate registrations for a not-held contest', () => {
+    expect(isValidContestDefinition({ ...noipContestDefinition, demandRules: { expectedParticipants: 1000.5, maxDeviation: 20 } })).toBe(false);
+    expect(isValidContestDefinition({ ...noipContestDefinition, demandRules: { expectedParticipants: 999_900, maxDeviation: 200 } })).toBe(false);
+    const unready = createContest(startProblemSetting(createProblemSetting(createState(), 2)), false);
+    const prepared = advance(advance(unready, 3), 4);
+    const rngBeforeExecution = prepared.rng;
+    const result = advance(prepared, 5);
+    expect(result.contests.reports[0]?.participation).toMatchObject({ source: 'simulated', expectedDemand: 1000, minimumDemand: 800, maximumDemand: 1200, registeredParticipants: null });
+    expect(result.rng).toEqual(rngBeforeExecution);
   });
 
 });
