@@ -67,6 +67,29 @@ export interface ContestDemandRules {
   readonly maxDeviation: number;
 }
 
+export interface ContestOperatingCostRules {
+  readonly fixedCost: number;
+  readonly costPerParticipant: number;
+  readonly personnelServiceCostPerUnit: number;
+  readonly equipmentReservationCostPerUnit: number;
+  readonly venueReservationCostPerUnit: number;
+}
+
+export interface ContestResourceUsageAssessment {
+  readonly source: 'simulated' | 'historical-unavailable';
+  readonly participants: number | null;
+  readonly reservationUnits: Readonly<Record<'personnel' | 'equipment' | 'venue', number>>;
+  readonly staffingServiceUnits: number;
+  readonly costBreakdown: Readonly<{
+    fixed: number;
+    participation: number;
+    personnel: number;
+    equipment: number;
+    venue: number;
+    total: number;
+  }>;
+}
+
 export interface ContestStaffingAssignment {
   readonly personnelId: string;
   readonly role: import('../organization/types').ContestPersonnelRole;
@@ -80,6 +103,7 @@ export interface ContestDefinition {
   readonly calendarEntryId: string;
   readonly resourceRequirements: readonly ContestResourceRequirement[];
   readonly demandRules: ContestDemandRules;
+  readonly operatingCostRules: ContestOperatingCostRules;
   readonly evaluationDimensions: readonly ContestEvaluationDimensionDefinition[];
   readonly riskRules: ContestRiskRules;
   readonly experienceRules: ContestExperienceRules;
@@ -215,6 +239,7 @@ export interface ContestPostmortemReport {
   readonly problemSettingSnapshot: ProblemSettingSnapshot | null;
   readonly performance: ContestPerformance;
   readonly participation: ContestParticipationResult;
+  readonly resourceUsage: ContestResourceUsageAssessment | null;
   readonly qualityAssessment: ContestQualityAssessment | null;
   readonly riskAssessment: ContestRiskAssessment | null;
   readonly experienceImpact: ContestExperienceImpact | null;
