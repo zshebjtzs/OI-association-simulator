@@ -241,15 +241,22 @@ export const executeContestInstance = (
   const project = state.competition.problemSettingProjects.find(
     (item) => item.id === instance.problemSettingProjectId,
   );
+  if (!project) {
+    return err({ code: 'problem-setting-not-found', message: 'The linked problem-setting project no longer exists.' });
+  }
+  if (project.competitionId !== definition.id) {
+    return err({ code: 'problem-setting-mismatch', message: 'The linked problem-setting project belongs to another competition.' });
+  }
+  if (project.status === 'ready' && project.result === null) {
+    return err({ code: 'invalid-instance-state', message: 'A ready problem-setting project must contain a result.' });
+  }
+
   const reportId = `contest-report:${instance.id}`;
   if (state.contests.reports.some((report) => report.id === reportId)) {
     return err({ code: 'invalid-instance-state', message: 'A postmortem report already exists for this contest instance.' });
   }
 
-  const isExecutable = project !== undefined &&
-    project.competitionId === definition.id &&
-    project.status === 'ready' &&
-    project.result !== null;
+  const isExecutable = project.status === 'ready' && project.result !== null;
 
   let status: 'completed' | 'degraded' | 'not-held';
   let snapshot: ProblemSettingSnapshot | null = null;
@@ -257,7 +264,7 @@ export const executeContestInstance = (
   let issueCodes: string[] = [];
   const notes: ContestPostmortemReport['notes'][number][] = [];
 
-  if (!isExecutable || !project) {
+  if (!isExecutable) {
     status = 'not-held';
     issueCodes = ['problem-setting-not-ready'];
     notes.push({
@@ -311,7 +318,7 @@ export const executeContestInstance = (
     definitionId: instance.definitionId,
     generatedAt: occurredAt,
     problemSettingProjectId: instance.problemSettingProjectId,
-    problemSettingStatus: project?.status ?? null,
+    problemSettingStatus: project.status,
     problemSettingSnapshot: snapshot,
     performance,
     qualityAssessment,
