@@ -195,6 +195,8 @@ export const isValidOrganizationStateV7 = (value: unknown): boolean => {
       !isDenseArray(value.cooperationOpportunities) || !value.cooperationOpportunities.every(isCooperationOpportunityV7)) return false;
   return isValidOrganizationState({
     ...value,
+    personnelServiceProfiles: isDenseArray(value.personnel) ? value.personnel.map((person) => ({ personnelId: (person as PersonnelMember).id, contestSupportCapacityUnits: 0 })) : [],
+    personnelAvailabilityOverrides: [],
     cooperationOpportunities: value.cooperationOpportunities.map((item) =>
       isRecord(item) ? { ...item, decidedAt: null, resolvedAt: null } : item,
     ),
@@ -209,6 +211,8 @@ export const isValidOrganizationStateV8 = (value: unknown): boolean => {
       !isDenseArray(value.cooperationOpportunities) || !value.cooperationOpportunities.every(isCooperationOpportunityV8)) return false;
   return isValidOrganizationState({
     ...value,
+    personnelServiceProfiles: isDenseArray(value.personnel) ? value.personnel.map((person) => ({ personnelId: (person as PersonnelMember).id, contestSupportCapacityUnits: 0 })) : [],
+    personnelAvailabilityOverrides: [],
     cooperationOpportunities: value.cooperationOpportunities.map((item) =>
       isRecord(item) ? { ...item, resolvedAt: null } : item,
     ),
