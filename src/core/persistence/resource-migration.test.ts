@@ -24,8 +24,8 @@ describe('resource ledger save migration', () => {
 
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(13);
-    expect(migrated.value.gameState.resources).toEqual({ pools: [], reservations: [] });
+    expect(migrated.value.schemaVersion).toBe(14);
+    expect(migrated.value.gameState.resources).toEqual({ pools: [], reservations: [], capacityOverrides: [] });
   });
   it('migrates v12 saves by adding an empty requirement list to historical contest snapshots', () => {
     const created = createNewGame({
@@ -38,15 +38,49 @@ describe('resource ledger save migration', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
+    const { capacityOverrides, ...legacyResources } = created.value.resources;
+    void capacityOverrides;
+    const legacyGameState = { ...created.value, resources: legacyResources };
     const migrated = migrateSaveFile({
       schemaVersion: 12,
       savedAt: '2026-12-06T01:00:00.000Z',
-      gameState: created.value,
+      gameState: legacyGameState,
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(13);
-    expect(migrated.value.gameState.resources).toEqual({ pools: [], reservations: [] });
+    expect(migrated.value.schemaVersion).toBe(14);
+    expect(migrated.value.gameState.resources).toEqual({ pools: [], reservations: [], capacityOverrides: [] });
+  });
+
+  it('migrates v13 resource pools without changing historical capacity or reservations', () => {
+    const created = createNewGame({
+      id: 'resource-v13-migration',
+      createdAt: '2026-12-06T00:00:00.000Z',
+      initialTime: { year: 2027, month: 9 },
+      associationName: '资源池迁移测试协会',
+      rngSeed: 20261206,
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const pool = {
+      id: 'historical-venue', kind: 'venue' as const, name: '历史场地容量',
+      capacityUnits: 7, createdAt: '2026-12-06T01:00:00.000Z',
+    };
+    const legacyGameState = {
+      ...created.value,
+      resources: { pools: [pool], reservations: [] },
+    };
+    const migrated = migrateSaveFile({
+      schemaVersion: 13,
+      savedAt: '2026-12-06T02:00:00.000Z',
+      gameState: legacyGameState,
+    });
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(14);
+    expect(migrated.value.gameState.resources).toEqual({
+      pools: [pool], reservations: [], capacityOverrides: [],
+    });
   });
 
 });
