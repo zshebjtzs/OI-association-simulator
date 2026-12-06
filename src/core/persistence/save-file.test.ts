@@ -129,7 +129,13 @@ describe('versioned save file', () => {
 
   it('migrates version two saves by adding empty organization and competition state', () => {
     const state = createState();
-    const { organization: _organization, competition: _competition, ...versionTwoState } = state;
+    const versionTwoState = {
+      meta: state.meta,
+      time: state.time,
+      timeline: state.timeline,
+      association: state.association,
+      rng: state.rng,
+    };
     const versionTwoSave = {
       schemaVersion: 2,
       savedAt: '2026-12-06T01:00:00.000Z',
