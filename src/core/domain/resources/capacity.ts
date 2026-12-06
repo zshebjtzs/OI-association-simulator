@@ -19,6 +19,7 @@ export const getConfiguredResourceKindCapacity = (resources: ResourcesState, kin
 
 export const getPersonnelResourceCapacity = (resources: ResourcesState, organization: OrganizationState, time: GameTime): number => {
   const configuredCapacity = getConfiguredResourceKindCapacity(resources, 'personnel', time);
+  if (!Number.isSafeInteger(configuredCapacity)) return 0;
   if (resources.personnelSupplyMode === 'manual') return configuredCapacity;
   return Math.min(configuredCapacity, getPersonnelCapacityForMonth(organization, time).totalCapacityUnits);
 };
@@ -32,7 +33,7 @@ export const getPersonnelResourceReservedUnits = (resources: ResourcesState, con
     return contest?.scheduledAt.year === time.year && contest.scheduledAt.month === time.month;
   }).reduce((total, reservation) => total + reservation.units, 0);
 
-export const hasPersonnelResourceSupplyShortfall = (resources: ResourcesState, organization: OrganizationState, contests: ContestState): boolean => {
+export const hasPersonnelResourceSupplyShortfall = (resources: ResourcesState, organization: OrganizationState, contests: ContestState, currentTime: GameTime): boolean => {
   if (resources.personnelSupplyMode !== 'organization') return false;
   const months = new Map<string, GameTime>();
   for (const reservation of resources.reservations) {
@@ -40,7 +41,7 @@ export const hasPersonnelResourceSupplyShortfall = (resources: ResourcesState, o
     const pool = resources.pools.find((item) => item.id === reservation.resourcePoolId);
     if (pool?.kind !== 'personnel') continue;
     const contest = contests.instances.find((item) => item.id === reservation.contestInstanceId);
-    if (contest) months.set(`${contest.scheduledAt.year}-${contest.scheduledAt.month}`, contest.scheduledAt);
+    if (contest && contest.scheduledAt.year * 12 + contest.scheduledAt.month >= currentTime.year * 12 + currentTime.month) months.set(`${contest.scheduledAt.year}-${contest.scheduledAt.month}`, contest.scheduledAt);
   }
   return [...months.values()].some((time) =>
     getPersonnelResourceReservedUnits(resources, contests, time) > getPersonnelResourceCapacity(resources, organization, time),

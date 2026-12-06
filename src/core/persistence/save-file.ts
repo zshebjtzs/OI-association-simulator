@@ -680,7 +680,7 @@ export const isValidGameState = (value: unknown): value is GameState => {
     !isValidFinanceState(value.finance) ||
     !isValidContestState(value.contests) ||
     !isValidOrganizationState(value.organization) ||
-    !isValidResourceState(value.resources, value.contests, value.organization) ||
+    !isValidResourceState(value.resources, value.contests, value.organization, value.time as GameTime) ||
     !isValidCompetitionState(value.competition)
   ) {
     return false;

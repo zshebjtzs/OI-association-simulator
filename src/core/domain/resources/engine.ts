@@ -93,7 +93,7 @@ export const setPersonnelSupplyMode = (state: GameState, input: SetPersonnelSupp
   if (!isIsoTimestamp(occurredAt)) return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
   if (input.mode !== 'manual' && input.mode !== 'organization') return err({ code: 'invalid-personnel-supply-mode', message: 'Personnel supply mode must be manual or organization.' });
   const resources = { ...state.resources, personnelSupplyMode: input.mode };
-  if (hasPersonnelResourceSupplyShortfall(resources, state.organization, state.contests)) {
+  if (hasPersonnelResourceSupplyShortfall(resources, state.organization, state.contests, state.time)) {
     return err({ code: 'insufficient-capacity', message: 'Existing personnel reservations exceed organizational supply for at least one month.' });
   }
   return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources });
