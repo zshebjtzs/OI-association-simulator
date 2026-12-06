@@ -2,7 +2,7 @@ import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
 import { isValidGameTime, type GameTime } from '../shared/game-time';
 import type { ResourceKind, ResourcesState } from './types';
-import { getResourcePoolCapacity } from './capacity';
+import { getPersonnelResourceCapacity, getPersonnelResourceReservedUnits, hasPersonnelResourceSupplyShortfall, getResourcePoolCapacity } from './capacity';
 
 export type ResourceError =
   | { readonly code: 'invalid-timestamp'; readonly message: string }
@@ -19,7 +19,8 @@ export type ResourceError =
   | { readonly code: 'capacity-change-in-past'; readonly message: string }
   | { readonly code: 'capacity-change-time-reversed'; readonly message: string }
   | { readonly code: 'reservation-not-found'; readonly message: string }
-  | { readonly code: 'reservation-not-releasable'; readonly message: string };
+  | { readonly code: 'reservation-not-releasable'; readonly message: string }
+  | { readonly code: 'invalid-personnel-supply-mode'; readonly message: string };
 
 export interface CreateResourcePoolInput {
   readonly id: string;
@@ -27,6 +28,8 @@ export interface CreateResourcePoolInput {
   readonly name: string;
   readonly capacityUnits: number;
 }
+
+export interface SetPersonnelSupplyModeInput { readonly mode: 'manual' | 'organization'; }
 
 export interface SetMonthlyResourceCapacityInput {
   readonly resourcePoolId: string;
@@ -86,6 +89,16 @@ export const createResourcePool = (
   });
 };
 
+export const setPersonnelSupplyMode = (state: GameState, input: SetPersonnelSupplyModeInput, occurredAt: string): Result<GameState, ResourceError> => {
+  if (!isIsoTimestamp(occurredAt)) return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
+  if (input.mode !== 'manual' && input.mode !== 'organization') return err({ code: 'invalid-personnel-supply-mode', message: 'Personnel supply mode must be manual or organization.' });
+  const resources = { ...state.resources, personnelSupplyMode: input.mode };
+  if (hasPersonnelResourceSupplyShortfall(resources, state.organization, state.contests, state.time)) {
+    return err({ code: 'insufficient-capacity', message: 'Existing personnel reservations exceed organizational supply for at least one month.' });
+  }
+  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources });
+};
+
 export const setMonthlyResourceCapacity = (
   state: GameState,
   input: SetMonthlyResourceCapacityInput,
@@ -140,15 +153,18 @@ export const setMonthlyResourceCapacity = (
     updatedAt: occurredAt,
   };
   const capacityOverrides = existing
-    ? state.resources.capacityOverrides.map((item) =>
-        item === existing ? override : item,
-      )
+    ? state.resources.capacityOverrides.map((item) => item === existing ? override : item)
     : [...state.resources.capacityOverrides, override];
+  const nextResources = { ...state.resources, capacityOverrides };
+  if (pool.kind === 'personnel' && nextResources.personnelSupplyMode === 'organization' &&
+      getPersonnelResourceReservedUnits(nextResources, state.contests, input.effectiveAt) > getPersonnelResourceCapacity(nextResources, state.organization, input.effectiveAt)) {
+    return err({ code: 'insufficient-capacity', message: 'The updated personnel pool capacity would put total personnel reservations above organizational supply.' });
+  }
 
   return ok({
     ...state,
     meta: { ...state.meta, updatedAt: occurredAt },
-    resources: { ...state.resources, capacityOverrides },
+    resources: nextResources,
   });
 };
 
@@ -207,6 +223,10 @@ export const reserveResourceForContest = (
     return err({ code: 'insufficient-capacity', message: 'The requested reservation exceeds this pool’s capacity for the contest month.' });
   }
 
+  if (pool.kind === 'personnel' && state.resources.personnelSupplyMode === 'organization' &&
+      getPersonnelResourceReservedUnits(state.resources, state.contests, contest.scheduledAt) + input.units > getPersonnelResourceCapacity(state.resources, state.organization, contest.scheduledAt)) {
+    return err({ code: 'insufficient-capacity', message: 'The requested reservation exceeds total organizational personnel supply for the contest month.' });
+  }
   return ok({
     ...state,
     meta: { ...state.meta, updatedAt: occurredAt },

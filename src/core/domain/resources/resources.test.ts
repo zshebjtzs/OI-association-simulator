@@ -133,7 +133,7 @@ describe('non-cash resource ledger', () => {
     const otherMonth = reserve(first.value, 'reservation-c', 'contest-next-year', 2);
     expect(otherMonth.ok).toBe(true);
     if (!otherMonth.ok) return;
-    expect(isValidResourceState(otherMonth.value.resources, otherMonth.value.contests)).toBe(true);
+    expect(isValidResourceState(otherMonth.value.resources, otherMonth.value.contests, otherMonth.value.organization, otherMonth.value.time)).toBe(true);
   });
 
   it('rejects duplicate pool-contest reservations and releases capacity exactly once', () => {
@@ -206,7 +206,7 @@ describe('non-cash resource ledger', () => {
     };
     expect(completedResources.reservations.find((item) => item.contestInstanceId === 'completed'))
       .toMatchObject({ status: 'fulfilled' });
-    expect(isValidResourceState(completedResources, completedState.contests)).toBe(true);
+    expect(isValidResourceState(completedResources, completedState.contests, completedState.organization, completedState.time)).toBe(true);
 
     const degradedResources = resolveContestResourceReservations(
       second.value.resources,
@@ -226,7 +226,7 @@ describe('non-cash resource ledger', () => {
     };
     expect(degradedResources.reservations.find((item) => item.contestInstanceId === 'completed'))
       .toMatchObject({ status: 'fulfilled' });
-    expect(isValidResourceState(degradedResources, degradedState.contests)).toBe(true);
+    expect(isValidResourceState(degradedResources, degradedState.contests, degradedState.organization, degradedState.time)).toBe(true);
 
     const notHeldResources = resolveContestResourceReservations(
       second.value.resources,
@@ -246,7 +246,7 @@ describe('non-cash resource ledger', () => {
     };
     expect(notHeldResources.reservations.find((item) => item.contestInstanceId === 'not-held'))
       .toMatchObject({ status: 'released' });
-    expect(isValidResourceState(notHeldResources, notHeldState.contests)).toBe(true);
+    expect(isValidResourceState(notHeldResources, notHeldState.contests, notHeldState.organization, notHeldState.time)).toBe(true);
   });
 
   it('uses monthly capacity overrides without changing other months', () => {
@@ -270,7 +270,7 @@ describe('non-cash resource ledger', () => {
     expect(reserve(january.value, 'january-closed', 'january', 1)).toMatchObject({
       ok: false, error: { code: 'insufficient-capacity' },
     });
-    expect(isValidResourceState(january.value.resources, january.value.contests)).toBe(true);
+    expect(isValidResourceState(january.value.resources, january.value.contests, january.value.organization, january.value.time)).toBe(true);
   });
 
   it('updates a monthly override but never reduces capacity below existing usage', () => {
@@ -292,7 +292,7 @@ describe('non-cash resource ledger', () => {
       resourcePoolId: 'main-venue', year: 2027, month: 11,
       capacityUnits: 4, updatedAt: '2026-12-06T02:31:00.000Z',
     }]);
-    expect(isValidResourceState(increased.value.resources, increased.value.contests)).toBe(true);
+    expect(isValidResourceState(increased.value.resources, increased.value.contests, increased.value.organization, increased.value.time)).toBe(true);
   });
 
   it('does not count released reservations against monthly supply', () => {
@@ -309,7 +309,7 @@ describe('non-cash resource ledger', () => {
     const closed = setMonthlyCapacity(released.value, 2027, 11, 0);
     expect(closed.ok).toBe(true);
     if (!closed.ok) return;
-    expect(isValidResourceState(closed.value.resources, closed.value.contests)).toBe(true);
+    expect(isValidResourceState(closed.value.resources, closed.value.contests, closed.value.organization, closed.value.time)).toBe(true);
   });
 
   it('rejects past months, invalid capacity, missing pools, and reversed update timestamps', () => {
@@ -333,6 +333,53 @@ describe('non-cash resource ledger', () => {
     expect(setMonthlyCapacity(first.value, 2027, 11, 2, '2026-12-06T02:29:00.000Z')).toMatchObject({
       ok: false, error: { code: 'capacity-change-time-reversed' },
     });
+  });
+
+
+  it('keeps manual personnel pools independent from organization service capacity by default', () => {
+    const state = withContests(createContest('manual-a'), createContest('manual-b'));
+    const pool = executeResourceCommand(state, { type: 'resource.create-pool', id: 'staff', kind: 'personnel', name: '人员池', capacityUnits: 4, occurredAt: '2026-12-06T01:00:00.000Z' });
+    expect(pool.ok).toBe(true);
+    if (!pool.ok) return;
+    const reserved = executeResourceCommand(pool.value, { type: 'resource.reserve-for-contest', reservationId: 'manual-r', resourcePoolId: 'staff', contestInstanceId: 'manual-a', units: 4, occurredAt: '2026-12-06T02:00:00.000Z' });
+    expect(reserved.ok).toBe(true);
+    expect(pool.value.resources.personnelSupplyMode).toBe('manual');
+  });
+
+  it('limits cross-pool personnel reservations by organization supply but leaves equipment independent', () => {
+    const state = withContests(createContest('staff-a'), createContest('staff-b'), createContest('equipment'));
+    const configured = { ...state, organization: { ...state.organization, personnel: [
+      { id: 'member-a', name: '成员 A', problemSettingSkill: 90, stability: 80 },
+      { id: 'member-b', name: '成员 B', problemSettingSkill: 40, stability: 50 },
+    ], personnelServiceProfiles: [
+      { personnelId: 'member-a', contestSupportCapacityUnits: 5 },
+      { personnelId: 'member-b', contestSupportCapacityUnits: 0 },
+    ] } };
+    const a = executeResourceCommand(configured, { type: 'resource.create-pool', id: 'staff-a', kind: 'personnel', name: '人员池 A', capacityUnits: 4, occurredAt: '2026-12-06T01:00:00.000Z' });
+    expect(a.ok).toBe(true); if (!a.ok) return;
+    const b = executeResourceCommand(a.value, { type: 'resource.create-pool', id: 'staff-b', kind: 'personnel', name: '人员池 B', capacityUnits: 4, occurredAt: '2026-12-06T01:01:00.000Z' });
+    expect(b.ok).toBe(true); if (!b.ok) return;
+    const e = executeResourceCommand(b.value, { type: 'resource.create-pool', id: 'equipment', kind: 'equipment', name: '设备池', capacityUnits: 3, occurredAt: '2026-12-06T01:02:00.000Z' });
+    expect(e.ok).toBe(true); if (!e.ok) return;
+    const mode = executeResourceCommand(e.value, { type: 'resource.set-personnel-supply-mode', mode: 'organization', occurredAt: '2026-12-06T01:03:00.000Z' });
+    expect(mode.ok).toBe(true); if (!mode.ok) return;
+    const first = executeResourceCommand(mode.value, { type: 'resource.reserve-for-contest', reservationId: 'staff-r1', resourcePoolId: 'staff-a', contestInstanceId: 'staff-a', units: 3, occurredAt: '2026-12-06T02:00:00.000Z' });
+    expect(first.ok).toBe(true); if (!first.ok) return;
+    const second = executeResourceCommand(first.value, { type: 'resource.reserve-for-contest', reservationId: 'staff-r2', resourcePoolId: 'staff-b', contestInstanceId: 'staff-b', units: 2, occurredAt: '2026-12-06T02:01:00.000Z' });
+    expect(second.ok).toBe(true); if (!second.ok) return;
+    expect(executeResourceCommand(second.value, { type: 'resource.reserve-for-contest', reservationId: 'staff-r3', resourcePoolId: 'staff-b', contestInstanceId: 'equipment', units: 1, occurredAt: '2026-12-06T02:02:00.000Z' })).toMatchObject({ ok: false, error: { code: 'insufficient-capacity' } });
+    const equipmentReservation = executeResourceCommand(second.value, { type: 'resource.reserve-for-contest', reservationId: 'equipment-r', resourcePoolId: 'equipment', contestInstanceId: 'equipment', units: 3, occurredAt: '2026-12-06T02:03:00.000Z' });
+    expect(equipmentReservation.ok).toBe(true); if (!equipmentReservation.ok) return;
+    expect(isValidResourceState(equipmentReservation.value.resources, equipmentReservation.value.contests, equipmentReservation.value.organization, equipmentReservation.value.time)).toBe(true);
+  });
+
+  it('rejects organization mode when it would invalidate existing personnel reservations', () => {
+    const state = withContests(createContest('reserved-contest'));
+    const pool = executeResourceCommand(state, { type: 'resource.create-pool', id: 'staff', kind: 'personnel', name: '人员池', capacityUnits: 4, occurredAt: '2026-12-06T01:00:00.000Z' });
+    expect(pool.ok).toBe(true); if (!pool.ok) return;
+    const reserved = executeResourceCommand(pool.value, { type: 'resource.reserve-for-contest', reservationId: 'staff-r', resourcePoolId: 'staff', contestInstanceId: 'reserved-contest', units: 3, occurredAt: '2026-12-06T02:00:00.000Z' });
+    expect(reserved.ok).toBe(true); if (!reserved.ok) return;
+    expect(executeResourceCommand(reserved.value, { type: 'resource.set-personnel-supply-mode', mode: 'organization', occurredAt: '2026-12-06T03:00:00.000Z' })).toMatchObject({ ok: false, error: { code: 'insufficient-capacity' } });
   });
 
   it('rejects player resource commands while the monthly engine is resolving', () => {

@@ -1,7 +1,8 @@
 import type { ContestState } from '../contest/types';
-import { isValidGameTime } from '../shared/game-time';
+import { isValidGameTime, type GameTime } from '../shared/game-time';
 import type { ResourceCapacityOverride, ResourcePool, ResourcesState, ResourceReservation } from './types';
-import { getResourcePoolCapacity } from './capacity';
+import { getPersonnelResourceCapacity, getPersonnelResourceReservedUnits, getResourcePoolCapacity } from './capacity';
+import type { OrganizationState } from '../organization/types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -67,10 +68,13 @@ const isResourceReservation = (value: unknown): value is ResourceReservation =>
 export const isValidResourceState = (
   value: unknown,
   contests: ContestState,
+  organization: OrganizationState,
+  currentTime: GameTime,
 ): value is ResourcesState => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ['pools', 'reservations', 'capacityOverrides']) ||
+    !hasExactKeys(value, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides']) ||
+    (value.personnelSupplyMode !== 'manual' && value.personnelSupplyMode !== 'organization') ||
     !isDenseArray(value.pools) ||
     !value.pools.every(isResourcePool) ||
     !isDenseArray(value.reservations) ||
@@ -118,5 +122,18 @@ export const isValidResourceState = (
     }
   }
 
+  if (value.personnelSupplyMode === 'organization' && organization !== undefined) {
+    const months = new Map<string, { readonly year: number; readonly month: number }>();
+    for (const reservation of reservations) {
+      if (reservation.status === 'released') continue;
+      const pool = pools.find((item) => item.id === reservation.resourcePoolId);
+      if (pool?.kind !== 'personnel') continue;
+      const contest = contests.instances.find((item) => item.id === reservation.contestInstanceId);
+      if (contest && (contest.scheduledAt.year * 12 + contest.scheduledAt.month >= currentTime.year * 12 + currentTime.month)) months.set(`${contest.scheduledAt.year}-${contest.scheduledAt.month}`, contest.scheduledAt);
+    }
+    for (const time of months.values()) {
+      if (getPersonnelResourceReservedUnits(value as unknown as ResourcesState, contests, time) > getPersonnelResourceCapacity(value as unknown as ResourcesState, organization, time)) return false;
+    }
+  }
   return true;
 };
