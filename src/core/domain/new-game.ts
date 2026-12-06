@@ -37,6 +37,10 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
     return err({ code: 'invalid-time', message: 'Initial game time must contain a valid year and month.' });
   }
 
+  if (options.initialPersonnel !== undefined && !Array.isArray(options.initialPersonnel)) {
+    return err({ code: 'invalid-initial-personnel', message: 'Initial personnel data must be an array.' });
+  }
+
   const initialOrganization = createInitialOrganizationState(options.initialPersonnel ?? []);
   if (!isValidOrganizationState(initialOrganization)) {
     return err({ code: 'invalid-initial-personnel', message: 'Initial personnel data is invalid.' });
