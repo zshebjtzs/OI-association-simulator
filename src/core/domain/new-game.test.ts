@@ -21,6 +21,32 @@ describe('createNewGame', () => {
     expect(result.value.association.name).toBe('新 OI 协会');
     expect(result.value.rng.seed).toBe(123456);
     expect(result.value.timeline.phase).toBe('free');
+    expect(result.value.organization.personnel).toEqual([]);
+    expect(result.value.competition.problemSettingProjects).toEqual([]);
+  });
+
+  it('accepts scenario-provided personnel and rejects malformed initial rosters', () => {
+    const withPersonnel = createNewGame({
+      ...validOptions,
+      initialPersonnel: [{
+        id: 'setter-1',
+        name: '出题人',
+        problemSettingSkill: 75,
+        stability: 82,
+      }],
+    });
+    expect(withPersonnel.ok).toBe(true);
+    if (withPersonnel.ok) expect(withPersonnel.value.organization.personnel).toHaveLength(1);
+
+    expect(createNewGame({
+      ...validOptions,
+      initialPersonnel: [{
+        id: 'invalid',
+        name: '无效人员',
+        problemSettingSkill: 120,
+        stability: 50,
+      }],
+    }).ok).toBe(false);
   });
 
   it('rejects invalid initial time and empty association names', () => {
