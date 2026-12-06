@@ -193,8 +193,9 @@ export const createProblemSettingProject = (
   ) {
     return err({ code: 'invalid-project', message: 'Problem-setting project details are invalid.' });
   }
-  if (state.competition.problemSettingProjects.some((project) => project.id === input.id)) {
-    return err({ code: 'duplicate-project', message: `Problem-setting project "${input.id}" already exists.` });
+  const projectId = input.id.trim();
+  if (state.competition.problemSettingProjects.some((project) => project.id === projectId)) {
+    return err({ code: 'duplicate-project', message: `Problem-setting project "${projectId}" already exists.` });
   }
   if (
     !Array.isArray(input.teamMemberIds) ||
@@ -206,6 +207,10 @@ export const createProblemSettingProject = (
   }
 
   const normalizedMemberIds = input.teamMemberIds.map((id) => id.trim());
+  if (new Set(normalizedMemberIds).size !== normalizedMemberIds.length) {
+    return err({ code: 'invalid-team', message: 'Team member IDs must remain unique after normalization.' });
+  }
+
   const personnelIds = new Set(state.organization.personnel.map((person) => person.id));
   if (normalizedMemberIds.some((id) => !personnelIds.has(id))) {
     return err({ code: 'missing-personnel', message: 'Every team member must exist in the organization roster.' });
@@ -218,7 +223,7 @@ export const createProblemSettingProject = (
   }
 
   const project: ProblemSettingProject = {
-    id: input.id.trim(),
+    id: projectId,
     competitionId: input.competitionId.trim(),
     title: input.title.trim(),
     teamMemberIds: normalizedMemberIds,
