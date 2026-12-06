@@ -3,6 +3,8 @@ import { createProblemSettingTaskExecutor } from '../../../application/tasks/pro
 import { createNewGame } from '../../new-game';
 import type { GameState } from '../../game-state';
 import { advanceMonth } from '../../time/engine';
+import { replaceFutureSchedule } from '../../time/schedule';
+import { createSaveFile, deserializeSaveFile, serializeSaveFile } from '../../../persistence/save-file';
 import {
   correctProblemDefect,
   createProblemSettingProject,
@@ -127,7 +129,25 @@ describe('problem setting and quality control', () => {
     expect(started.value.timeline.scheduledTasks).toHaveLength(1);
     expect(started.value.timeline.scheduledTasks[0]?.kind).toBe('system.problem-setting.complete');
 
-    const completed = finishPreparation(started.value);
+    const replanned = replaceFutureSchedule(started.value, [{
+      id: 'player-task-1',
+      due: { year: 2027, month: 12 },
+      kind: 'player.custom',
+      priority: 0,
+      dependencies: [],
+      payload: { note: 'future plan' },
+    }], '2026-12-06T01:02:00.000Z');
+    expect(replanned.ok).toBe(true);
+    if (!replanned.ok) return;
+    expect(replanned.value.timeline.scheduledTasks.map((task) => task.id)).toEqual([
+      'problem-setting:problem-set-001',
+      'player-task-1',
+    ]);
+
+    const workingSave = createSaveFile(replanned.value, '2026-12-06T01:02:30.000Z');
+    expect(workingSave.ok).toBe(true);
+
+    const completed = finishPreparation(replanned.value);
     expect(completed.time).toEqual({ year: 2027, month: 12 });
     expect(completed.competition.problemSettingProjects[0]?.status).toBe('awaiting-verification');
     expect(completed.competition.problemSettingProjects[0]?.result?.qualityScore).toBe(83);
@@ -136,6 +156,15 @@ describe('problem setting and quality control', () => {
       medium: 50,
       hard: 20,
     });
+
+    const completedSave = createSaveFile(completed, '2026-12-06T01:04:00.000Z');
+    expect(completedSave.ok).toBe(true);
+    if (!completedSave.ok) return;
+    const serialized = serializeSaveFile(completedSave.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    const loaded = deserializeSaveFile(serialized.value);
+    expect(loaded).toEqual({ ok: true, value: completedSave.value });
   });
 
   it('produces reproducible outcomes from the same personnel, rules, and RNG state', () => {
