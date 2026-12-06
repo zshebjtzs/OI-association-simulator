@@ -271,6 +271,9 @@ const runResolution = (
 
     if (
       (execution.kind !== 'completed' && execution.kind !== 'business-failure') ||
+      typeof execution.message !== 'string' ||
+      (execution.kind === 'business-failure' &&
+        (typeof execution.code !== 'string' || execution.code.trim().length === 0)) ||
       !execution.nextState ||
       !execution.nextState.meta ||
       !execution.nextState.time ||
