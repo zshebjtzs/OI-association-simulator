@@ -9,6 +9,7 @@ import type {
   ContestQualityDimension,
   ContestState,
   ProblemSettingSnapshot,
+  ContestRiskAssessment,
 } from './types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -45,6 +46,48 @@ const evaluationSources = [
   'defect-exposure',
 ] as const;
 
+const isSeverityProbabilityRecord = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, ['low', 'medium', 'high']) &&
+  ['low', 'medium', 'high'].every((key) =>
+    typeof value[key] === 'number' && Number.isFinite(value[key]) &&
+    (value[key] as number) >= 0 && (value[key] as number) <= 1,
+  );
+
+const isSeverityImpactRecord = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, ['low', 'medium', 'high']) &&
+  ['low', 'medium', 'high'].every((key) =>
+    typeof value[key] === 'number' && Number.isFinite(value[key]) &&
+    (value[key] as number) >= 0 && (value[key] as number) <= 1000,
+  );
+
+const isValidRiskRules = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, ['probabilityBySeverity', 'verifiedMultiplier', 'skippedMultiplier', 'impactBySeverity']) &&
+  isSeverityProbabilityRecord(value.probabilityBySeverity) &&
+  isSeverityImpactRecord(value.impactBySeverity) &&
+  typeof value.verifiedMultiplier === 'number' && Number.isFinite(value.verifiedMultiplier) &&
+  value.verifiedMultiplier >= 0 && value.verifiedMultiplier <= 1 &&
+  typeof value.skippedMultiplier === 'number' && Number.isFinite(value.skippedMultiplier) &&
+  value.skippedMultiplier >= 1 && value.skippedMultiplier <= 2;
+
+const isValidExperienceRules = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, [
+    'baseUnits', 'scale', 'scaleWeight', 'complexityWeight', 'qualityWeight',
+    'completedMultiplier', 'degradedMultiplier',
+  ]) &&
+  ['baseUnits', 'scaleWeight', 'complexityWeight', 'qualityWeight'].every((key) =>
+    typeof value[key] === 'number' && Number.isFinite(value[key] as number) &&
+    (value[key] as number) >= 0 && (value[key] as number) <= 1000,
+  ) &&
+  typeof value.scale === 'number' && Number.isFinite(value.scale) && value.scale >= 1 && value.scale <= 10 &&
+  typeof value.completedMultiplier === 'number' && Number.isFinite(value.completedMultiplier) &&
+  value.completedMultiplier >= 0 && value.completedMultiplier <= 2 &&
+  typeof value.degradedMultiplier === 'number' && Number.isFinite(value.degradedMultiplier) &&
+  value.degradedMultiplier >= 0 && value.degradedMultiplier <= 2;
+
 const isEvaluationDimensionDefinition = (
   value: unknown,
 ): value is ContestEvaluationDimensionDefinition =>
@@ -57,10 +100,14 @@ const isEvaluationDimensionDefinition = (
 export const isValidContestDefinition = (value: unknown): value is ContestDefinition => {
   if (
     !isRecord(value) ||
-    !hasExactKeys(value, ['id', 'name', 'calendarEntryId', 'evaluationDimensions']) ||
+    !hasExactKeys(value, [
+      'id', 'name', 'calendarEntryId', 'evaluationDimensions', 'riskRules', 'experienceRules',
+    ]) ||
     !isNonEmptyString(value.id) ||
     !isNonEmptyString(value.name) ||
     !isNonEmptyString(value.calendarEntryId) ||
+    !isValidRiskRules(value.riskRules) ||
+    !isValidExperienceRules(value.experienceRules) ||
     !isDenseArray(value.evaluationDimensions) ||
     value.evaluationDimensions.length < 2 ||
     !value.evaluationDimensions.every(isEvaluationDimensionDefinition)
@@ -228,6 +275,48 @@ const isQualityAssessment = (value: unknown): value is ContestQualityAssessment 
   return new Set(dimensions.map((dimension) => dimension.id)).size === dimensions.length;
 };
 
+const isRiskAssessment = (value: unknown): value is ContestRiskAssessment => {
+  if (
+    !isRecord(value) ||
+    !hasExactKeys(value, ['evaluations', 'actualIncidents', 'potentialDefectCount', 'unexposedDefectCount', 'totalImpact']) ||
+    !isDenseArray(value.evaluations) ||
+    !isDenseArray(value.actualIncidents) ||
+    typeof value.potentialDefectCount !== 'number' || !Number.isSafeInteger(value.potentialDefectCount) || value.potentialDefectCount < 0 ||
+    typeof value.unexposedDefectCount !== 'number' || !Number.isSafeInteger(value.unexposedDefectCount) || value.unexposedDefectCount < 0 ||
+    value.unexposedDefectCount > value.potentialDefectCount ||
+    typeof value.totalImpact !== 'number' || !Number.isFinite(value.totalImpact) || value.totalImpact < 0
+  ) return false;
+
+  const validEvaluation = (entry: unknown): boolean =>
+    isRecord(entry) &&
+    hasExactKeys(entry, ['defectId', 'defectType', 'severity', 'sourceStatus', 'probability', 'outcome']) &&
+    isNonEmptyString(entry.defectId) &&
+    ['data', 'statement', 'difficulty', 'quality'].includes(String(entry.defectType)) &&
+    ['low', 'medium', 'high'].includes(String(entry.severity)) &&
+    ['latent', 'discovered', 'fixed'].includes(String(entry.sourceStatus)) &&
+    typeof entry.probability === 'number' && Number.isFinite(entry.probability) &&
+    entry.probability >= 0 && entry.probability <= 1 &&
+    ['prevented', 'occurred', 'not-occurred'].includes(String(entry.outcome));
+  const validIncident = (entry: unknown): boolean =>
+    isRecord(entry) &&
+    hasExactKeys(entry, ['id', 'defectId', 'defectType', 'severity', 'impact']) &&
+    isNonEmptyString(entry.id) && isNonEmptyString(entry.defectId) &&
+    ['data', 'statement', 'difficulty', 'quality'].includes(String(entry.defectType)) &&
+    ['low', 'medium', 'high'].includes(String(entry.severity)) &&
+    typeof entry.impact === 'number' && Number.isFinite(entry.impact) && entry.impact >= 0;
+
+  if (!value.evaluations.every(validEvaluation) || !value.actualIncidents.every(validIncident)) return false;
+  const evaluations = value.evaluations as Array<Record<string, unknown>>;
+  const incidents = value.actualIncidents as Array<Record<string, unknown>>;
+  return new Set(evaluations.map((item) => item.defectId)).size === evaluations.length &&
+    new Set(incidents.map((item) => item.id)).size === incidents.length &&
+    incidents.every((incident) => evaluations.some((evaluation) =>
+      evaluation.defectId === incident.defectId && evaluation.outcome === 'occurred',
+    )) &&
+    incidents.length === evaluations.filter((evaluation) => evaluation.outcome === 'occurred').length &&
+    incidents.reduce((sum, incident) => sum + Number(incident.impact), 0) === value.totalImpact;
+};
+
 const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   if (
     !isRecord(value) ||
@@ -241,6 +330,8 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
       'problemSettingSnapshot',
       'performance',
       'qualityAssessment',
+      'riskAssessment',
+      'experienceImpact',
       'longTermImpacts',
       'notes',
     ]) ||
@@ -260,6 +351,16 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
     !value.performance.issueCodes.every(isNonEmptyString) ||
     new Set(value.performance.issueCodes).size !== value.performance.issueCodes.length ||
     (value.qualityAssessment !== null && !isQualityAssessment(value.qualityAssessment)) ||
+    (value.riskAssessment !== null && !isRiskAssessment(value.riskAssessment)) ||
+    (value.experienceImpact !== null && (
+      !isRecord(value.experienceImpact) ||
+      !hasExactKeys(value.experienceImpact, ['units', 'qualityScore', 'scale', 'complexity', 'outcomeMultiplier']) ||
+      typeof value.experienceImpact.units !== 'number' || !Number.isSafeInteger(value.experienceImpact.units) || value.experienceImpact.units <= 0 ||
+      typeof value.experienceImpact.qualityScore !== 'number' || !Number.isFinite(value.experienceImpact.qualityScore) || value.experienceImpact.qualityScore < 0 || value.experienceImpact.qualityScore > 100 ||
+      typeof value.experienceImpact.scale !== 'number' || !Number.isFinite(value.experienceImpact.scale) || value.experienceImpact.scale < 1 || value.experienceImpact.scale > 10 ||
+      typeof value.experienceImpact.complexity !== 'number' || !Number.isFinite(value.experienceImpact.complexity) || value.experienceImpact.complexity < 0 || value.experienceImpact.complexity > 1 ||
+      typeof value.experienceImpact.outcomeMultiplier !== 'number' || !Number.isFinite(value.experienceImpact.outcomeMultiplier) || value.experienceImpact.outcomeMultiplier < 0 || value.experienceImpact.outcomeMultiplier > 2
+    )) ||
     !isDenseArray(value.longTermImpacts) ||
     !value.longTermImpacts.every((impact: unknown) =>
       isRecord(impact) &&
@@ -286,8 +387,10 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   const hasAssessment = value.qualityAssessment !== null;
   const hasSnapshot = value.problemSettingSnapshot !== null;
   return (
-    (status === 'not-held' && !hasAssessment && !hasSnapshot && value.problemSettingStatus !== 'ready') ||
-    ((status === 'completed' || status === 'degraded') && hasAssessment && hasSnapshot && value.problemSettingStatus === 'ready')
+    (status === 'not-held' && !hasAssessment && !hasSnapshot && value.problemSettingStatus !== 'ready' &&
+      value.riskAssessment === null && value.experienceImpact === null) ||
+    ((status === 'completed' || status === 'degraded') && hasAssessment && hasSnapshot &&
+      value.problemSettingStatus === 'ready')
   );
 };
 
@@ -311,4 +414,34 @@ export const isValidContestState = (value: unknown): value is ContestState => {
     new Set(reports.map((report) => report.id)).size === reports.length &&
     new Set(reports.map((report) => report.contestInstanceId)).size === reports.length
   );
+};
+
+
+/** Validate the pre-risk schema used by version 4 save files. */
+export const isValidContestStateV4 = (value: unknown): boolean => {
+  if (!isRecord(value) || !hasExactKeys(value, ['instances', 'reports']) ||
+      !isDenseArray(value.instances) || !isDenseArray(value.reports)) return false;
+  const instances = value.instances.map((instance) => {
+    if (!isRecord(instance) || !isRecord(instance.definitionSnapshot)) return instance;
+    return {
+      ...instance,
+      definitionSnapshot: {
+        ...instance.definitionSnapshot,
+        riskRules: {
+          probabilityBySeverity: { low: 0.08, medium: 0.2, high: 0.4 },
+          verifiedMultiplier: 0.65,
+          skippedMultiplier: 1,
+          impactBySeverity: { low: 1, medium: 3, high: 6 },
+        },
+        experienceRules: {
+          baseUnits: 4, scale: 3, scaleWeight: 2, complexityWeight: 3,
+          qualityWeight: 5, completedMultiplier: 1, degradedMultiplier: 0.75,
+        },
+      },
+    };
+  });
+  const reports = value.reports.map((report) =>
+    isRecord(report) ? { ...report, riskAssessment: null, experienceImpact: null } : report,
+  );
+  return isValidContestState({ instances, reports });
 };
