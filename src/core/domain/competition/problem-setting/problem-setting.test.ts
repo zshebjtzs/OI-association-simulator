@@ -168,6 +168,47 @@ describe('problem setting and quality control', () => {
     expect(loaded).toEqual({ ok: true, value: completedSave.value });
   });
 
+
+  it('rejects missing personnel, duplicate team members, and invalid rules', () => {
+    const state = createState();
+    const missingMember = createProblemSettingProject(state, {
+      id: 'missing-member',
+      competitionId: 'contest',
+      title: 'missing member',
+      teamMemberIds: ['unknown-person'],
+      leaderId: 'unknown-person',
+      durationMonths: 1,
+      rules,
+    }, '2026-12-06T01:00:00.000Z');
+    expect(missingMember).toMatchObject({ ok: false, error: { code: 'missing-personnel' } });
+
+    const duplicateMember = createProblemSettingProject(state, {
+      id: 'duplicate-member',
+      competitionId: 'contest',
+      title: 'duplicate member',
+      teamMemberIds: ['setter-a', 'setter-a'],
+      leaderId: 'setter-a',
+      durationMonths: 1,
+      rules,
+    }, '2026-12-06T01:00:00.000Z');
+    expect(duplicateMember).toMatchObject({ ok: false, error: { code: 'invalid-team' } });
+
+    const invalidRules = {
+      ...rules,
+      difficulty: { ...rules.difficulty, hard: 19 },
+    };
+    const rejectedRules = createProblemSettingProject(state, {
+      id: 'invalid-rules',
+      competitionId: 'contest',
+      title: 'invalid rules',
+      teamMemberIds: ['setter-a'],
+      leaderId: 'setter-a',
+      durationMonths: 1,
+      rules: invalidRules,
+    }, '2026-12-06T01:00:00.000Z');
+    expect(rejectedRules).toMatchObject({ ok: false, error: { code: 'invalid-rules' } });
+  });
+
   it('produces reproducible outcomes from the same personnel, rules, and RNG state', () => {
     const first = finishPreparation(createStartedProject());
     const second = finishPreparation(createStartedProject());
