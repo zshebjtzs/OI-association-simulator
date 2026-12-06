@@ -43,6 +43,20 @@ const createPool = (state: GameState, capacityUnits = 3): GameState => {
   return result.value;
 };
 
+const setMonthlyCapacity = (
+  state: GameState,
+  year: number,
+  month: number,
+  capacityUnits: number,
+  occurredAt = '2026-12-06T02:30:00.000Z',
+) => executeResourceCommand(state, {
+  type: 'resource.set-monthly-capacity',
+  resourcePoolId: 'main-venue',
+  effectiveAt: { year, month },
+  capacityUnits,
+  occurredAt,
+});
+
 const reserve = (state: GameState, reservationId: string, contestInstanceId: string, units: number) =>
   executeResourceCommand(state, {
     type: 'resource.reserve-for-contest',
@@ -233,6 +247,92 @@ describe('non-cash resource ledger', () => {
     expect(notHeldResources.reservations.find((item) => item.contestInstanceId === 'not-held'))
       .toMatchObject({ status: 'released' });
     expect(isValidResourceState(notHeldResources, notHeldState.contests)).toBe(true);
+  });
+
+  it('uses monthly capacity overrides without changing other months', () => {
+    const state = createPool(withContests(
+      createContest('november'),
+      createContest('december', 2027, 12),
+      createContest('january', 2028, 1),
+    ));
+    const november = setMonthlyCapacity(state, 2027, 11, 1);
+    expect(november.ok).toBe(true);
+    if (!november.ok) return;
+    const january = setMonthlyCapacity(november.value, 2028, 1, 0, '2026-12-06T02:31:00.000Z');
+    expect(january.ok).toBe(true);
+    if (!january.ok) return;
+
+    expect(january.value.resources.capacityOverrides).toHaveLength(2);
+    expect(reserve(january.value, 'november-too-large', 'november', 2)).toMatchObject({
+      ok: false, error: { code: 'insufficient-capacity' },
+    });
+    expect(reserve(january.value, 'december-default', 'december', 3).ok).toBe(true);
+    expect(reserve(january.value, 'january-closed', 'january', 1)).toMatchObject({
+      ok: false, error: { code: 'insufficient-capacity' },
+    });
+    expect(isValidResourceState(january.value.resources, january.value.contests)).toBe(true);
+  });
+
+  it('updates a monthly override but never reduces capacity below existing usage', () => {
+    const state = createPool(withContests(createContest('contest-a')));
+    const reserved = reserve(state, 'reservation-a', 'contest-a', 2);
+    expect(reserved.ok).toBe(true);
+    if (!reserved.ok) return;
+
+    expect(setMonthlyCapacity(reserved.value, 2027, 11, 1)).toMatchObject({
+      ok: false, error: { code: 'insufficient-capacity' },
+    });
+    const exact = setMonthlyCapacity(reserved.value, 2027, 11, 2);
+    expect(exact.ok).toBe(true);
+    if (!exact.ok) return;
+    const increased = setMonthlyCapacity(exact.value, 2027, 11, 4, '2026-12-06T02:31:00.000Z');
+    expect(increased.ok).toBe(true);
+    if (!increased.ok) return;
+    expect(increased.value.resources.capacityOverrides).toEqual([{
+      resourcePoolId: 'main-venue', year: 2027, month: 11,
+      capacityUnits: 4, updatedAt: '2026-12-06T02:31:00.000Z',
+    }]);
+    expect(isValidResourceState(increased.value.resources, increased.value.contests)).toBe(true);
+  });
+
+  it('does not count released reservations against monthly supply', () => {
+    const state = createPool(withContests(createContest('contest-a'), createContest('contest-b')));
+    const reserved = reserve(state, 'reservation-a', 'contest-a', 3);
+    expect(reserved.ok).toBe(true);
+    if (!reserved.ok) return;
+    const released = executeResourceCommand(reserved.value, {
+      type: 'resource.release-reservation', reservationId: 'reservation-a',
+      occurredAt: '2026-12-06T03:00:00.000Z',
+    });
+    expect(released.ok).toBe(true);
+    if (!released.ok) return;
+    const closed = setMonthlyCapacity(released.value, 2027, 11, 0);
+    expect(closed.ok).toBe(true);
+    if (!closed.ok) return;
+    expect(isValidResourceState(closed.value.resources, closed.value.contests)).toBe(true);
+  });
+
+  it('rejects past months, invalid capacity, missing pools, and reversed update timestamps', () => {
+    const state = createPool(withContests(createContest('contest-a')));
+    expect(executeResourceCommand(state, {
+      type: 'resource.set-monthly-capacity', resourcePoolId: 'main-venue',
+      effectiveAt: { year: 2027, month: 8 }, capacityUnits: 1,
+      occurredAt: '2026-12-06T02:00:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'capacity-change-in-past' } });
+    expect(setMonthlyCapacity(state, 2027, 11, -1)).toMatchObject({
+      ok: false, error: { code: 'invalid-capacity-change' },
+    });
+    expect(executeResourceCommand(state, {
+      type: 'resource.set-monthly-capacity', resourcePoolId: 'missing',
+      effectiveAt: { year: 2027, month: 11 }, capacityUnits: 1,
+      occurredAt: '2026-12-06T02:00:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'pool-not-found' } });
+    const first = setMonthlyCapacity(state, 2027, 11, 1, '2026-12-06T02:30:00.000Z');
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(setMonthlyCapacity(first.value, 2027, 11, 2, '2026-12-06T02:29:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'capacity-change-time-reversed' },
+    });
   });
 
   it('rejects player resource commands while the monthly engine is resolving', () => {
