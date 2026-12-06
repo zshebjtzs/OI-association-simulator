@@ -314,7 +314,9 @@ describe('versioned save file', () => {
     const state = createState();
     const { personnelContestRoleProfiles, ...legacyOrganization } = state.organization;
     void personnelContestRoleProfiles;
-    const legacyState = { ...state, organization: legacyOrganization };
+    const { maintenanceAssessments, ...legacyResources } = state.resources;
+    void maintenanceAssessments;
+    const legacyState = { ...state, organization: legacyOrganization, resources: legacyResources };
     const migrated = deserializeSaveFile(JSON.stringify({ schemaVersion: 16, savedAt: '2026-12-06T01:00:00.000Z', gameState: legacyState }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
