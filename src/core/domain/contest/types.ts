@@ -39,6 +39,7 @@ export interface ContestInstance {
   readonly definitionId: string;
   readonly seasonId: string;
   readonly seasonStartYear: number;
+  readonly calendarEntryId: string;
   readonly scheduledAt: GameTime;
   readonly problemSettingProjectId: string;
   readonly status: ContestInstanceStatus;
