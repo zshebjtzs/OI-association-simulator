@@ -88,7 +88,6 @@ const selectedReport = computed(() => game.value
 const selectedFeedback = computed(() => game.value && selectedReport.value
   ? getContestBusinessFeedback(game.value, selectedReport.value.id)
   : null);
-const isFree = computed(() => game.value?.timeline.phase === 'free');
 const canAdvanceMonth = computed(() => {
   if (!game.value || game.value.timeline.phase !== 'free') return false;
   const contest = currentContest.value;
