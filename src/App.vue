@@ -178,21 +178,23 @@ function applyResult<T extends { readonly ok: boolean }>(result: T, successMessa
   commit(success.value, successMessage);
   return true;
 }
-async function loadGame(): Promise<void> {
+async function loadGame(): Promise<boolean> {
   const result = await repository.load(SAVE_SLOT);
   if (!result.ok) {
     loadError.value = true;
     saveState.value = `存档读取失败：${result.error.message}`;
-    return;
+    return false;
   }
   loadError.value = false;
   if (result.value) {
     game.value = result.value.gameState;
     syncDrafts(result.value.gameState);
     saveState.value = `已读取存档 · ${formatMonth(result.value.gameState.time)}`;
-  } else {
-    saveState.value = '尚无存档';
+    return true;
   }
+  game.value = null;
+  saveState.value = '尚无存档';
+  return false;
 }
 function startNewGame(): void {
   if ((game.value || loadError.value) && !window.confirm('开始新游戏会覆盖当前自动存档。若原存档损坏，原始数据将无法由游戏恢复。确定继续吗？')) return;
@@ -219,8 +221,8 @@ async function manualSave(): Promise<void> {
 }
 async function reloadSave(): Promise<void> {
   if (!window.confirm('重新读取自动存档将丢弃当前尚未保存的内存状态。继续吗？')) return;
-  await loadGame();
-  showMessage('已从自动存档恢复。');
+  const loaded = await loadGame();
+  showMessage(loaded ? '已从自动存档恢复。' : saveState.value, !loaded);
 }
 function createNoipPlan(): void {
   if (!game.value || !canStartNoip.value) return;
