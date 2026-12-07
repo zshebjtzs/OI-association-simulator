@@ -89,6 +89,13 @@ const selectedFeedback = computed(() => game.value && selectedReport.value
   ? getContestBusinessFeedback(game.value, selectedReport.value.id)
   : null);
 const isFree = computed(() => game.value?.timeline.phase === 'free');
+const canAdvanceMonth = computed(() => {
+  if (!game.value || game.value.timeline.phase !== 'free') return false;
+  const contest = currentContest.value;
+  const project = currentProject.value;
+  if (contest && contest.scheduledAt.year === game.value.time.year && contest.scheduledAt.month === game.value.time.month && project && project.status !== 'ready') return false;
+  return true;
+});
 const canStartNoip = computed(() => Boolean(
   game.value &&
   game.value.time.month === 9 &&
@@ -118,8 +125,15 @@ async function persist(): Promise<void> {
     ? `已自动保存 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`
     : `保存失败：${result.error.message}`;
 }
+function syncDrafts(next: GameState): void {
+  for (const person of next.organization.personnel) {
+    personnelCapacityDraft[person.id] = next.organization.personnelServiceProfiles.find((profile) => profile.personnelId === person.id)?.contestSupportCapacityUnits ?? 0;
+  }
+  for (const pool of next.resources.pools) maintenanceDraft[pool.id] = pool.monthlyMaintenanceCostPerUnit;
+}
 function commit(next: GameState, message?: string): void {
   game.value = next;
+  syncDrafts(next);
   if (message) showMessage(message);
   void persist();
 }
@@ -141,6 +155,7 @@ async function loadGame(): Promise<void> {
   }
   if (result.value) {
     game.value = result.value.gameState;
+    syncDrafts(result.value.gameState);
     saveState.value = `已读取存档 · ${formatMonth(result.value.gameState.time)}`;
   } else {
     saveState.value = '尚无存档';
@@ -294,7 +309,10 @@ function correctDiscoveredDefects(): void {
   commit(next, `已完成 ${discovered.length} 项缺陷修正。`);
 }
 function advanceMonth(): void {
-  if (!game.value) return;
+  if (!game.value || !canAdvanceMonth.value) {
+    showMessage('请先完成本月赛事所需的验题与缺陷修正，再推进时间。', true);
+    return;
+  }
   const result = executeTimeCommand(game.value, {
     type: 'time.advance-month', occurredAt: now(),
   }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
@@ -479,7 +497,7 @@ onMounted(async () => {
           <section v-if="section === 'overview'" class="view">
             <div class="view-heading">
               <div><div class="eyebrow">ASSOCIATION / DASHBOARD</div><h1>经营总览</h1><p>掌握协会当前状态，安排下一步经营行动。</p></div>
-              <button class="button button-primary" :disabled="!isFree" @click="advanceMonth">下个月 <span>→</span></button>
+              <button class="button button-primary" :disabled="!canAdvanceMonth" @click="advanceMonth">下个月 <span>→</span></button>
             </div>
             <div class="metric-grid">
               <article class="metric-card"><span>可用资金</span><strong>{{ formatMoney(currentBalance) }}</strong><small>财务账本实时余额</small></article>
