@@ -487,6 +487,7 @@ onMounted(async () => {
           <div class="date-block"><span>当前时间</span><strong>{{ formatMonth(game.time) }}</strong></div>
           <div class="status-divider"></div>
           <div class="cash-block"><span>可用资金</span><strong>{{ formatMoney(currentBalance) }}</strong></div>
+          <button class="button button-primary global-advance" :disabled="!canAdvanceMonth" @click="advanceMonth">下个月 <span>→</span></button>
           <div class="status-divider"></div>
           <div class="save-block"><span class="save-indicator"></span><small>{{ saveState }}</small></div>
           <button class="icon-button" title="手动保存" @click="manualSave">保存</button>
@@ -531,7 +532,6 @@ onMounted(async () => {
           <section v-if="section === 'overview'" class="view">
             <div class="view-heading">
               <div><div class="eyebrow">ASSOCIATION / DASHBOARD</div><h1>经营总览</h1><p>掌握协会当前状态，安排下一步经营行动。</p></div>
-              <button class="button button-primary" :disabled="!canAdvanceMonth" @click="advanceMonth">下个月 <span>→</span></button>
             </div>
             <div class="metric-grid">
               <article class="metric-card"><span>可用资金</span><strong>{{ formatMoney(currentBalance) }}</strong><small>财务账本实时余额</small></article>
