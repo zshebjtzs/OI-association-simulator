@@ -2,15 +2,19 @@
 
 一款以中国信息学竞赛生态为背景的长期经营模拟游戏。
 
-项目从一个刚刚成立的 OI 协会出发，围绕竞赛组织、人才培养、资源调度与外部环境变化展开。当前仓库处于初版工程搭建阶段，产品设计记录与工程实现分开维护。
+项目从一个刚刚成立的 OI 协会出发，围绕竞赛组织、人才培养、资源调度与外部环境变化展开。玩家负责协会层面的组织与经营决策，通过筹备赛事、推进时间、处理赛后结果，逐步建立可持续运转的竞赛生态。
 
 ## 当前状态
 
-- **阶段：** M0 — 工程初始化
+- **阶段：** 首条可玩 Vertical Slice 接入中
 - **前端：** Vue 3 + TypeScript + Vite
 - **桌面端：** Tauri 2（Windows 优先）
 - **运行原则：** 离线优先；Web 与桌面端共享前端和游戏核心
+- **当前可玩流程：** 新生协会开局 → NOIP 命题筹备 → 验题与修正 → 人员排班与资源预留 → 月度推进 → 赛事执行 → 财务结算 → 赛后经营反馈
+- **存档：** SaveFile v20；Web 端使用 LocalStorage 自动保存、手动保存和读取
 - **质量保障：** TypeScript strict、ESLint、Prettier、Vitest、GitHub Actions
+
+当前首发场景中的资金、人员属性、容量与命题规则属于原型参数，仍需通过实际游玩测试校准。赛事收入目前由玩家录入实际结果，不会根据报名规模或赛事级别虚构收入。
 
 ## 环境要求
 
@@ -45,13 +49,16 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 
 ## 工程边界
 
-- src/core：平台无关的游戏核心；不得依赖 Vue、DOM 或 Tauri。
-- src/ui：Vue 展示与交互层。
-- src-tauri：桌面平台壳与原生能力。
-- src/data：后续加入的数据驱动内容定义。
-- docs/architecture：架构决策与工程规范。
+- `src/core/domain`：平台无关的游戏规则、状态与领域计算。
+- `src/core/application`：Commands、Queries、任务执行与场景初始化。
+- `src/core/persistence`：SaveFile v20、校验、迁移与存档接口。
+- `src/adapters/web`：浏览器 LocalStorage 存档适配器。
+- `src/data`：赛事定义与首发场景数据。
+- `src/App.vue`：Vue 经营工作台；通过 application Commands 与核心交互。
+- `src-tauri`：桌面平台壳与原生能力。
+- `docs/architecture`：架构决策与工程规范。
 
-不要在 UI 中实现游戏规则，也不要让游戏核心直接访问平台 API。具体业务模块按 Vertical Slice 逐步引入，不预先创建空壳系统。
+不要在 UI 中实现游戏规则，也不要让游戏核心直接访问 Vue、DOM、浏览器存储或 Tauri API。具体业务模块按 Vertical Slice 逐步引入，不预先创建空壳系统。
 
 ## GitHub 工作流
 
@@ -65,8 +72,10 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 
 首次启用 Pages 时，在仓库 Settings → Pages → Build and deployment 中将 Source 设为 GitHub Actions。
 
-## 设计文档
+## 设计与实施记录
 
 - [实施架构](docs/architecture/implementation-architecture.md)
 - [实施总览 Issue #20](https://github.com/zshebjtzs/OI-association-simulator/issues/20)
-- [M0 Issue #21](https://github.com/zshebjtzs/OI-association-simulator/issues/21)
+- [首条完整 Vertical Slice 验收 Issue #31](https://github.com/zshebjtzs/OI-association-simulator/issues/31)
+- [MVP 核心范围 Issue #15](https://github.com/zshebjtzs/OI-association-simulator/issues/15)
+- [UI 信息架构 Issue #16](https://github.com/zshebjtzs/OI-association-simulator/issues/16)
