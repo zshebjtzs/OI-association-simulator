@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isValidGameState } from '../../persistence/save-file';
+import { createSaveFile, isValidGameState } from '../../persistence/save-file';
 import { createStarterGame, STARTER_PROBLEM_SETTING_RULES } from './starter-game';
 import { executeProblemSettingCommand } from '../commands/problem-setting-command';
 import { executeContestCommand } from '../commands/contest-command';
