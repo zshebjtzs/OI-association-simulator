@@ -4,6 +4,7 @@ import { createContestTaskExecutor } from '../tasks/contest-task';
 import { createProblemSettingTaskExecutor } from '../tasks/problem-setting-task';
 import { executeContestCommand } from '../commands/contest-command';
 import { executeResourceCommand } from '../commands/resource-command';
+import { executePersonnelCommand } from '../commands/personnel-command';
 import { createNewGame } from '../../domain/new-game';
 import type { GameState } from '../../domain/game-state';
 import { advanceMonth } from '../../domain/time/engine';
@@ -95,6 +96,31 @@ const prepareContest = (reserveResources: boolean): GameState => {
     }
   }
 
+  const roles = executePersonnelCommand(state, {
+    type: 'personnel.set-contest-roles',
+    personnelId: 'setter-a',
+    roles: ['judge'],
+    occurredAt: '2026-12-07T00:05:00.000Z',
+  });
+  if (!roles.ok) throw new Error(roles.error.message);
+  const capacity = executePersonnelCommand(roles.value, {
+    type: 'personnel.set-service-capacity',
+    personnelId: 'setter-a',
+    capacityUnits: 2,
+    occurredAt: '2026-12-07T00:05:00.000Z',
+  });
+  if (!capacity.ok) throw new Error(capacity.error.message);
+  const assigned = executeContestCommand(capacity.value, {
+    type: 'contest.assign-personnel',
+    contestInstanceId: 'feedback-contest',
+    personnelId: 'setter-a',
+    role: 'judge',
+    units: 2,
+    occurredAt: '2026-12-07T00:05:00.000Z',
+  });
+  if (!assigned.ok) throw new Error(assigned.error.message);
+  state = assigned.value;
+
   const executor = createProblemSettingTaskExecutor(createContestTaskExecutor());
   for (const minute of [6, 7]) {
     const advanced = advanceMonth(state, `2026-12-07T00:${String(minute).padStart(2, '0')}:00.000Z`, executor);
@@ -139,12 +165,16 @@ describe('contest business feedback query', () => {
           expect.objectContaining({ kind: 'equipment', requiredUnits: 1, reservedUnits: 1, shortfallUnits: 0 }),
           expect.objectContaining({ kind: 'venue', requiredUnits: 1, reservedUnits: 1, shortfallUnits: 0 }),
         ]),
-        staffing: { assignmentCount: 0, personnelCount: 0, serviceUnits: 0 },
+        staffing: { assignmentCount: 1, personnelCount: 1, serviceUnits: 2, unitsByRole: { judge: 2 } },
         risk: { incidentCount: 0, totalImpact: 0 },
       },
-      finance: { contestSettlement: { status: 'unsettled', netCashFlow: null } },
+      finance: {
+        contestSettlement: { status: 'unsettled', netCashFlow: null },
+        monthlyMaintenance: { status: 'maintained', totalDue: 0, paidAmount: 0, shortfall: 0, capacityFactor: 1 },
+      },
     });
     expect(feedback?.signals.map((signal) => signal.code)).toContain('finance-pending');
+    expect(feedback?.operations.staffing.unitsByRole.judge).toBe(2);
     expect(feedback?.quality).not.toHaveProperty('overallScore');
   });
 
@@ -175,6 +205,7 @@ describe('contest business feedback query', () => {
     });
     expect(getContestBusinessFeedback(executed, report.id)?.finance.contestSettlement.status).toBe('unsettled');
     expect(settled.value.finance.transactions.filter((item) => 'kind' in item && item.kind === 'contest-settlement')).toHaveLength(1);
+    expect(feedback?.signals.map((signal) => signal.code)).toContain('financial-result');
   });
 
   it('surfaces resource shortfalls as an operational bottleneck when a contest is not held', () => {
