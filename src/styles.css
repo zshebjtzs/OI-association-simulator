@@ -79,6 +79,7 @@ button:disabled { cursor: not-allowed; opacity: .38; }
 .brand-lockup strong { color: #e5edf7; font: 600 13px "Noto Sans SC", sans-serif; letter-spacing: .01em; }
 .brand-lockup small { color: var(--dim); font: 8px var(--mono); letter-spacing: .13em; }
 .global-status { display: flex; align-items: center; gap: 18px; }
+.global-advance { min-height: 32px; padding: 0 10px; font-size: 9px; white-space: nowrap; }
 .date-block, .cash-block { display: grid; gap: 4px; }
 .date-block span, .cash-block span { color: var(--dim); font-size: 9px; }
 .date-block strong { font: 12px var(--mono); color: #e3ebf5; }
@@ -285,12 +286,14 @@ button:disabled { cursor: not-allowed; opacity: .38; }
   .welcome-hero h1 { font-size: clamp(42px, 11vw, 62px); }
   .setup-panel { margin-bottom: 28px; }
   .welcome-footer { font-size: 7px; }
-  .global-header { min-height: 68px; padding: 0 14px; }
+  .global-header { min-height: 68px; padding: 0 14px; gap: 8px; }
   .global-header .brand-lockup { gap: 8px; }
   .global-header .brand-symbol { width: 34px; height: 34px; }
   .brand-lockup strong { font-size: 11px; }
   .brand-lockup small { font-size: 7px; }
   .global-status { gap: 8px; }
+  .global-advance { min-height: 28px; padding: 0 7px; font-size: 8px; }
+  .icon-button[title="手动保存"] { display: none; }
   .date-block, .status-divider, .icon-button[title="重新读取自动存档"] { display: none; }
   .cash-block span { font-size: 8px; }
   .cash-block strong { font-size: 10px; }
