@@ -2,6 +2,7 @@ import type { GameState } from '../../domain/game-state';
 import type { ContestPostmortemReport } from '../../domain/contest/types';
 import type { ContestPersonnelRole } from '../../domain/organization/types';
 import type { ResourceKind } from '../../domain/resources/types';
+import type { ContestSettlementTransaction } from '../../domain/finance/types';
 
 export type ContestFeedbackSignalKind = 'strength' | 'bottleneck' | 'observation';
 
@@ -224,7 +225,7 @@ export const getContestBusinessFeedback = (
 
   const actual = report.participation.registeredParticipants;
   const variance = actual === null ? null : actual - report.participation.expectedDemand;
-  const settlement = state.finance.transactions.find((transaction) =>
+  const settlement = state.finance.transactions.find((transaction): transaction is ContestSettlementTransaction =>
     'kind' in transaction &&
     transaction.kind === 'contest-settlement' &&
     transaction.reportId === report.id,
