@@ -48,6 +48,7 @@ export interface ContestBusinessFeedback {
       readonly incidentCount: number;
       readonly totalImpact: number;
       readonly potentialDefectCount: number;
+      readonly latentDefectCount: number;
     };
     readonly issueCodes: readonly string[];
   };
@@ -116,7 +117,7 @@ const createSignals = (
       title: '执行中发生质量事故',
       detail: `记录到 ${feedback.operations.risk.incidentCount} 起事故，累计影响值 ${feedback.operations.risk.totalImpact}；请结合事故类型和严重程度复盘。`,
     });
-  } else if (feedback.operations.risk.potentialDefectCount > 0 && feedback.outcome !== 'not-held') {
+  } else if (feedback.operations.risk.latentDefectCount > 0 && feedback.outcome !== 'not-held') {
     signals.push({
       kind: 'observation',
       code: 'latent-risk-without-incident',
@@ -267,6 +268,7 @@ export const getContestBusinessFeedback = (
         incidentCount: report.riskAssessment?.actualIncidents.length ?? 0,
         totalImpact: report.riskAssessment?.totalImpact ?? 0,
         potentialDefectCount: report.riskAssessment?.potentialDefectCount ?? 0,
+        latentDefectCount: report.riskAssessment?.evaluations.filter((evaluation) => evaluation.sourceStatus === 'latent').length ?? 0,
       },
       issueCodes: [...report.performance.issueCodes],
     },
