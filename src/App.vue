@@ -12,7 +12,6 @@ import { createProblemSettingTaskExecutor } from './core/application/tasks/probl
 import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from './core/application/queries/contest-query';
 import type { GameState } from './core/domain/game-state';
 import type { ContestPersonnelRole } from './core/domain/organization/types';
-import { CONTEST_PERSONNEL_ROLES } from './core/domain/organization/types';
 import type { ResourceKind } from './core/domain/resources/types';
 import { calculateCashBalance } from './core/domain/finance/ledger';
 import { noipContestDefinition } from './data/competitions/noip';
@@ -32,8 +31,8 @@ const associationName = ref('新生 OI 协会');
 const initialFunds = ref(STARTER_INITIAL_FUNDS);
 const selectedTeam = ref<string[]>(STARTER_PERSONNEL.map((person) => person.id));
 const selectedLeader = ref(STARTER_PERSONNEL[0]?.id ?? '');
-const coordinatorId = ref(STARTER_PERSONNEL[0]?.id ?? '');
-const judgeId = ref(STARTER_PERSONNEL[1]?.id ?? '');
+const coordinatorId = ref<string>(STARTER_PERSONNEL[0]?.id ?? '');
+const judgeId = ref<string>(STARTER_PERSONNEL[1]?.id ?? '');
 const revenueInput = ref(20000);
 const selectedReportId = ref('');
 const personnelCapacityDraft = reactive<Record<string, number>>({});
@@ -81,6 +80,38 @@ const currentReport = computed(() => {
 const currentFeedback = computed(() => game.value && currentReport.value
   ? getContestBusinessFeedback(game.value, currentReport.value.id)
   : null);
+const currentProjectLeaderName = computed(() => {
+  const state = game.value;
+  const project = currentProject.value;
+  return state && project
+    ? state.organization.personnel.find((person) => person.id === project.leaderId)?.name ?? '未知成员'
+    : '';
+});
+const currentContestResourceCoverage = computed(() => {
+  const state = game.value;
+  const contest = currentContest.value;
+  if (!state || !contest) return [];
+  return contest.definitionSnapshot.resourceRequirements.map((requirement) => ({
+    ...requirement,
+    reservedUnits: state.resources.reservations
+      .filter((reservation) =>
+        reservation.contestInstanceId === contest.id &&
+        reservation.status !== 'released' &&
+        state.resources.pools.find((pool) => pool.id === reservation.resourcePoolId)?.kind === requirement.kind,
+      )
+      .reduce((sum, reservation) => sum + reservation.units, 0),
+  }));
+});
+const currentContestStaffing = computed(() => {
+  const state = game.value;
+  const contest = currentContest.value;
+  if (!state || !contest) return [];
+  return contest.staffingAssignments.map((assignment) => ({
+    ...assignment,
+    personnelName: state.organization.personnel.find((person) => person.id === assignment.personnelId)?.name ?? '未知成员',
+    roleLabel: roleOptions.find((role) => role.value === assignment.role)?.label ?? assignment.role,
+  }));
+});
 const reportHistory = computed(() => game.value ? getContestBusinessFeedbackHistory(game.value) : []);
 const selectedReport = computed(() => game.value
   ? game.value.contests.reports.find((report) => report.id === selectedReportId.value) ?? null
@@ -289,13 +320,14 @@ function verifyProject(shouldVerify: boolean): void {
   applyResult(result, shouldVerify ? '验题完成。请检查发现的缺陷并决定修正。' : '已跳过验题，命题项目可以进入赛事执行。');
 }
 function correctDiscoveredDefects(): void {
-  if (!game.value || !currentProject.value?.result) return;
+  const project = currentProject.value;
+  if (!game.value || !project?.result) return;
   let next = game.value;
-  const discovered = currentProject.value.result.defects.filter((defect) => defect.status === 'discovered');
+  const discovered = project.result.defects.filter((defect) => defect.status === 'discovered');
   for (const defect of discovered) {
     const corrected = executeProblemSettingCommand(next, {
       type: 'problem-setting.correct-defect',
-      projectId: currentProject.value.id,
+      projectId: project.id,
       defectId: defect.id,
       occurredAt: now(),
     });
@@ -562,7 +594,7 @@ onMounted(async () => {
 
             <article v-if="currentProject" class="panel">
               <div class="panel-heading"><div><span class="eyebrow">PROBLEM SETTING</span><h2>{{ currentProject.title }}</h2></div><span :class="['state-pill', currentProject.status]">{{ currentProject.status }}</span></div>
-              <div class="project-meta"><span>团队：{{ currentProject.teamMemberIds.length }} 人</span><span>负责人：{{ game.organization.personnel.find((p) => p.id === currentProject.leaderId)?.name }}</span><span>计划完成：{{ currentProject.dueAt ? formatMonth(currentProject.dueAt) : '尚未开始' }}</span></div>
+              <div class="project-meta"><span>团队：{{ currentProject.teamMemberIds.length }} 人</span><span>负责人：{{ currentProjectLeaderName }}</span><span>计划完成：{{ currentProject.dueAt ? formatMonth(currentProject.dueAt) : '尚未开始' }}</span></div>
               <div v-if="currentProject.status === 'awaiting-verification'" class="action-callout">
                 <div><strong>命题结果已生成，需要质量控制决策。</strong><p>验题可以发现潜在缺陷；跳过验题会保留未处理风险。</p></div>
                 <div class="action-buttons"><button class="button button-primary" @click="verifyProject(true)">执行验题</button><button class="button button-secondary" @click="verifyProject(false)">跳过验题</button></div>
@@ -587,9 +619,9 @@ onMounted(async () => {
               <div class="panel-heading"><div><span class="eyebrow">CONTEST INSTANCE</span><h2>{{ currentContest.definitionSnapshot.name }}</h2></div><span :class="['state-pill', currentContest.status]">{{ currentContest.status }}</span></div>
               <div class="project-meta"><span>赛季：{{ currentContest.seasonId }}</span><span>举办月份：{{ formatMonth(currentContest.scheduledAt) }}</span><span>赛事编号：{{ currentContest.id }}</span></div>
               <div class="resource-checks">
-                <div v-for="requirement in currentContest.definitionSnapshot.resourceRequirements" :key="requirement.kind"><span>{{ resourceLabel[requirement.kind] }}</span><strong>{{ game.resources.reservations.filter((r) => r.contestInstanceId === currentContest.id && r.status !== 'released' && game.resources.pools.find((p) => p.id === r.resourcePoolId)?.kind === requirement.kind).reduce((sum, r) => sum + r.units, 0) }} / {{ requirement.units }}</strong><small>已预留 / 需求</small></div>
+                <div v-for="requirement in currentContestResourceCoverage" :key="requirement.kind"><span>{{ resourceLabel[requirement.kind] }}</span><strong>{{ requirement.reservedUnits }} / {{ requirement.units }}</strong><small>已预留 / 需求</small></div>
               </div>
-              <div class="staffing-list"><div v-for="assignment in currentContest.staffingAssignments" :key="`${assignment.personnelId}-${assignment.role}`"><strong>{{ game.organization.personnel.find((p) => p.id === assignment.personnelId)?.name }}</strong><span>{{ roleOptions.find((r) => r.value === assignment.role)?.label }}</span><small>{{ assignment.units }} 服务单位</small></div></div>
+              <div class="staffing-list"><div v-for="assignment in currentContestStaffing" :key="`${assignment.personnelId}-${assignment.role}`"><strong>{{ assignment.personnelName }}</strong><span>{{ assignment.roleLabel }}</span><small>{{ assignment.units }} 服务单位</small></div></div>
               <div v-if="currentReport" class="success-line"><span>✓</span> 赛事报告已生成：{{ currentReport.performance.status }}。<button class="inline-link" @click="openReport(currentReport.id)">查看赛后报告 →</button></div>
               <div v-else class="waiting-line">等待命题就绪并推进至 {{ formatMonth(currentContest.scheduledAt) }} 执行。</div>
             </article>
