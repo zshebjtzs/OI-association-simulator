@@ -23,6 +23,7 @@ const SAVE_SLOT = 'autosave';
 const repository = new LocalStorageSaveRepository(window.localStorage);
 const game = shallowRef<GameState | null>(null);
 const loading = ref(true);
+const loadError = ref(false);
 const section = ref<Section>('overview');
 const saveState = ref('尚未读取存档');
 const feedbackMessage = ref('');
@@ -33,7 +34,7 @@ const selectedTeam = ref<string[]>(STARTER_PERSONNEL.map((person) => person.id))
 const selectedLeader = ref(STARTER_PERSONNEL[0]?.id ?? '');
 const coordinatorId = ref<string>(STARTER_PERSONNEL[0]?.id ?? '');
 const judgeId = ref<string>(STARTER_PERSONNEL[1]?.id ?? '');
-const revenueInput = ref(20000);
+const revenueInput = ref(0);
 const selectedReportId = ref('');
 const personnelCapacityDraft = reactive<Record<string, number>>({});
 const maintenanceDraft = reactive<Record<string, number>>({});
@@ -180,9 +181,11 @@ function applyResult<T extends { readonly ok: boolean }>(result: T, successMessa
 async function loadGame(): Promise<void> {
   const result = await repository.load(SAVE_SLOT);
   if (!result.ok) {
+    loadError.value = true;
     saveState.value = `存档读取失败：${result.error.message}`;
     return;
   }
+  loadError.value = false;
   if (result.value) {
     game.value = result.value.gameState;
     syncDrafts(result.value.gameState);
@@ -191,8 +194,8 @@ async function loadGame(): Promise<void> {
     saveState.value = '尚无存档';
   }
 }
-async function startNewGame(): Promise<void> {
-  if (game.value && !window.confirm('开始新游戏会覆盖当前自动存档。确定继续吗？')) return;
+function startNewGame(): void {
+  if ((game.value || loadError.value) && !window.confirm('开始新游戏会覆盖当前自动存档。若原存档损坏，原始数据将无法由游戏恢复。确定继续吗？')) return;
   const createdAt = new Date().toISOString();
   const result = createStarterGame({
     id: `association-${crypto.randomUUID()}`,
@@ -661,7 +664,7 @@ onMounted(async () => {
             <article v-if="currentReport && currentFeedback?.finance.contestSettlement.status === 'unsettled'" class="panel settlement-panel">
               <div class="panel-heading"><div><span class="eyebrow">PENDING SETTLEMENT</span><h2>结算 {{ currentContest?.definitionSnapshot.name }}</h2></div><span class="state-pill pending">待结算</span></div>
               <div class="settlement-breakdown"><div><span>资源运营成本核算</span><strong>{{ formatMoney(currentReport.resourceUsage?.costBreakdown.total ?? 0) }}</strong></div><div><span>赛事收入</span><strong>由玩家录入实际收入</strong></div><div><span>净现金流</span><strong>结算后计算</strong></div></div>
-              <label class="field-label">实际赛事收入</label><div class="money-input"><span>¥</span><input v-model.number="revenueInput" type="number" min="0" step="1000" /></div>
+              <label class="field-label">实际赛事收入</label><div class="money-input"><span>¥</span><input v-model.number="revenueInput" type="number" min="0" step="1000" placeholder="录入实际收入" /></div>
               <button class="button button-primary" @click="settleContest(currentReport.id, revenueInput)">确认赛事结算</button>
             </article>
             <article v-if="currentFeedback" class="panel">
