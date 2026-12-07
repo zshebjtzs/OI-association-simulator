@@ -312,3 +312,12 @@ Save schema v19 adds frozen operating-cost rules and resource-usage report data.
 - The next month is assessed independently. Full payment restores capacity to 100%. Historical assessments remain immutable snapshots.
 - SaveFile v20 migrates v19 pools with a zero maintenance rate and an empty assessment history. No historical costs or outcomes are inferred.
 - Maintenance is an operating constraint, not a contest-quality score; it does not directly alter quality, experience, or external recognition.
+
+## M3.2.17 — Integrated contest business feedback
+
+- The application query layer builds a read-only business-feedback view from the persisted contest report, frozen contest definition, staffing assignments, resource usage, finance ledger, and monthly maintenance assessment.
+- Contest quality remains a multi-dimensional assessment. Participation variance, resource coverage, staffing deployment, execution incidents, contest cash flow, and monthly maintenance remain separate operating indicators; they are not collapsed into a universal quality or profitability score.
+- The feedback view exposes observed strengths, bottlenecks, and neutral observations with explicit evidence. It does not infer causality from correlation, treat participant count as quality, or treat a positive cash result as proof of a high-quality contest.
+- Financial feedback remains unsettled until the report has a matching contest-settlement ledger transaction. Once recorded, the query reflects the actual revenue, direct costs, and net cash flow without duplicating or mutating the report.
+- Monthly maintenance is shown as same-month operating context, separate from contest direct costs. This preserves the distinction between recurring resource upkeep and event-level settlement.
+- Feedback history can be queried newest-first and filtered by contest definition. Because the view is deterministically derived from existing persisted facts, M3.2.17 does not duplicate report data or require a SaveFile schema migration.
