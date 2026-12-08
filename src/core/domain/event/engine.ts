@@ -8,7 +8,7 @@ import type {
   InternalEventType,
   PlayerEvent,
 } from './types';
-import { EventEffectRegistry as EffectRegistry } from './registry';
+import { EventEffectRegistry as EffectRegistry, EventHandlerRegistry, TriggerRegistry } from './registry';
 
 export type EventEngineError =
   | { readonly code: 'event-not-found'; readonly message: string }
@@ -31,6 +31,7 @@ const makeInstance = (
 ): PlayerEvent => ({
   id,
   definitionId: definition.id,
+  handlerId: definition.handler ?? null,
   title: definition.title,
   category: definition.category,
   priority: definition.priority,
@@ -117,6 +118,31 @@ export const evaluateDateTriggers = (
   return next;
 };
 
+export const evaluateConditionTriggers = (
+  state: GameState,
+  definitions: readonly EventDefinition[],
+  triggers: TriggerRegistry,
+  occurredAt: string,
+): GameState => {
+  let next = state;
+  for (const definition of definitions) {
+    for (const trigger of definition.triggers) {
+      if (trigger.type !== 'condition' || !triggers.evaluateCondition(next, trigger)) continue;
+      const occurrence = next.time.year + '-' + String(next.time.month).padStart(2, '0');
+      const triggerKey = definition.repeatPolicy === 'once'
+        ? 'once:' + definition.id
+        : 'condition:' + definition.id + ':' + occurrence;
+      if (next.events.processedTriggerKeys.includes(triggerKey)) continue;
+      next = appendEvent(
+        next,
+        makeInstance(next, definition, 'event:' + definition.id + ':' + occurrence, occurredAt, null),
+        triggerKey,
+      );
+    }
+  }
+  return next;
+};
+
 export const getNextInterruptingEvent = (state: GameState): PlayerEvent | null =>
   [...state.events.instances]
     .filter((event) =>
@@ -163,6 +189,7 @@ export const resolvePlayerEvent = (
   choiceId: string,
   occurredAt: string,
   effects: EventEffectRegistry = new EffectRegistry(),
+  handlers: EventHandlerRegistry = new EventHandlerRegistry(),
 ): Result<GameState, EventEngineError> => {
   if (!isIsoTimestamp(occurredAt)) return err({ code: 'invalid-timestamp', message: 'occurredAt must be an ISO timestamp.' });
   const event = state.events.instances.find((item) => item.id === eventId);
@@ -174,6 +201,13 @@ export const resolvePlayerEvent = (
   if (!choice) return err({ code: 'invalid-choice', message: 'The selected choice is not available.' });
 
   let next = state;
+  if (event.handlerId) {
+    const handler = handlers.get(event.handlerId);
+    if (!handler) return err({ code: 'unknown-effect', message: 'No specialized event handler is registered for "' + event.handlerId + '".' });
+    const handled = handler(next, event, choiceId, occurredAt);
+    if (!handled.ok) return err({ code: 'effect-failed', message: handled.error.message });
+    next = handled.value;
+  }
   for (const effect of choice.effects) {
     const handler = effects.get(effect.type);
     if (!handler) return err({ code: 'unknown-effect', message: 'No event effect handler is registered for "' + effect.type + '".' });
