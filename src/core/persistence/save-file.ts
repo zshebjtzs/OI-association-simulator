@@ -834,6 +834,7 @@ export const isValidGameState = (value: unknown): value is GameState => {
     ? null
     : gameState.events.instances.find((event) => event.id === gameState.events.activeEventId) ?? null;
   const pendingEventDecision = resolution?.pendingDecision;
+  const pendingEventResponse = resolution?.decisionResponse;
   const eventDecisionConsistent = gameState.events.activeEventId === null || (
     activeEvent !== null && (
       (
@@ -846,8 +847,10 @@ export const isValidGameState = (value: unknown): value is GameState => {
       ) ||
       (
         gameState.timeline.phase === 'error-paused' &&
-        resolution?.decisionResponse?.decisionId === activeEvent.id &&
-        activeEvent.choices.some((choice) => choice.id === resolution.decisionResponse?.choiceId)
+        pendingEventResponse !== null &&
+        pendingEventResponse !== undefined &&
+        pendingEventResponse.decisionId === activeEvent.id &&
+        activeEvent.choices.some((choice) => choice.id === pendingEventResponse.choiceId)
       )
     )
   );
