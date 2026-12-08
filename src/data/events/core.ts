@@ -24,7 +24,7 @@ export const coreEventDefinitions: readonly EventDefinition[] = [
     triggers: [{ type: 'internal-event', eventType: 'contest.completed' }],
     summary: '赛事执行完成，赛后报告已经归档。',
     details: '可以前往历史档案查看赛事质量、执行表现、资源使用和经营反馈。',
-    choices: [],
+    choices: acknowledgeChoice,
     repeatPolicy: 'each-occurrence',
   },
   {
@@ -36,7 +36,7 @@ export const coreEventDefinitions: readonly EventDefinition[] = [
     triggers: [{ type: 'internal-event', eventType: 'contest.not-held' }],
     summary: '赛事未能正常举办，系统已保留业务失败结果和赛后记录。',
     details: '请检查赛事报告中的资源缺口、准备情况和业务原因。该通知不会把正常业务失败当作程序错误。',
-    choices: [],
+    choices: acknowledgeChoice,
     repeatPolicy: 'each-occurrence',
   },
   {
@@ -60,7 +60,7 @@ export const coreEventDefinitions: readonly EventDefinition[] = [
     triggers: [{ type: 'date', month: 9 }],
     summary: '新赛季已经开始，可以规划本赛季的竞赛与协会经营安排。',
     details: '时间不会自动推进。你可以在当前月份自由安排事务，并在准备完成后主动推进时间。',
-    choices: [],
+    choices: acknowledgeChoice,
     repeatPolicy: 'each-occurrence',
   },
 ];
