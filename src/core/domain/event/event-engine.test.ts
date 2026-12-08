@@ -35,7 +35,7 @@ const notification: EventDefinition = {
 describe('unified event engine', () => {
   it('creates one player event for a typed internal event and deduplicates repeated delivery', () => {
     const state = createState();
-    const payload: InternalGameEventMap['contest.completed'] = {
+    const payload: GameInternalEventMap['contest.completed'] = {
       contestInstanceId: 'noip-2027',
       reportId: 'report-noip-2027',
     };
