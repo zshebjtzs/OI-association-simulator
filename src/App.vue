@@ -29,6 +29,7 @@ const game = shallowRef<GameState | null>(null);
 const loading = ref(true);
 const loadError = ref(false);
 const section = ref<Section>('overview');
+const lastWorkSection = ref<Section>('overview');
 const saveState = ref('尚未读取存档');
 const feedbackMessage = ref('');
 const feedbackError = ref(false);
@@ -69,6 +70,14 @@ function createTaskExecutor() {
     createProblemSettingTaskExecutor(createContestTaskExecutor()),
     now,
   );
+}
+
+function navigateToSection(nextSection: Section): void {
+  if (nextSection !== 'events') lastWorkSection.value = nextSection;
+  section.value = nextSection;
+}
+function returnToWorkSection(): void {
+  section.value = lastWorkSection.value;
 }
 const formatMoney = (value: number): string => new Intl.NumberFormat('zh-CN', {
   style: 'currency', currency: 'CNY', maximumFractionDigits: 0,
@@ -536,7 +545,7 @@ onMounted(async () => {
         <aside class="sidebar">
           <div class="sidebar-label">WORKSPACE</div>
           <nav class="primary-nav" aria-label="主导航">
-            <button v-for="item in sections" :key="item.id" :class="['nav-item', { active: section === item.id }]" @click="section = item.id">
+            <button v-for="item in sections" :key="item.id" :class="['nav-item', { active: section === item.id }]" @click="navigateToSection(item.id)">
               <span class="nav-marker"></span><span>{{ item.label }}</span><small>{{ item.en }}</small>
             </button>
           </nav>
@@ -723,6 +732,7 @@ onMounted(async () => {
           <section v-else-if="section === 'events'" class="view">
             <div class="view-heading">
               <div><div class="eyebrow">EVENTS / INBOX</div><h1>事件中心</h1><p>集中查看经营通知、风险预警、重大决策与历史记录。</p></div>
+              <button class="button button-secondary" @click="returnToWorkSection">返回上一个工作区</button>
             </div>
             <div class="metric-grid">
               <article class="metric-card"><span>待处理事件</span><strong>{{ eventSnapshot?.pending.length ?? 0 }}</strong><small>尚未完成处理的事件</small></article>
