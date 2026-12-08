@@ -96,7 +96,7 @@ describe('unified event engine', () => {
     };
     const triggers = new TriggerRegistry();
     triggers.registerCondition('funds-low', (current, config) =>
-      current.finance.initialFunds < Number(config.threshold),
+      current.finance.openingBalance < Number(config.threshold),
     );
     const evaluated = evaluateConditionTriggers(
       state,
