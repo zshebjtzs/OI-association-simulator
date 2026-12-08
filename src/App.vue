@@ -743,7 +743,7 @@ onMounted(async () => {
                     <p>{{ event.summary }}</p>
                     <details class="event-details"><summary>查看详情</summary><p>{{ event.details }}</p></details>
                     <div class="event-actions">
-                      <button v-if="!event.isRead" class="button button-quiet" @click="markEventRead(event.id)">标记已读</button>
+                      <button v-if="!event.isRead" class="button button-secondary" @click="markEventRead(event.id)">标记已读</button>
                       <button v-for="choice in event.choices" :key="choice.id" class="button button-secondary" :disabled="event.status === 'active' && game.timeline.phase !== 'awaiting-decision'" @click="resolveEventFromCenter(event.id, choice.id)">{{ choice.label }}</button>
                     </div>
                   </article>
