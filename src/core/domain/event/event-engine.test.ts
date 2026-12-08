@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ok } from '../../shared/result';
 import { createNewGame } from '../new-game';
 import { evaluateConditionTriggers, evaluateDateTriggers, publishInternalGameEvent, resolvePlayerEvent } from './engine';
-import { EventEffectRegistry } from './registry';
+import { EventEffectRegistry, EventHandlerRegistry } from './registry';
 import type { EventDefinition, InternalGameEventMap } from './types';
 import { TriggerRegistry } from './registry';
 import { isValidEventState } from './validation';
@@ -139,6 +139,40 @@ describe('unified event engine', () => {
       isRead: true,
     });
     expect(isValidEventState(resolved.value.events)).toBe(true);
+  });
+
+
+  it('dispatches specialized event handlers through the same resolver', () => {
+    const state = createState();
+    const definition: EventDefinition = {
+      ...notification,
+      id: 'test.special-handler',
+      handler: 'test.special',
+    };
+    const pending = publishInternalGameEvent(state, {
+      id: 'special-handler',
+      type: 'contest.completed',
+      payload: { contestInstanceId: 'contest-1', reportId: 'report-1' },
+      occurredAt: '2027-11-01T00:00:00.000Z',
+      gameTime: state.time,
+    }, [definition]);
+    const handlers = new EventHandlerRegistry();
+    handlers.register('test.special', (current, _event, choiceId) =>
+      ok({ ...current, association: { name: 'handled:' + choiceId } }),
+    );
+
+    const resolved = resolvePlayerEvent(
+      pending,
+      'event:test.special-handler:special-handler',
+      'ack',
+      '2027-11-01T01:00:00.000Z',
+      new EventEffectRegistry(),
+      handlers,
+    );
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    expect(resolved.value.association.name).toBe('handled:ack');
+    expect(resolved.value.events.instances[0]?.status).toBe('resolved');
   });
 
   it('rejects unknown effects without committing a partial event resolution', () => {
