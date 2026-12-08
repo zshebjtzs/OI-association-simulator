@@ -7,7 +7,8 @@ export type InterruptPolicy = 'none' | 'after-current-task';
 
 export type EventTrigger =
   | { readonly type: 'date'; readonly month: number; readonly year?: number }
-  | { readonly type: 'internal-event'; readonly eventType: InternalEventType };
+  | { readonly type: 'internal-event'; readonly eventType: InternalEventType }
+  | { readonly type: 'condition'; readonly conditionId: string; readonly config: Readonly<Record<string, string | number | boolean | null>> };
 
 export interface EventEffect {
   readonly type: string;
@@ -32,11 +33,13 @@ export interface EventDefinition {
   readonly details: string;
   readonly choices: readonly EventChoice[];
   readonly repeatPolicy: 'once' | 'each-occurrence';
+  readonly handler?: string;
 }
 
 export interface PlayerEvent {
   readonly id: string;
   readonly definitionId: string;
+  readonly handlerId: string | null;
   readonly title: string;
   readonly category: EventCategory;
   readonly priority: EventPriority;
