@@ -5,7 +5,7 @@ import type { TaskExecutor, TimeEngineError } from '../../domain/time/engine';
 import { replaceFutureSchedule } from '../../domain/time/schedule';
 import type { ScheduleError } from '../../domain/time/schedule';
 import type { ScheduledTaskInput } from '../../domain/time/types';
-import { evaluateDateTriggers } from '../../domain/event/engine';
+import { evaluateDateTriggers, publishInternalGameEvent } from '../../domain/event/engine';
 import { coreEventDefinitions } from '../../../data/events/core';
 
 export type TimeCommand =
@@ -37,11 +37,26 @@ const applyCalendarEvents = (
   occurredAt: string,
 ): Result<GameState, TimeCommandError> => {
   if (!result.ok) return result;
-  if (previous.time.year === result.value.time.year && previous.time.month === result.value.time.month) return result;
-  return {
-    ok: true,
-    value: evaluateDateTriggers(result.value, result.value.time, coreEventDefinitions, occurredAt),
-  };
+  let next = result.value;
+  const previousAssessmentIds = new Set(previous.resources.maintenanceAssessments.map((item) => item.id));
+  for (const assessment of next.resources.maintenanceAssessments) {
+    if (previousAssessmentIds.has(assessment.id) || assessment.shortfall <= 0) continue;
+    next = publishInternalGameEvent(next, {
+      id: 'maintenance:' + assessment.year + '-' + assessment.month,
+      type: 'resource.maintenance.shortfall',
+      payload: {
+        year: assessment.year,
+        month: assessment.month,
+        shortfall: assessment.shortfall,
+      },
+      occurredAt,
+      gameTime: { year: assessment.year, month: assessment.month },
+    }, coreEventDefinitions);
+  }
+  if (previous.time.year !== next.time.year || previous.time.month !== next.time.month) {
+    next = evaluateDateTriggers(next, next.time, coreEventDefinitions, occurredAt);
+  }
+  return { ok: true, value: next };
 };
 
 export const executeTimeCommand = (
