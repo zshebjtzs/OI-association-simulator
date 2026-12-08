@@ -1,7 +1,7 @@
 import { err, type Result } from '../../shared/result';
 import type { GameState } from '../../domain/game-state';
 import { archivePlayerEvent, markPlayerEventRead, resolvePlayerEvent, type EventEngineError } from '../../domain/event/engine';
-import type { EventEffectRegistry } from '../../domain/event/registry';
+import type { EventEffectRegistry, EventHandlerRegistry } from '../../domain/event/registry';
 
 export type EventCommand =
   | { readonly type: 'event.mark-read'; readonly eventId: string }
@@ -14,6 +14,7 @@ export const executeEventCommand = (
   state: GameState,
   input: unknown,
   effects?: EventEffectRegistry,
+  handlers?: EventHandlerRegistry,
 ): Result<GameState, EventCommandError> => {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
     return err({ code: 'invalid-command', message: 'Event command must be an object.' });
@@ -31,7 +32,7 @@ export const executeEventCommand = (
       if (typeof command.choiceId !== 'string' || typeof command.occurredAt !== 'string') {
         return err({ code: 'invalid-command', message: 'Event resolution requires choiceId and occurredAt.' });
       }
-      return resolvePlayerEvent(state, command.eventId, command.choiceId, command.occurredAt, effects);
+      return resolvePlayerEvent(state, command.eventId, command.choiceId, command.occurredAt, effects, handlers);
     default:
       return err({ code: 'invalid-command', message: 'Unknown event command.' });
   }
