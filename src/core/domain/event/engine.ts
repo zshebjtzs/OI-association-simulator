@@ -3,12 +3,12 @@ import type { GameState } from '../game-state';
 import type { GameTime } from '../shared/game-time';
 import type {
   EventDefinition,
-  EventEffectRegistry,
   InternalGameEvent,
   InternalEventType,
   PlayerEvent,
 } from './types';
 import { EventEffectRegistry as EffectRegistry, EventHandlerRegistry, TriggerRegistry } from './registry';
+import type { EventEffectRegistry } from './registry';
 
 export type EventEngineError =
   | { readonly code: 'event-not-found'; readonly message: string }
