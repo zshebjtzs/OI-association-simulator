@@ -3,7 +3,7 @@ import { ok } from '../../shared/result';
 import { createNewGame } from '../new-game';
 import { evaluateConditionTriggers, evaluateDateTriggers, publishInternalGameEvent, resolvePlayerEvent } from './engine';
 import { EventEffectRegistry, EventHandlerRegistry } from './registry';
-import type { EventDefinition, InternalGameEventMap } from './types';
+import type { EventDefinition, GameInternalEventMap } from './types';
 import { TriggerRegistry } from './registry';
 import { isValidEventState } from './validation';
 
