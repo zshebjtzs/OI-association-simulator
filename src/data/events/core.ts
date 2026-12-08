@@ -40,6 +40,18 @@ export const coreEventDefinitions: readonly EventDefinition[] = [
     repeatPolicy: 'each-occurrence',
   },
   {
+    id: 'resource.maintenance.shortfall',
+    title: '资源维护资金不足',
+    category: 'warning',
+    priority: 'high',
+    interruptPolicy: 'none',
+    triggers: [{ type: 'internal-event', eventType: 'resource.maintenance.shortfall' }],
+    summary: '本月资源维护存在资金缺口，设备或场地容量可能受到影响。',
+    details: '系统已按实际可用资金结算维护费用。请查看资源维护记录与月度报告；未支付部分不会形成债务。',
+    choices: acknowledgeChoice,
+    repeatPolicy: 'each-occurrence',
+  },
+  {
     id: 'season.opening',
     title: '新赛季经营窗口',
     category: 'notification',
