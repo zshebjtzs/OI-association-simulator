@@ -342,3 +342,29 @@ button:disabled { cursor: not-allowed; opacity: .38; }
   .setup-panel { animation-delay: .1s; }
   @keyframes fade-up { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: translateY(0); } }
 }
+
+
+/* Unified event center */
+.event-center-layout { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(280px, .75fr); gap: 16px; align-items: start; }
+.event-list, .event-history { display: grid; gap: 10px; }
+.event-card { padding: 15px; border: 1px solid var(--line); border-radius: 7px; background: rgba(13, 22, 36, .62); }
+.event-card-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.event-category { display: inline-flex; align-items: center; min-height: 21px; padding: 0 8px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); font: 8px var(--mono); letter-spacing: .06em; }
+.event-major, .event-warning { border-color: rgba(231, 155, 93, .42); color: #e9ad78; }
+.event-report { border-color: rgba(104, 190, 205, .38); color: #8bcbd5; }
+.event-date { color: var(--dim); font: 8px var(--mono); }
+.event-card h3 { margin: 13px 0 6px; color: #e5edf7; font-size: 13px; font-weight: 600; }
+.event-card > p, .event-details p { margin: 0; color: var(--muted); font-size: 10px; line-height: 1.8; }
+.event-details { margin-top: 10px; color: var(--dim); font-size: 9px; }
+.event-details summary { cursor: pointer; width: fit-content; }
+.event-details p { padding: 8px 0 2px; }
+.event-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
+.event-actions .button { min-height: 29px; padding: 0 10px; font-size: 9px; }
+.event-history-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.event-history-row > div { display: grid; gap: 5px; min-width: 0; }
+.event-history-row strong { color: #dce7f4; font-size: 10px; }
+.event-history-row small { color: var(--dim); font: 8px var(--mono); }
+.event-history-row .text-button { flex: 0 0 auto; }
+@media (max-width: 760px) {
+  .event-center-layout { grid-template-columns: 1fr; }
+}
