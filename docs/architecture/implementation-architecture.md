@@ -311,7 +311,7 @@ Save schema v19 adds frozen operating-cost rules and resource-usage report data.
 - At the start of each monthly resolution, the engine freezes the current month's pool capacities and maintenance rates, then pays as much as the available cash balance permits. Payment is recorded as a dedicated finance-ledger transaction.
 - Underfunded maintenance creates no debt and never makes cash negative. The unpaid share reduces equipment and venue operational capacity proportionally, with a 50% floor. Existing reservations are grandfathered; reduced capacity constrains only additional reservations.
 - The next month is assessed independently. Full payment restores capacity to 100%. Historical assessments remain immutable snapshots.
-- SaveFile v21 migrates v19 pools with a zero maintenance rate and an empty assessment history. No historical costs or outcomes are inferred.
+- SaveFile v20 migrates v19 pools with a zero maintenance rate and an empty assessment history. No historical costs or outcomes are inferred.
 - SaveFile v21 also migrates v20 saves by adding an empty event state. No historical events, decisions, or trigger history are inferred.
 - Maintenance is an operating constraint, not a contest-quality score; it does not directly alter quality, experience, or external recognition.
 
