@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ok } from '../../shared/result';
 import { createNewGame } from '../new-game';
-import { evaluateDateTriggers, publishInternalGameEvent, resolvePlayerEvent } from './engine';
+import { evaluateConditionTriggers, evaluateDateTriggers, publishInternalGameEvent, resolvePlayerEvent } from './engine';
 import { EventEffectRegistry } from './registry';
-import { createInitialEventState, type EventDefinition, type InternalGameEventMap } from './types';
+import type { EventDefinition, InternalGameEventMap } from './types';
+import { TriggerRegistry } from './registry';
 import { isValidEventState } from './validation';
 
 const createState = () => {
@@ -83,6 +84,28 @@ describe('unified event engine', () => {
       'test.recurring',
       'test.recurring',
     ]);
+  });
+
+
+  it('evaluates registered condition triggers without hard-coding business conditions in the engine', () => {
+    const state = createState();
+    const definition: EventDefinition = {
+      ...notification,
+      id: 'test.condition',
+      triggers: [{ type: 'condition', conditionId: 'funds-low', config: { threshold: 50000 } }],
+    };
+    const triggers = new TriggerRegistry();
+    triggers.registerCondition('funds-low', (current, config) =>
+      current.finance.initialFunds < Number(config.threshold),
+    );
+    const evaluated = evaluateConditionTriggers(
+      state,
+      [definition],
+      triggers,
+      '2027-09-01T00:00:00.000Z',
+    );
+    expect(evaluated.events.instances).toHaveLength(1);
+    expect(evaluated.events.instances[0]?.definitionId).toBe('test.condition');
   });
 
   it('applies registered effects atomically and records the selected choice', () => {
