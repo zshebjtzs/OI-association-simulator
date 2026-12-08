@@ -86,5 +86,6 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
     competition: createInitialCompetitionState(),
     contests: createInitialContestState(),
     rng,
+    events: createInitialEventState(),
   });
 };
