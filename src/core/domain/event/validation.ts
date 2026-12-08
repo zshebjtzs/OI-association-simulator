@@ -15,13 +15,14 @@ const statuses = ['pending', 'active', 'resolved', 'archived', 'cancelled', 'exp
 
 const isPlayerEvent = (value: unknown): value is PlayerEvent => {
   if (!isRecord(value) || !exact(value, [
-    'id', 'definitionId', 'title', 'category', 'priority', 'interruptPolicy', 'summary',
+    'id', 'definitionId', 'handlerId', 'title', 'category', 'priority', 'interruptPolicy', 'summary',
     'details', 'choices', 'createdAt', 'gameTime', 'status', 'sourceInternalEventId',
     'selectedChoiceId', 'resolvedAt', 'isRead',
   ])) return false;
   if (
     !string(value.id) || !value.id.trim() ||
     !string(value.definitionId) || !value.definitionId.trim() ||
+    !(value.handlerId === null || (string(value.handlerId) && value.handlerId.trim().length > 0)) ||
     !string(value.title) || !value.title.trim() ||
     !categories.includes(String(value.category)) ||
     !priorities.includes(String(value.priority)) ||
