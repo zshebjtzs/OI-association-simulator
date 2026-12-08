@@ -43,6 +43,18 @@ const hasExactKeys = (value: Record<string, unknown>, expected: readonly string[
     actual.every((key) => typeof key === 'string' && expected.includes(key));
 };
 
+const hasExactGameStateKeys = (value: Record<string, unknown>, expected: readonly string[]): boolean => {
+  const actual = Reflect.ownKeys(value);
+  const hasLegacyEmptyEvents = !expected.includes('events') && actual.includes('events') &&
+    isValidEventState(value.events) &&
+    value.events.instances.length === 0 &&
+    value.events.activeEventId === null &&
+    value.events.processedTriggerKeys.length === 0;
+  const keys = hasLegacyEmptyEvents ? actual.filter((key) => key !== 'events') : actual;
+  return keys.length === expected.length &&
+    keys.every((key) => typeof key === 'string' && expected.includes(key));
+};
+
 const isIsoDate = (value: unknown): value is string =>
   typeof value === 'string' &&
   !Number.isNaN(Date.parse(value)) &&
@@ -68,13 +80,13 @@ const hasValidCoreFields = (value: Record<string, unknown>): boolean =>
 
 const isValidGameStateV1 = (value: unknown): boolean =>
   isPlainRecord(value) &&
-  hasExactKeys(value, ['meta', 'time', 'association', 'rng']) &&
+  hasExactGameStateKeys(value, ['meta', 'time', 'association', 'rng']) &&
   hasValidCoreFields(value);
 
 const isValidGameStateV2 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'rng']) ||
+    !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'rng']) ||
     !hasValidCoreFields(value) ||
     !isValidTimeEngineState(value.timeline)
   ) {
@@ -268,7 +280,7 @@ const hasConsistentContestTasks = (gameState: GameState): boolean => {
 const isValidGameStateV3 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'rng']) ||
+    !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'rng']) ||
     !hasValidCoreFields(value) ||
     !isValidTimeEngineState(value.timeline) ||
     !isValidOrganizationStateV4(value.organization) ||
@@ -326,7 +338,7 @@ const upgradeV5GameState = (value: Record<string, unknown>): Record<string, unkn
 const isValidGameStateV5 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+    !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
     !hasValidCoreFields(value) ||
     !isValidTimeEngineState(value.timeline) ||
     !isValidOrganizationStateV5(value.organization) ||
@@ -362,7 +374,7 @@ const upgradeV6GameState = (value: Record<string, unknown>): Record<string, unkn
 
 const isValidGameStateV6 = (value: unknown): boolean => {
   if (!isPlainRecord(value) ||
-      !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+      !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
       !hasValidCoreFields(value) || !isValidTimeEngineState(value.timeline) ||
       !isValidOrganizationStateV6(value.organization) || !isValidCompetitionState(value.competition)) return false;
   return isValidGameStateV7(upgradeV6GameState(value));
@@ -383,7 +395,7 @@ const upgradeV7GameState = (value: Record<string, unknown>): Record<string, unkn
 
 const isValidGameStateV7 = (value: unknown): boolean => {
   if (!isPlainRecord(value) ||
-      !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+      !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
       !hasValidCoreFields(value) || !isValidTimeEngineState(value.timeline) ||
       !isValidOrganizationStateV7(value.organization) || !isValidCompetitionState(value.competition)) return false;
   return isValidGameStateV8(upgradeV7GameState(value));
@@ -408,7 +420,7 @@ const upgradeV8GameState = (value: Record<string, unknown>): Record<string, unkn
 
 const isValidGameStateV8 = (value: unknown): boolean => {
   if (!isPlainRecord(value) ||
-      !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+      !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
       !hasValidCoreFields(value) || !isValidTimeEngineState(value.timeline) ||
       !isValidOrganizationStateV8(value.organization) || !isValidCompetitionState(value.competition)) return false;
   return isValidGameStateV9(upgradeV8GameState(value));
@@ -421,7 +433,7 @@ const upgradeV9GameState = (value: Record<string, unknown>): Record<string, unkn
 
 const isValidGameStateV9 = (value: unknown): boolean =>
   isPlainRecord(value) &&
-  hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) &&
+  hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) &&
   isValidGameStateV13(upgradeV12GameState(upgradeV11GameState(upgradeV10GameState({ ...value, finance: createInitialFinanceState() }))));
 
 const upgradeV10GameState = (value: Record<string, unknown>): Record<string, unknown> => {
@@ -439,7 +451,7 @@ const upgradeV10GameState = (value: Record<string, unknown>): Record<string, unk
 
 const isValidGameStateV10 = (value: unknown): boolean => {
   if (!isPlainRecord(value) ||
-      !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'organization', 'competition', 'contests', 'rng']) ||
+      !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'organization', 'competition', 'contests', 'rng']) ||
       !isPlainRecord(value.finance) ||
       !Array.isArray(value.finance.transactions) ||
       value.finance.transactions.some((transaction) => isPlainRecord(transaction) && transaction.kind === 'contest-settlement') ||
@@ -477,7 +489,7 @@ const upgradeV12GameState = (value: Record<string, unknown>): Record<string, unk
 const isValidGameStateV12 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng']) ||
+    !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng']) ||
     !isPlainRecord(value.contests) ||
     !Array.isArray(value.contests.instances) ||
     value.contests.instances.some((instance) =>
@@ -491,7 +503,7 @@ const isValidGameStateV12 = (value: unknown): boolean => {
 
 const isValidGameStateV11 = (value: unknown): boolean =>
   isPlainRecord(value) &&
-  hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'organization', 'competition', 'contests', 'rng']) &&
+  hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'organization', 'competition', 'contests', 'rng']) &&
   isValidGameStateV13(upgradeV12GameState(upgradeV11GameState(value)));
 
 const upgradeV13GameState = (value: Record<string, unknown>): Record<string, unknown> => {
@@ -618,7 +630,7 @@ const isValidGameStateV16 = (value: unknown): boolean => {
 const isValidGameStateV13 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng']) ||
+    !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng']) ||
     !isPlainRecord(value.resources) ||
     !hasExactKeys(value.resources, ['pools', 'reservations']) ||
     !isPlainRecord(value.organization) ||
@@ -661,7 +673,7 @@ const isValidGameStateV15 = (value: unknown): boolean =>
 const isValidGameStateV4 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
+    !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'organization', 'competition', 'contests', 'rng']) ||
     !hasValidCoreFields(value) ||
     !isValidTimeEngineState(value.timeline) ||
     !isValidOrganizationStateV4(value.organization) ||
@@ -820,7 +832,7 @@ const hasConsistentPersonnelStaffing = (gameState: GameState): boolean => {
 export const isValidGameState = (value: unknown): value is GameState => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events']) ||
+    !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events']) ||
     !hasValidCoreFields(value) ||
     !isValidTimeEngineState(value.timeline) ||
     !isValidFinanceState(value.finance) ||
