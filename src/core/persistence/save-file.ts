@@ -15,10 +15,8 @@ import { isValidContestState, isValidContestStateV4, isValidContestStateV5 } fro
 import { isValidOrganizationState, isValidOrganizationStateV4, isValidOrganizationStateV5, isValidOrganizationStateV6, isValidOrganizationStateV7, isValidOrganizationStateV8, isValidOrganizationStateV14 } from '../domain/organization/validation';
 import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
-import { createInitialEventState } from '../domain/event/types';
-import { isValidEventState } from '../domain/event/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 21;
+export const CURRENT_SAVE_SCHEMA_VERSION = 20;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -272,8 +270,7 @@ const isValidGameStateV3 = (value: unknown): boolean => {
     !hasValidCoreFields(value) ||
     !isValidTimeEngineState(value.timeline) ||
     !isValidOrganizationStateV4(value.organization) ||
-    !isValidCompetitionState(value.competition) ||
-    !isValidEventState(value.events)
+    !isValidCompetitionState(value.competition)
   ) {
     return false;
   }
@@ -478,7 +475,7 @@ const upgradeV12GameState = (value: Record<string, unknown>): Record<string, unk
 const isValidGameStateV12 = (value: unknown): boolean => {
   if (
     !isPlainRecord(value) ||
-    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events']) ||
+    !hasExactKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng']) ||
     !isPlainRecord(value.contests) ||
     !Array.isArray(value.contests.instances) ||
     value.contests.instances.some((instance) =>
@@ -571,17 +568,12 @@ const upgradeV19GameState = (value: Record<string, unknown>): Record<string, unk
   };
 };
 
-const isValidGameStateV20 = (value: unknown): boolean =>
-  isPlainRecord(value) &&
-  !Object.hasOwn(value, 'events') &&
-  isValidGameState({ ...value, events: createInitialEventState() });
-
 const isValidGameStateV19 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.resources) ||
       !hasExactKeys(value.resources, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides']) ||
       !Array.isArray(value.resources.pools) ||
       value.resources.pools.some((pool) => !isPlainRecord(pool) || Object.hasOwn(pool, 'monthlyMaintenanceCostPerUnit'))) return false;
-  return isValidGameStateV20(upgradeV19GameState(value));
+  return isValidGameState(upgradeV19GameState(value));
 };
 
 const isValidGameStateV18 = (value: unknown): boolean => {
@@ -947,15 +939,6 @@ const isValidSaveFileV19 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 19) &&
   isValidGameStateV19((value as { gameState: unknown }).gameState);
 
-const isValidSaveFileV20 = (value: unknown): boolean =>
-  isValidSaveEnvelope(value, 20) &&
-  isValidGameStateV20((value as { gameState: unknown }).gameState);
-
-const upgradeV20GameState = (value: Record<string, unknown>): Record<string, unknown> => ({
-  ...value,
-  events: createInitialEventState(),
-});
-
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
 
@@ -988,8 +971,7 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v17 adds contest demand rules and participation facts, marking historical counts unavailable;
  * v18 adds empty personnel role profiles and contest staffing lists without inferring historical assignments;
  * v19 adds contest operating-cost rules and marks pre-existing resource usage as historically unavailable;
- * v20 adds equipment/venue maintenance rates and an empty assessment history without inventing past charges;
- * v21 adds an empty event state without inventing historical notifications or decisions.
+ * v20 adds equipment/venue maintenance rates and an empty assessment history without inventing past charges.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -1217,11 +1199,6 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
   if (isPlainRecord(current) && current.schemaVersion === 19) {
     if (!isValidSaveFileV19(current)) return err({ code: 'invalid-save', message: 'Version 19 save data does not match its schema.' });
     current = { schemaVersion: 20, savedAt: current.savedAt, gameState: upgradeV19GameState(current.gameState as Record<string, unknown>) };
-  }
-
-  if (isPlainRecord(current) && current.schemaVersion === 20) {
-    if (!isValidSaveFileV20(current)) return err({ code: 'invalid-save', message: 'Version 20 save data does not match its schema.' });
-    current = { schemaVersion: 21, savedAt: current.savedAt, gameState: upgradeV20GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {
