@@ -1,81 +1,718 @@
 <script setup lang="ts">
-const projectFacts = [
-  { label: '产品方向', value: '长期经营模拟' },
-  { label: '运行方式', value: '离线优先' },
-  { label: '首发平台', value: 'Web · Windows' },
-] as const;
+import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
+import { createStarterGame, STARTER_INITIAL_FUNDS, STARTER_PERSONNEL, STARTER_PROBLEM_SETTING_RULES } from './core/application/scenarios/starter-game';
+import { executeContestCommand } from './core/application/commands/contest-command';
+import { executeContestFinancialSettlementCommand } from './core/application/commands/contest-finance-command';
+import { executePersonnelCommand } from './core/application/commands/personnel-command';
+import { executeProblemSettingCommand } from './core/application/commands/problem-setting-command';
+import { executeResourceCommand } from './core/application/commands/resource-command';
+import { executeTimeCommand } from './core/application/commands/time-command';
+import { createContestTaskExecutor } from './core/application/tasks/contest-task';
+import { createProblemSettingTaskExecutor } from './core/application/tasks/problem-setting-task';
+import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from './core/application/queries/contest-query';
+import type { GameState } from './core/domain/game-state';
+import type { ContestPersonnelRole } from './core/domain/organization/types';
+import type { ResourceKind } from './core/domain/resources/types';
+import { calculateCashBalance } from './core/domain/finance/ledger';
+import { noipContestDefinition } from './data/competitions/noip';
+import { createSaveFile } from './core/persistence/save-file';
+import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
 
-const foundation = [
-  'Vue 3 + TypeScript',
-  'Vite 工程与构建链',
-  'Tauri 2 桌面壳',
-  '自动化质量检查',
-] as const;
+type Section = 'overview' | 'contests' | 'people' | 'finance' | 'archive';
+const SAVE_SLOT = 'autosave';
+const repository = new LocalStorageSaveRepository(window.localStorage);
+const game = shallowRef<GameState | null>(null);
+const loading = ref(true);
+const loadError = ref(false);
+const section = ref<Section>('overview');
+const saveState = ref('尚未读取存档');
+const feedbackMessage = ref('');
+const feedbackError = ref(false);
+const associationName = ref('新生 OI 协会');
+const initialFunds = ref(STARTER_INITIAL_FUNDS);
+const selectedTeam = ref<string[]>(STARTER_PERSONNEL.map((person) => person.id));
+const selectedLeader = ref(STARTER_PERSONNEL[0]?.id ?? '');
+const coordinatorId = ref<string>(STARTER_PERSONNEL[0]?.id ?? '');
+const judgeId = ref<string>(STARTER_PERSONNEL[1]?.id ?? '');
+const revenueInput = ref(0);
+const selectedReportId = ref('');
+const personnelCapacityDraft = reactive<Record<string, number>>({});
+const maintenanceDraft = reactive<Record<string, number>>({});
+
+const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
+  { value: 'event-coordinator', label: '赛事协调' },
+  { value: 'judge', label: '评测/裁判' },
+  { value: 'technical-support', label: '技术支持' },
+  { value: 'venue-support', label: '场地支持' },
+];
+const sections: readonly { id: Section; label: string; en: string }[] = [
+  { id: 'overview', label: '经营总览', en: 'OVERVIEW' },
+  { id: 'contests', label: '赛事管理', en: 'COMPETITIONS' },
+  { id: 'people', label: '人员与资源', en: 'ORGANIZATION' },
+  { id: 'finance', label: '财务经营', en: 'FINANCE' },
+  { id: 'archive', label: '历史档案', en: 'ARCHIVE' },
+];
+
+const now = (): string => {
+  const current = Date.now();
+  const previous = game.value ? Date.parse(game.value.meta.updatedAt) : 0;
+  return new Date(Math.max(current, previous + 1)).toISOString();
+};
+const formatMoney = (value: number): string => new Intl.NumberFormat('zh-CN', {
+  style: 'currency', currency: 'CNY', maximumFractionDigits: 0,
+}).format(value);
+const formatMonth = (time: { year: number; month: number }): string => `${time.year} 年 ${String(time.month).padStart(2, '0')} 月`;
+const currentBalance = computed(() => game.value ? calculateCashBalance(game.value.finance) : 0);
+const currentSeasonStartYear = computed(() => {
+  if (!game.value) return 2027;
+  return game.value.time.month >= 9 ? game.value.time.year : game.value.time.year - 1;
+});
+const seasonId = computed(() => `${currentSeasonStartYear.value}-${currentSeasonStartYear.value + 1}`);
+const currentProject = computed(() => game.value?.competition.problemSettingProjects.find(
+  (project) => project.id === `noip-project-${currentSeasonStartYear.value}`,
+) ?? null);
+const currentContest = computed(() => game.value?.contests.instances.find(
+  (contest) => contest.id === `noip-${currentSeasonStartYear.value}`,
+) ?? null);
+const currentReport = computed(() => {
+  if (!game.value || !currentContest.value?.resultReportId) return null;
+  return game.value.contests.reports.find((report) => report.id === currentContest.value?.resultReportId) ?? null;
+});
+const currentFeedback = computed(() => game.value && currentReport.value
+  ? getContestBusinessFeedback(game.value, currentReport.value.id)
+  : null);
+const currentProjectLeaderName = computed(() => {
+  const state = game.value;
+  const project = currentProject.value;
+  return state && project
+    ? state.organization.personnel.find((person) => person.id === project.leaderId)?.name ?? '未知成员'
+    : '';
+});
+const currentContestResourceCoverage = computed(() => {
+  const state = game.value;
+  const contest = currentContest.value;
+  if (!state || !contest) return [];
+  return contest.definitionSnapshot.resourceRequirements.map((requirement) => ({
+    ...requirement,
+    reservedUnits: state.resources.reservations
+      .filter((reservation) =>
+        reservation.contestInstanceId === contest.id &&
+        reservation.status !== 'released' &&
+        state.resources.pools.find((pool) => pool.id === reservation.resourcePoolId)?.kind === requirement.kind,
+      )
+      .reduce((sum, reservation) => sum + reservation.units, 0),
+  }));
+});
+const currentContestStaffing = computed(() => {
+  const state = game.value;
+  const contest = currentContest.value;
+  if (!state || !contest) return [];
+  return contest.staffingAssignments.map((assignment) => ({
+    ...assignment,
+    personnelName: state.organization.personnel.find((person) => person.id === assignment.personnelId)?.name ?? '未知成员',
+    roleLabel: roleOptions.find((role) => role.value === assignment.role)?.label ?? assignment.role,
+  }));
+});
+const reportHistory = computed(() => game.value ? getContestBusinessFeedbackHistory(game.value) : []);
+const selectedReport = computed(() => game.value
+  ? game.value.contests.reports.find((report) => report.id === selectedReportId.value) ?? null
+  : null);
+const selectedFeedback = computed(() => game.value && selectedReport.value
+  ? getContestBusinessFeedback(game.value, selectedReport.value.id)
+  : null);
+const canAdvanceMonth = computed(() => {
+  if (!game.value || game.value.timeline.phase !== 'free') return false;
+  const contest = currentContest.value;
+  const project = currentProject.value;
+  if (contest && contest.scheduledAt.year === game.value.time.year && contest.scheduledAt.month === game.value.time.month && project && project.status !== 'ready') return false;
+  return true;
+});
+const canStartNoip = computed(() => Boolean(
+  game.value &&
+  game.value.time.month === 9 &&
+  !currentContest.value &&
+  !currentProject.value,
+));
+const latestMonthlyReport = computed(() => game.value?.timeline.monthlyReports.at(-1) ?? null);
+const resourceLabel: Record<ResourceKind, string> = {
+  personnel: '考务人员',
+  equipment: '评测设备',
+  venue: '竞赛场地',
+};
+
+function showMessage(message: string, isError = false): void {
+  feedbackMessage.value = message;
+  feedbackError.value = isError;
+}
+async function persist(): Promise<void> {
+  if (!game.value) return;
+  const save = createSaveFile(game.value, new Date().toISOString());
+  if (!save.ok) {
+    saveState.value = `保存失败：${save.error.message}`;
+    return;
+  }
+  const result = await repository.save(SAVE_SLOT, save.value);
+  saveState.value = result.ok
+    ? `已自动保存 · ${new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}`
+    : `保存失败：${result.error.message}`;
+}
+function syncDrafts(next: GameState): void {
+  for (const person of next.organization.personnel) {
+    personnelCapacityDraft[person.id] = next.organization.personnelServiceProfiles.find((profile) => profile.personnelId === person.id)?.contestSupportCapacityUnits ?? 0;
+  }
+  for (const pool of next.resources.pools) maintenanceDraft[pool.id] = pool.monthlyMaintenanceCostPerUnit;
+}
+function commit(next: GameState, message?: string): void {
+  game.value = next;
+  syncDrafts(next);
+  if (message) showMessage(message);
+  void persist();
+}
+function applyResult<T extends { readonly ok: boolean }>(result: T, successMessage: string): boolean {
+  if (!result.ok) {
+    const failure = result as T & { readonly error?: { readonly message?: string } };
+    showMessage(failure.error?.message ?? '操作失败，请检查当前状态。', true);
+    return false;
+  }
+  const success = result as T & { readonly value: GameState };
+  commit(success.value, successMessage);
+  return true;
+}
+async function loadGame(): Promise<boolean> {
+  const result = await repository.load(SAVE_SLOT);
+  if (!result.ok) {
+    loadError.value = true;
+    saveState.value = `存档读取失败：${result.error.message}`;
+    return false;
+  }
+  loadError.value = false;
+  if (result.value) {
+    game.value = result.value.gameState;
+    syncDrafts(result.value.gameState);
+    saveState.value = `已读取存档 · ${formatMonth(result.value.gameState.time)}`;
+    return true;
+  }
+  game.value = null;
+  saveState.value = '尚无存档';
+  return false;
+}
+function startNewGame(): void {
+  if ((game.value || loadError.value) && !window.confirm('开始新游戏会覆盖当前自动存档。若原存档损坏，原始数据将无法由游戏恢复。确定继续吗？')) return;
+  const createdAt = new Date().toISOString();
+  const result = createStarterGame({
+    id: `association-${crypto.randomUUID()}`,
+    createdAt,
+    initialTime: { year: 2027, month: 9 },
+    associationName: associationName.value.trim(),
+    rngSeed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 20261207,
+    initialFunds: Math.max(0, Math.floor(initialFunds.value)),
+  });
+  if (!result.ok) {
+    showMessage(result.error.message, true);
+    return;
+  }
+  section.value = 'overview';
+  selectedReportId.value = '';
+  commit(result.value, '协会已成立。当前是 2027 年 9 月，可以开始安排本赛季 NOIP。');
+}
+async function manualSave(): Promise<void> {
+  await persist();
+  showMessage(saveState.value);
+}
+async function reloadSave(): Promise<void> {
+  if (!window.confirm('重新读取自动存档将丢弃当前尚未保存的内存状态。继续吗？')) return;
+  const loaded = await loadGame();
+  showMessage(loaded ? '已从自动存档恢复。' : saveState.value, !loaded);
+}
+function createNoipPlan(): void {
+  if (!game.value || !canStartNoip.value) return;
+  if (selectedTeam.value.length === 0 || !selectedTeam.value.includes(selectedLeader.value)) {
+    showMessage('命题团队至少需要一名成员，负责人必须属于该团队。', true);
+    return;
+  }
+  if (coordinatorId.value === judgeId.value) {
+    showMessage('赛事协调与裁判岗位请选择不同人员。', true);
+    return;
+  }
+  const timestamp = now();
+  const year = currentSeasonStartYear.value;
+  const projectId = `noip-project-${year}`;
+  const contestId = `noip-${year}`;
+  let next = game.value;
+  const created = executeProblemSettingCommand(next, {
+    type: 'problem-setting.create',
+    project: {
+      id: projectId,
+      competitionId: 'noip',
+      title: `${year} 赛季 NOIP 命题项目`,
+      teamMemberIds: selectedTeam.value,
+      leaderId: selectedLeader.value,
+      durationMonths: 1,
+      rules: STARTER_PROBLEM_SETTING_RULES,
+    },
+    occurredAt: timestamp,
+  });
+  if (!created.ok) {
+    showMessage(created.error.message, true);
+    return;
+  }
+  const started = executeProblemSettingCommand(created.value, {
+    type: 'problem-setting.start', projectId, occurredAt: timestamp,
+  });
+  if (!started.ok) {
+    showMessage(started.error.message, true);
+    return;
+  }
+  const instance = executeContestCommand(started.value, {
+    type: 'contest.create-instance',
+    definitionId: 'noip',
+    instance: { id: contestId, seasonStartYear: year, problemSettingProjectId: projectId },
+    occurredAt: timestamp,
+  });
+  if (!instance.ok) {
+    showMessage(instance.error.message, true);
+    return;
+  }
+  next = instance.value;
+  for (const requirement of noipContestDefinition.resourceRequirements) {
+    const pool = next.resources.pools.find((item) => item.kind === requirement.kind);
+    if (!pool) {
+      showMessage(`缺少${resourceLabel[requirement.kind]}资源池。请检查开局配置。`, true);
+      return;
+    }
+    const reserved = executeResourceCommand(next, {
+      type: 'resource.reserve-for-contest',
+      reservationId: `${contestId}-${requirement.kind}`,
+      resourcePoolId: pool.id,
+      contestInstanceId: contestId,
+      units: requirement.units,
+      occurredAt: timestamp,
+    });
+    if (!reserved.ok) {
+      showMessage(reserved.error.message, true);
+      return;
+    }
+    next = reserved.value;
+  }
+  for (const assignment of [
+    { personnelId: coordinatorId.value, role: 'event-coordinator' as const },
+    { personnelId: judgeId.value, role: 'judge' as const },
+  ]) {
+    const assigned = executeContestCommand(next, {
+      type: 'contest.assign-personnel',
+      contestInstanceId: contestId,
+      personnelId: assignment.personnelId,
+      role: assignment.role,
+      units: 1,
+      occurredAt: timestamp,
+    });
+    if (!assigned.ok) {
+      showMessage(assigned.error.message, true);
+      return;
+    }
+    next = assigned.value;
+  }
+  commit(next, `${year} 赛季 NOIP 已进入筹备：命题将在下个月完成，赛事计划于 11 月执行。`);
+}
+function verifyProject(shouldVerify: boolean): void {
+  if (!game.value || !currentProject.value) return;
+  const result = executeProblemSettingCommand(game.value, {
+    type: 'problem-setting.verify',
+    projectId: currentProject.value.id,
+    shouldVerify,
+    occurredAt: now(),
+  });
+  applyResult(result, shouldVerify ? '验题完成。请检查发现的缺陷并决定修正。' : '已跳过验题，命题项目可以进入赛事执行。');
+}
+function correctDiscoveredDefects(): void {
+  const project = currentProject.value;
+  if (!game.value || !project?.result) return;
+  let next = game.value;
+  const discovered = project.result.defects.filter((defect) => defect.status === 'discovered');
+  for (const defect of discovered) {
+    const corrected = executeProblemSettingCommand(next, {
+      type: 'problem-setting.correct-defect',
+      projectId: project.id,
+      defectId: defect.id,
+      occurredAt: now(),
+    });
+    if (!corrected.ok) {
+      showMessage(corrected.error.message, true);
+      return;
+    }
+    next = corrected.value;
+  }
+  commit(next, `已完成 ${discovered.length} 项缺陷修正。`);
+}
+function advanceMonth(): void {
+  if (!game.value || !canAdvanceMonth.value) {
+    showMessage('请先完成本月赛事所需的验题与缺陷修正，再推进时间。', true);
+    return;
+  }
+  const result = executeTimeCommand(game.value, {
+    type: 'time.advance-month', occurredAt: now(),
+  }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
+  if (applyResult(result, '月度结算完成。')) {
+    const next = game.value;
+    if (next?.timeline.phase === 'error-paused') {
+      showMessage(next.timeline.resolution?.error?.message ?? '月度结算暂停，需要恢复处理。', true);
+    } else if (next?.timeline.phase === 'awaiting-decision') {
+      showMessage('月度结算等待一项重要决策。');
+    } else if (next) {
+      showMessage(`月度结算完成，当前时间：${formatMonth(next.time)}。`);
+    }
+  }
+}
+function retryResolution(): void {
+  if (!game.value) return;
+  const result = executeTimeCommand(game.value, {
+    type: 'time.retry-paused-resolution', occurredAt: now(),
+  }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
+  applyResult(result, '已重新执行暂停的月度结算。');
+}
+function resolveDecision(choiceId: string): void {
+  if (!game.value?.timeline.resolution?.pendingDecision) return;
+  const decision = game.value.timeline.resolution.pendingDecision;
+  const result = executeTimeCommand(game.value, {
+    type: 'time.resolve-decision',
+    decisionId: decision.id,
+    choiceId,
+    occurredAt: now(),
+  }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
+  applyResult(result, '已处理月度决策。');
+}
+function settleContest(reportId: string, revenue: number): void {
+  if (!game.value) return;
+  const report = game.value.contests.reports.find((item) => item.id === reportId);
+  if (!report) return;
+  const directCosts = report.resourceUsage?.costBreakdown.total ?? 0;
+  const result = executeContestFinancialSettlementCommand(game.value, {
+    type: 'contest.settle-finances',
+    reportId,
+    revenue: Math.max(0, Math.floor(revenue)),
+    directCosts,
+    occurredAt: now(),
+  });
+  applyResult(result, '赛事财务已结算并写入账本。');
+}
+function savePersonnelCapacity(personnelId: string): void {
+  if (!game.value) return;
+  const result = executePersonnelCommand(game.value, {
+    type: 'personnel.set-service-capacity',
+    personnelId,
+    capacityUnits: Math.max(0, Math.floor(personnelCapacityDraft[personnelId] ?? 0)),
+    occurredAt: now(),
+  });
+  applyResult(result, '人员月度服务容量已更新。');
+}
+function togglePersonnelRole(personnelId: string, role: ContestPersonnelRole, enabled: boolean): void {
+  if (!game.value) return;
+  const profile = game.value.organization.personnelContestRoleProfiles.find((item) => item.personnelId === personnelId);
+  const roles = new Set(profile?.roles ?? []);
+  if (enabled) roles.add(role);
+  else roles.delete(role);
+  const result = executePersonnelCommand(game.value, {
+    type: 'personnel.set-contest-roles',
+    personnelId,
+    roles: [...roles],
+    occurredAt: now(),
+  });
+  applyResult(result, '人员岗位资格已更新。');
+}
+function saveMaintenanceRate(poolId: string): void {
+  if (!game.value) return;
+  const result = executeResourceCommand(game.value, {
+    type: 'resource.set-monthly-maintenance-rate',
+    resourcePoolId: poolId,
+    costPerUnit: Math.max(0, Math.floor(maintenanceDraft[poolId] ?? 0)),
+    occurredAt: now(),
+  });
+  applyResult(result, '资源池月度维护费率已更新。');
+}
+function openReport(reportId: string): void {
+  selectedReportId.value = reportId;
+  section.value = 'archive';
+}
+function evidenceText(evidence: NonNullable<NonNullable<typeof selectedReport.value>['qualityAssessment']>['dimensions'][number]['evidence']): string {
+  if (evidence.kind === 'score') return `${evidence.value} 分`;
+  if (evidence.kind === 'status') return evidence.value;
+  return `潜在 ${evidence.latent} / 已发现 ${evidence.discovered} / 已修复 ${evidence.fixed}`;
+}
+
+onMounted(async () => {
+  await loadGame();
+  loading.value = false;
+});
 </script>
 
 <template>
-  <main class="shell">
-    <div class="ambient ambient--top" aria-hidden="true"></div>
-    <div class="ambient ambient--bottom" aria-hidden="true"></div>
+  <main class="app-frame">
+    <div class="ambient ambient-a" aria-hidden="true"></div>
+    <div class="ambient ambient-b" aria-hidden="true"></div>
 
-    <header class="topbar">
-      <a class="brand" href="#" aria-label="OI 协会模拟器首页">
-        <span class="brand-mark" aria-hidden="true">OI</span>
-        <span class="brand-name">ASSOCIATION SIMULATOR</span>
-      </a>
-      <span class="build-label"><span class="status-dot"></span> DEVELOPMENT BUILD</span>
-    </header>
-
-    <section class="hero" aria-labelledby="hero-title">
-      <div class="eyebrow"><span class="eyebrow-line"></span> REBUILD THE ECOSYSTEM</div>
-      <h1 id="hero-title">重建竞赛生态，<br /><span>从这里开始。</span></h1>
-      <p class="hero-copy">
-        一个关于组织、资源、人才与竞赛的长期经营模拟项目。
-        你将接手一个刚刚成立的 OI 协会，在变化的环境中重建竞赛体系。
-      </p>
-      <div class="hero-meta">
-        <span>PROJECT INITIALIZATION</span>
-        <span class="meta-divider"></span>
-        <span>VERSION 0.1.0</span>
-      </div>
+    <section v-if="loading" class="loading-screen">
+      <div class="brand-symbol">OI</div>
+      <p>正在恢复协会运行状态…</p>
     </section>
 
-    <section class="overview" aria-label="项目概览">
-      <div class="section-heading">
-        <span class="section-index">01 / OVERVIEW</span>
-        <span class="section-caption">PROJECT PARAMETERS</span>
+    <section v-else-if="!game" class="welcome-screen">
+      <header class="welcome-top">
+        <div class="brand-lockup"><span class="brand-symbol">OI</span><span>ASSOCIATION SIMULATOR</span></div>
+        <span class="build-tag"><i></i> PLAYABLE PROTOTYPE</span>
+      </header>
+      <div class="welcome-hero">
+        <div class="eyebrow">REBUILD THE ECOSYSTEM · 01</div>
+        <h1>重建竞赛生态，<br /><em>从这里开始。</em></h1>
+        <p>你将接手一个刚刚成立的 OI 协会。配置命题团队、组织竞赛、调度资源，并通过每一场赛事的结果决定协会的发展方向。</p>
       </div>
-      <div class="fact-grid">
-        <article v-for="fact in projectFacts" :key="fact.label" class="fact-card">
-          <span class="fact-label">{{ fact.label }}</span>
-          <strong>{{ fact.value }}</strong>
-        </article>
-      </div>
-    </section>
-
-    <section class="foundation" aria-label="工程基础">
-      <div class="section-heading">
-        <span class="section-index">02 / FOUNDATION</span>
-        <span class="section-caption">MILESTONE M0</span>
-      </div>
-      <div class="foundation-panel">
-        <div class="foundation-intro">
-          <span class="panel-kicker">ENGINEERING BASELINE</span>
-          <h2>工程底座正在建立</h2>
-          <p>首个开发阶段聚焦于稳定、可测试、可跨平台复用的基础工程。</p>
+      <div class="setup-panel">
+        <div class="setup-heading"><span>NEW ASSOCIATION</span><span>STARTER SCENARIO</span></div>
+        <label class="field-label">协会名称</label>
+        <input v-model="associationName" maxlength="30" placeholder="输入协会名称" />
+        <label class="field-label">开局资金</label>
+        <div class="money-input"><span>¥</span><input v-model.number="initialFunds" type="number" min="0" step="1000" /></div>
+        <div class="starter-summary">
+          <div><strong>2027.09</strong><span>初始时间</span></div>
+          <div><strong>03</strong><span>初始人员</span></div>
+          <div><strong>03</strong><span>基础资源池</span></div>
         </div>
-        <ul class="foundation-list">
-          <li v-for="item in foundation" :key="item">
-            <span class="check-mark" aria-hidden="true">✓</span>
-            {{ item }}
-          </li>
-        </ul>
+        <button class="button button-primary button-wide" @click="startNewGame">成立协会 <span>→</span></button>
+        <p class="fine-print">开局人员、资源容量和命题规则为首发原型场景参数，后续将通过实际游玩测试校准。</p>
       </div>
+      <footer class="welcome-footer"><span>OI ASSOCIATION SIMULATOR</span><span>OFFLINE FIRST · SAVE V20</span></footer>
     </section>
 
-    <footer class="footer">
-      <span>OI ASSOCIATION SIMULATOR</span>
-      <span>BUILT FOR THE LONG RUN <span class="footer-star">✳</span></span>
-    </footer>
+    <template v-else>
+      <header class="global-header">
+        <div class="brand-lockup"><span class="brand-symbol">OI</span><div><strong>{{ game.association.name }}</strong><small>ASSOCIATION MANAGEMENT</small></div></div>
+        <div class="global-status">
+          <div class="date-block"><span>当前时间</span><strong>{{ formatMonth(game.time) }}</strong></div>
+          <div class="status-divider"></div>
+          <div class="cash-block"><span>可用资金</span><strong>{{ formatMoney(currentBalance) }}</strong></div>
+          <button class="button button-primary global-advance" :disabled="!canAdvanceMonth" @click="advanceMonth">下个月 <span>→</span></button>
+          <div class="status-divider"></div>
+          <div class="save-block"><span class="save-indicator"></span><small>{{ saveState }}</small></div>
+          <button class="icon-button" title="手动保存" @click="manualSave">保存</button>
+          <button class="icon-button" title="重新读取自动存档" @click="reloadSave">读取</button>
+        </div>
+      </header>
+
+      <div class="workspace">
+        <aside class="sidebar">
+          <div class="sidebar-label">WORKSPACE</div>
+          <nav class="primary-nav" aria-label="主导航">
+            <button v-for="item in sections" :key="item.id" :class="['nav-item', { active: section === item.id }]" @click="section = item.id">
+              <span class="nav-marker"></span><span>{{ item.label }}</span><small>{{ item.en }}</small>
+            </button>
+          </nav>
+          <div class="sidebar-bottom">
+            <div class="season-chip"><span>当前赛季</span><strong>{{ seasonId }}</strong></div>
+            <button class="text-button" @click="startNewGame">＋ 新建协会</button>
+          </div>
+        </aside>
+
+        <section class="main-column">
+          <div v-if="feedbackMessage" :class="['notice', feedbackError ? 'notice-error' : '']">
+            <span>{{ feedbackError ? '!' : '•' }}</span>{{ feedbackMessage }}
+            <button @click="feedbackMessage = ''" aria-label="关闭提示">×</button>
+          </div>
+
+          <section v-if="game.timeline.phase !== 'free'" class="resolution-banner">
+            <div>
+              <span class="eyebrow">MONTHLY RESOLUTION</span>
+              <h3>{{ game.timeline.phase === 'resolving' ? '月度结算进行中' : game.timeline.phase === 'awaiting-decision' ? '等待玩家决策' : '结算暂停，需要恢复' }}</h3>
+              <p v-if="game.timeline.resolution?.error">{{ game.timeline.resolution.error.message }}</p>
+              <p v-else-if="game.timeline.resolution?.pendingDecision">{{ game.timeline.resolution.pendingDecision.description }}</p>
+              <p v-else>系统正在处理本月已安排的任务。</p>
+            </div>
+            <button v-if="game.timeline.phase === 'error-paused'" class="button button-secondary" @click="retryResolution">重试结算</button>
+            <div v-else-if="game.timeline.phase === 'awaiting-decision'" class="decision-actions">
+              <button v-for="choice in game.timeline.resolution?.pendingDecision?.choices ?? []" :key="choice.id" class="button button-secondary" @click="resolveDecision(choice.id)">{{ choice.label }}</button>
+            </div>
+          </section>
+
+          <section v-if="section === 'overview'" class="view">
+            <div class="view-heading">
+              <div><div class="eyebrow">ASSOCIATION / DASHBOARD</div><h1>经营总览</h1><p>掌握协会当前状态，安排下一步经营行动。</p></div>
+            </div>
+            <div class="metric-grid">
+              <article class="metric-card"><span>可用资金</span><strong>{{ formatMoney(currentBalance) }}</strong><small>财务账本实时余额</small></article>
+              <article class="metric-card"><span>组织人员</span><strong>{{ game.organization.personnel.length }} <i>人</i></strong><small>具备岗位资格的人员可参与赛事</small></article>
+              <article class="metric-card"><span>资源容量</span><strong>{{ game.resources.pools.reduce((sum, pool) => sum + pool.capacityUnits, 0) }} <i>单位</i></strong><small>人员、设备与场地</small></article>
+              <article class="metric-card"><span>组织经验</span><strong>{{ game.organization.experienceUnits }} <i>点</i></strong><small>来自已完成赛事的经验积累</small></article>
+            </div>
+            <div class="dashboard-grid">
+              <article class="panel panel-large">
+                <div class="panel-heading"><div><span class="eyebrow">CURRENT OBJECTIVE</span><h2>本赛季经营重点</h2></div><span class="panel-index">01</span></div>
+                <div v-if="!currentContest" class="objective-content">
+                  <div class="objective-icon">N</div><div><strong>筹备 {{ currentSeasonStartYear }} 赛季 NOIP</strong><p>{{ canStartNoip ? '建立命题团队、安排考务岗位并锁定基础资源。' : '本赛季 NOIP 筹备窗口已过，可在下一赛季重新安排。' }}</p></div>
+                  <button class="inline-link" @click="section = 'contests'">进入赛事管理 →</button>
+                </div>
+                <div v-else class="objective-content">
+                  <div class="objective-icon">N</div><div><strong>{{ currentContest.definitionSnapshot.name }}</strong><p>状态：{{ currentContest.status }} · 计划举办：{{ formatMonth(currentContest.scheduledAt) }}</p></div>
+                  <button class="inline-link" @click="section = 'contests'">查看筹备 →</button>
+                </div>
+              </article>
+              <article class="panel">
+                <div class="panel-heading"><div><span class="eyebrow">LATEST REPORT</span><h2>最近月报</h2></div><span class="panel-index">02</span></div>
+                <div v-if="latestMonthlyReport" class="report-preview"><strong>{{ formatMonth(latestMonthlyReport) }}</strong><p>{{ latestMonthlyReport.summary }}</p></div>
+                <div v-else class="empty-state">尚未完成第一个月度结算。</div>
+              </article>
+              <article class="panel panel-wide">
+                <div class="panel-heading"><div><span class="eyebrow">OPERATION PIPELINE</span><h2>赛事经营链路</h2></div><span class="panel-index">03</span></div>
+                <div class="pipeline">
+                  <div :class="{ complete: Boolean(currentProject) }"><b>01</b><span>命题筹备</span><small>{{ currentProject?.status ?? '未启动' }}</small></div>
+                  <i></i>
+                  <div :class="{ complete: Boolean(currentContest) }"><b>02</b><span>资源与排班</span><small>{{ currentContest ? '已安排' : '待安排' }}</small></div>
+                  <i></i>
+                  <div :class="{ complete: Boolean(currentReport) }"><b>03</b><span>赛事执行</span><small>{{ currentReport?.performance.status ?? '待执行' }}</small></div>
+                  <i></i>
+                  <div :class="{ complete: Boolean(currentFeedback?.finance.contestSettlement.status === 'settled') }"><b>04</b><span>经营复盘</span><small>{{ currentFeedback?.finance.contestSettlement.status === 'settled' ? '已结算' : '待复盘' }}</small></div>
+                </div>
+              </article>
+              <article class="panel panel-wide">
+                <div class="panel-heading"><div><span class="eyebrow">RECENT ACTIVITY</span><h2>近期动态</h2></div><span class="panel-index">04</span></div>
+                <div v-if="game.timeline.monthlyReports.length" class="activity-list">
+                  <div v-for="report in [...game.timeline.monthlyReports].reverse().slice(0, 4)" :key="report.id"><span class="activity-dot"></span><strong>{{ formatMonth(report) }}</strong><p>{{ report.summary }}</p></div>
+                </div>
+                <div v-else class="empty-state">协会刚刚成立，尚无经营记录。</div>
+              </article>
+            </div>
+          </section>
+
+          <section v-else-if="section === 'contests'" class="view">
+            <div class="view-heading"><div><div class="eyebrow">COMPETITION MANAGEMENT</div><h1>赛事管理</h1><p>管理具体赛事的命题、资源、人员安排和赛后结果。</p></div><span class="view-tag">OI SEASON {{ seasonId }}</span></div>
+            <article v-if="canStartNoip" class="panel plan-panel">
+              <div class="panel-heading"><div><span class="eyebrow">NEW CONTEST PLAN</span><h2>创建本赛季 NOIP 筹备方案</h2></div><span class="panel-index">01</span></div>
+              <p class="panel-description">赛事固定安排在 11 月。命题工作需要提前一个月启动，完成后再进行验题和赛事执行。</p>
+              <div class="form-grid">
+                <div class="form-field"><label>命题团队</label><div class="check-list">
+                  <label v-for="person in game.organization.personnel" :key="person.id" class="check-row"><input v-model="selectedTeam" type="checkbox" :value="person.id" /><span>{{ person.name }}</span><small>命题 {{ person.problemSettingSkill }} · 稳定 {{ person.stability }}</small></label>
+                </div></div>
+                <div class="form-field"><label>命题负责人</label><select v-model="selectedLeader"><option v-for="person in game.organization.personnel.filter((item) => selectedTeam.includes(item.id))" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                  <label class="sub-label">赛事协调</label><select v-model="coordinatorId"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                  <label class="sub-label">评测 / 裁判</label><select v-model="judgeId"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                </div>
+              </div>
+              <div class="plan-footer"><span>自动预留：考务人员 2 · 评测设备 1 · 竞赛场地 1</span><button class="button button-primary" @click="createNoipPlan">启动命题并创建赛事 <span>→</span></button></div>
+            </article>
+
+            <article v-if="currentProject" class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">PROBLEM SETTING</span><h2>{{ currentProject.title }}</h2></div><span :class="['state-pill', currentProject.status]">{{ currentProject.status }}</span></div>
+              <div class="project-meta"><span>团队：{{ currentProject.teamMemberIds.length }} 人</span><span>负责人：{{ currentProjectLeaderName }}</span><span>计划完成：{{ currentProject.dueAt ? formatMonth(currentProject.dueAt) : '尚未开始' }}</span></div>
+              <div v-if="currentProject.status === 'awaiting-verification'" class="action-callout">
+                <div><strong>命题结果已生成，需要质量控制决策。</strong><p>验题可以发现潜在缺陷；跳过验题会保留未处理风险。</p></div>
+                <div class="action-buttons"><button class="button button-primary" @click="verifyProject(true)">执行验题</button><button class="button button-secondary" @click="verifyProject(false)">跳过验题</button></div>
+              </div>
+              <div v-if="currentProject.result" class="result-grid">
+                <div class="result-stat"><span>命题质量</span><strong>{{ currentProject.result.qualityScore }}<small>/100</small></strong></div>
+                <div class="result-stat"><span>简单题</span><strong>{{ currentProject.result.difficultyDistribution.easy }}%</strong></div>
+                <div class="result-stat"><span>中等题</span><strong>{{ currentProject.result.difficultyDistribution.medium }}%</strong></div>
+                <div class="result-stat"><span>困难题</span><strong>{{ currentProject.result.difficultyDistribution.hard }}%</strong></div>
+              </div>
+              <div v-if="currentProject.status === 'awaiting-corrections'" class="action-callout">
+                <div><strong>验题发现 {{ currentProject.result?.defects.filter((d) => d.status === 'discovered').length }} 项缺陷。</strong><p>完成修正后，命题项目才能进入正式赛事。</p></div>
+                <button class="button button-primary" @click="correctDiscoveredDefects">修正已发现缺陷</button>
+              </div>
+              <div v-if="currentProject.result?.defects.length" class="defect-list">
+                <div v-for="defect in currentProject.result.defects" :key="defect.id"><span>{{ defect.type }}</span><strong>{{ defect.severity }}</strong><small>{{ defect.status }}</small></div>
+              </div>
+              <div v-if="currentProject.status === 'ready'" class="success-line"><span>✓</span> 命题已就绪，赛事将在 {{ currentContest ? formatMonth(currentContest.scheduledAt) : '预定月份' }} 执行。</div>
+            </article>
+
+            <article v-if="currentContest" class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">CONTEST INSTANCE</span><h2>{{ currentContest.definitionSnapshot.name }}</h2></div><span :class="['state-pill', currentContest.status]">{{ currentContest.status }}</span></div>
+              <div class="project-meta"><span>赛季：{{ currentContest.seasonId }}</span><span>举办月份：{{ formatMonth(currentContest.scheduledAt) }}</span><span>赛事编号：{{ currentContest.id }}</span></div>
+              <div class="resource-checks">
+                <div v-for="requirement in currentContestResourceCoverage" :key="requirement.kind"><span>{{ resourceLabel[requirement.kind] }}</span><strong>{{ requirement.reservedUnits }} / {{ requirement.units }}</strong><small>已预留 / 需求</small></div>
+              </div>
+              <div class="staffing-list"><div v-for="assignment in currentContestStaffing" :key="`${assignment.personnelId}-${assignment.role}`"><strong>{{ assignment.personnelName }}</strong><span>{{ assignment.roleLabel }}</span><small>{{ assignment.units }} 服务单位</small></div></div>
+              <div v-if="currentReport" class="success-line"><span>✓</span> 赛事报告已生成：{{ currentReport.performance.status }}。<button class="inline-link" @click="openReport(currentReport.id)">查看赛后报告 →</button></div>
+              <div v-else class="waiting-line">等待命题就绪并推进至 {{ formatMonth(currentContest.scheduledAt) }} 执行。</div>
+            </article>
+
+            <article v-if="!canStartNoip && !currentProject && !currentContest" class="panel empty-panel"><div class="empty-icon">—</div><h2>本赛季尚无 NOIP 筹备计划</h2><p>NOIP 固定在每年 11 月。命题需要提前安排，因此本赛季从 9 月开始筹备；错过窗口后可在下一赛季重新规划。</p></article>
+          </section>
+
+          <section v-else-if="section === 'people'" class="view">
+            <div class="view-heading"><div><div class="eyebrow">ORGANIZATION & RESOURCES</div><h1>人员与资源</h1><p>维护组织成员的岗位资格、服务容量，以及赛事所需的基础资源池。</p></div></div>
+            <div class="people-grid">
+              <article v-for="person in game.organization.personnel" :key="person.id" class="panel person-card">
+                <div class="person-heading"><div class="avatar">{{ person.name.slice(0, 1) }}</div><div><h2>{{ person.name }}</h2><span>命题能力 {{ person.problemSettingSkill }} · 稳定性 {{ person.stability }}</span></div></div>
+                <div class="capacity-control"><label>月度赛事服务容量</label><div><input v-model.number="personnelCapacityDraft[person.id]" type="number" min="0" max="100" @change="savePersonnelCapacity(person.id)" /><span>单位</span></div></div>
+                <div class="role-editor"><label>岗位资格</label><label v-for="role in roleOptions" :key="role.value" class="role-check"><input type="checkbox" :checked="game.organization.personnelContestRoleProfiles.find((p) => p.personnelId === person.id)?.roles.includes(role.value) ?? false" @change="togglePersonnelRole(person.id, role.value, ($event.target as HTMLInputElement).checked)" /><span>{{ role.label }}</span></label></div>
+              </article>
+            </div>
+            <article class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">RESOURCE POOLS</span><h2>基础资源池</h2></div><span class="panel-index">02</span></div>
+              <div class="pool-list">
+                <div v-for="pool in game.resources.pools" :key="pool.id" class="pool-row">
+                  <div class="pool-symbol">{{ pool.kind === 'personnel' ? 'P' : pool.kind === 'equipment' ? 'E' : 'V' }}</div>
+                  <div class="pool-info"><strong>{{ pool.name }}</strong><span>{{ resourceLabel[pool.kind] }} · {{ pool.capacityUnits }} 单位容量</span></div>
+                  <label class="rate-control"><span>月维护费 / 单位</span><div><input v-model.number="maintenanceDraft[pool.id]" type="number" min="0" step="100" @change="saveMaintenanceRate(pool.id)" /><small>¥</small></div></label>
+                </div>
+              </div>
+              <p class="panel-footnote">人员服务费用按赛事排班单位核算；人员资源池仅提供容量保障，不重复收费。设备与场地维护费率当前为 0，可在此调整。</p>
+            </article>
+          </section>
+
+          <section v-else-if="section === 'finance'" class="view">
+            <div class="view-heading"><div><div class="eyebrow">FINANCIAL OPERATIONS</div><h1>财务经营</h1><p>所有余额均由财务流水推导。赛事收入需要在实际发生后录入，不自动估算。</p></div></div>
+            <div class="finance-summary">
+              <article class="metric-card"><span>当前余额</span><strong>{{ formatMoney(currentBalance) }}</strong><small>包含期初资金与全部现金流水</small></article>
+              <article class="metric-card"><span>赛事结算</span><strong>{{ game.finance.transactions.filter((t) => 'kind' in t && t.kind === 'contest-settlement').length }}</strong><small>已结算赛事数量</small></article>
+              <article class="metric-card"><span>维护支出</span><strong>{{ formatMoney(game.finance.transactions.filter((t) => 'kind' in t && t.kind === 'resource-maintenance').reduce((sum, t) => sum + t.amount, 0)) }}</strong><small>资源池月度维护累计</small></article>
+            </div>
+            <article v-if="currentReport && currentFeedback?.finance.contestSettlement.status === 'unsettled'" class="panel settlement-panel">
+              <div class="panel-heading"><div><span class="eyebrow">PENDING SETTLEMENT</span><h2>结算 {{ currentContest?.definitionSnapshot.name }}</h2></div><span class="state-pill pending">待结算</span></div>
+              <div class="settlement-breakdown"><div><span>资源运营成本核算</span><strong>{{ formatMoney(currentReport.resourceUsage?.costBreakdown.total ?? 0) }}</strong></div><div><span>赛事收入</span><strong>由玩家录入实际收入</strong></div><div><span>净现金流</span><strong>结算后计算</strong></div></div>
+              <label class="field-label">实际赛事收入</label><div class="money-input"><span>¥</span><input v-model.number="revenueInput" type="number" min="0" step="1000" placeholder="录入实际收入" /></div>
+              <button class="button button-primary" @click="settleContest(currentReport.id, revenueInput)">确认赛事结算</button>
+            </article>
+            <article v-if="currentFeedback" class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">BUSINESS FEEDBACK</span><h2>赛事经营反馈</h2></div><span class="panel-index">02</span></div>
+              <div class="signal-list"><div v-for="signal in currentFeedback.signals" :key="signal.code" :class="['signal-row', signal.kind]"><span>{{ signal.kind === 'strength' ? '+' : signal.kind === 'bottleneck' ? '!' : 'i' }}</span><div><strong>{{ signal.title }}</strong><p>{{ signal.detail }}</p></div></div></div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">LEDGER</span><h2>财务流水</h2></div><span class="panel-index">03</span></div>
+              <div v-if="game.finance.transactions.length" class="ledger-list">
+                <div v-for="transaction in [...game.finance.transactions].reverse()" :key="transaction.id">
+                  <div><strong>{{ 'kind' in transaction ? transaction.kind === 'contest-settlement' ? '赛事结算' : '资源维护' : transaction.direction === 'inflow' ? '合作收入' : '合作支出' }}</strong><small>{{ transaction.occurredAt }}</small></div>
+                  <strong :class="['ledger-amount', 'kind' in transaction && transaction.kind === 'contest-settlement' ? (transaction.revenue - transaction.directCosts >= 0 ? 'positive' : 'negative') : '']">{{ 'kind' in transaction && transaction.kind === 'contest-settlement' ? formatMoney(transaction.revenue - transaction.directCosts) : 'kind' in transaction ? `-${formatMoney(transaction.amount)}` : `${transaction.direction === 'inflow' ? '+' : '-'}${formatMoney(transaction.amount)}` }}</strong>
+                </div>
+              </div>
+              <div v-else class="empty-state">尚无财务流水。</div>
+            </article>
+          </section>
+
+          <section v-else class="view">
+            <div class="view-heading"><div><div class="eyebrow">HISTORY & POSTMORTEM</div><h1>历史档案</h1><p>按赛事回看质量、执行、资源、人员与经营结果。</p></div></div>
+            <div v-if="reportHistory.length" class="archive-layout">
+              <div class="archive-list">
+                <button v-for="item in reportHistory" :key="item.reportId" :class="['archive-item', { active: selectedReportId === item.reportId }]" @click="selectedReportId = item.reportId">
+                  <span>{{ item.contestName }}</span><strong>{{ formatMonth(item.longTermImpacts.length ? (game.contests.reports.find((r) => r.id === item.reportId)?.performance.completedAt ?? game.time) : (game.contests.reports.find((r) => r.id === item.reportId)?.performance.completedAt ?? game.time)) }}</strong><small>{{ item.outcome }} · {{ item.reportId }}</small>
+                </button>
+              </div>
+              <article v-if="selectedFeedback && selectedReport" class="panel archive-detail">
+                <div class="panel-heading"><div><span class="eyebrow">POSTMORTEM REPORT</span><h2>{{ selectedFeedback.contestName }}</h2></div><span :class="['state-pill', selectedFeedback.outcome]">{{ selectedFeedback.outcome }}</span></div>
+                <p class="panel-description">{{ selectedReport.qualityAssessment?.overview ?? '本场赛事未形成可评价的命题结果。' }}</p>
+                <div v-if="selectedFeedback.quality" class="quality-list"><div v-for="dimension in selectedFeedback.quality.dimensions" :key="dimension.id"><span>{{ dimension.label }}</span><strong>{{ evidenceText(dimension.evidence) }}</strong></div></div>
+                <div class="report-facts">
+                  <div><span>预期报名</span><strong>{{ selectedFeedback.participation.expected }}</strong></div>
+                  <div><span>实际报名</span><strong>{{ selectedFeedback.participation.actual ?? '—' }}</strong></div>
+                  <div><span>资源成本</span><strong>{{ formatMoney(selectedReport.resourceUsage?.costBreakdown.total ?? 0) }}</strong></div>
+                  <div><span>净现金流</span><strong>{{ selectedFeedback.finance.contestSettlement.netCashFlow === null ? '待结算' : formatMoney(selectedFeedback.finance.contestSettlement.netCashFlow) }}</strong></div>
+                </div>
+                <div class="signal-list"><div v-for="signal in selectedFeedback.signals" :key="signal.code" :class="['signal-row', signal.kind]"><span>{{ signal.kind === 'strength' ? '+' : signal.kind === 'bottleneck' ? '!' : 'i' }}</span><div><strong>{{ signal.title }}</strong><p>{{ signal.detail }}</p></div></div></div>
+                <div class="report-notes"><h3>报告记录</h3><p v-for="(note, index) in selectedReport.notes" :key="index">{{ note.text }}</p></div>
+              </article>
+            </div>
+            <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="section = 'contests'">前往赛事管理 →</button></div>
+          </section>
+
+          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V20</span></footer>
+        </section>
+      </div>
+    </template>
   </main>
 </template>
