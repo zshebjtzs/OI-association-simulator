@@ -153,7 +153,7 @@ The concrete schema may evolve, but:
 - Migrations are explicit, ordered, and independently tested.
 - Web and desktop share the same serialized format and validation/migration logic.
 - Storage mechanics live behind an adapter; the domain core does not know whether bytes are stored in browser storage or a desktop file.
-- Web currently uses `LocalStorageSaveRepository` in `src/adapters/web`; it delegates serialization, schema validation, and migration to the shared SaveFile v20 implementation. The adapter does not own game rules. The Tauri-specific file adapter remains a separate platform task and must reuse the same SaveFile contract.
+- Web currently uses `LocalStorageSaveRepository` in `src/adapters/web`; it delegates serialization, schema validation, and migration to the shared SaveFile v21 implementation. The adapter does not own game rules. The Tauri-specific file adapter remains a separate platform task and must reuse the same SaveFile contract.
 - A save/load round trip must preserve all gameplay-relevant state, including RNG and in-progress monthly resolution context.
 
 MVP storage adapters: choose the simplest reliable offline browser implementation and Tauri file implementation when their respective slices are implemented. Do not couple the save schema to either storage technology.
@@ -312,6 +312,7 @@ Save schema v19 adds frozen operating-cost rules and resource-usage report data.
 - Underfunded maintenance creates no debt and never makes cash negative. The unpaid share reduces equipment and venue operational capacity proportionally, with a 50% floor. Existing reservations are grandfathered; reduced capacity constrains only additional reservations.
 - The next month is assessed independently. Full payment restores capacity to 100%. Historical assessments remain immutable snapshots.
 - SaveFile v20 migrates v19 pools with a zero maintenance rate and an empty assessment history. No historical costs or outcomes are inferred.
+- SaveFile v21 also migrates v20 saves by adding an empty event state. No historical events, decisions, or trigger history are inferred.
 - Maintenance is an operating constraint, not a contest-quality score; it does not directly alter quality, experience, or external recognition.
 
 ## M3.2.17 — Integrated contest business feedback

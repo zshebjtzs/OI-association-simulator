@@ -9,6 +9,10 @@ import { executeResourceCommand } from './core/application/commands/resource-com
 import { executeTimeCommand } from './core/application/commands/time-command';
 import { createContestTaskExecutor } from './core/application/tasks/contest-task';
 import { createProblemSettingTaskExecutor } from './core/application/tasks/problem-setting-task';
+import { createEventAwareTaskExecutor } from './core/application/tasks/event-aware-task';
+import { executeEventCommand } from './core/application/commands/event-command';
+import { getEventCenterSnapshot } from './core/application/queries/event-query';
+import { getEventCategoryLabel, isBlockingEventPending } from './core/domain/event/engine';
 import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from './core/application/queries/contest-query';
 import type { GameState } from './core/domain/game-state';
 import type { ContestPersonnelRole } from './core/domain/organization/types';
@@ -18,13 +22,14 @@ import { noipContestDefinition } from './data/competitions/noip';
 import { createSaveFile } from './core/persistence/save-file';
 import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
 
-type Section = 'overview' | 'contests' | 'people' | 'finance' | 'archive';
+type Section = 'overview' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
 const SAVE_SLOT = 'autosave';
 const repository = new LocalStorageSaveRepository(window.localStorage);
 const game = shallowRef<GameState | null>(null);
 const loading = ref(true);
 const loadError = ref(false);
 const section = ref<Section>('overview');
+const lastWorkSection = ref<Section>('overview');
 const saveState = ref('尚未读取存档');
 const feedbackMessage = ref('');
 const feedbackError = ref(false);
@@ -50,6 +55,7 @@ const sections: readonly { id: Section; label: string; en: string }[] = [
   { id: 'contests', label: '赛事管理', en: 'COMPETITIONS' },
   { id: 'people', label: '人员与资源', en: 'ORGANIZATION' },
   { id: 'finance', label: '财务经营', en: 'FINANCE' },
+  { id: 'events', label: '事件中心', en: 'EVENT CENTER' },
   { id: 'archive', label: '历史档案', en: 'ARCHIVE' },
 ];
 
@@ -58,11 +64,27 @@ const now = (): string => {
   const previous = game.value ? Date.parse(game.value.meta.updatedAt) : 0;
   return new Date(Math.max(current, previous + 1)).toISOString();
 };
+
+function createTaskExecutor() {
+  return createEventAwareTaskExecutor(
+    createProblemSettingTaskExecutor(createContestTaskExecutor()),
+    now,
+  );
+}
+
+function navigateToSection(nextSection: Section): void {
+  if (nextSection !== 'events') lastWorkSection.value = nextSection;
+  section.value = nextSection;
+}
+function returnToWorkSection(): void {
+  section.value = lastWorkSection.value;
+}
 const formatMoney = (value: number): string => new Intl.NumberFormat('zh-CN', {
   style: 'currency', currency: 'CNY', maximumFractionDigits: 0,
 }).format(value);
 const formatMonth = (time: { year: number; month: number }): string => `${time.year} 年 ${String(time.month).padStart(2, '0')} 月`;
 const currentBalance = computed(() => game.value ? calculateCashBalance(game.value.finance) : 0);
+const eventSnapshot = computed(() => game.value ? getEventCenterSnapshot(game.value) : null);
 const currentSeasonStartYear = computed(() => {
   if (!game.value) return 2027;
   return game.value.time.month >= 9 ? game.value.time.year : game.value.time.year - 1;
@@ -121,7 +143,7 @@ const selectedFeedback = computed(() => game.value && selectedReport.value
   ? getContestBusinessFeedback(game.value, selectedReport.value.id)
   : null);
 const canAdvanceMonth = computed(() => {
-  if (!game.value || game.value.timeline.phase !== 'free') return false;
+  if (!game.value || game.value.timeline.phase !== 'free' || isBlockingEventPending(game.value)) return false;
   const contest = currentContest.value;
   const project = currentProject.value;
   if (contest && contest.scheduledAt.year === game.value.time.year && contest.scheduledAt.month === game.value.time.month && project && project.status !== 'ready') return false;
@@ -351,7 +373,7 @@ function advanceMonth(): void {
   }
   const result = executeTimeCommand(game.value, {
     type: 'time.advance-month', occurredAt: now(),
-  }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
+  }, createTaskExecutor());
   if (applyResult(result, '月度结算完成。')) {
     const next = game.value;
     if (next?.timeline.phase === 'error-paused') {
@@ -367,7 +389,7 @@ function retryResolution(): void {
   if (!game.value) return;
   const result = executeTimeCommand(game.value, {
     type: 'time.retry-paused-resolution', occurredAt: now(),
-  }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
+  }, createTaskExecutor());
   applyResult(result, '已重新执行暂停的月度结算。');
 }
 function resolveDecision(choiceId: string): void {
@@ -378,9 +400,31 @@ function resolveDecision(choiceId: string): void {
     decisionId: decision.id,
     choiceId,
     occurredAt: now(),
-  }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
+  }, createTaskExecutor());
   applyResult(result, '已处理月度决策。');
 }
+function markEventRead(eventId: string): void {
+  if (!game.value) return;
+  const result = executeEventCommand(game.value, { type: 'event.mark-read', eventId });
+  applyResult(result, '事件已标记为已读。');
+}
+function archiveEvent(eventId: string): void {
+  if (!game.value) return;
+  const result = executeEventCommand(game.value, { type: 'event.archive', eventId });
+  applyResult(result, '事件已归档。');
+}
+function resolveEventFromCenter(eventId: string, choiceId: string): void {
+  if (!game.value) return;
+  if (game.value.timeline.phase === 'awaiting-decision' && game.value.timeline.resolution?.pendingDecision?.id === eventId) {
+    resolveDecision(choiceId);
+    return;
+  }
+  const result = executeEventCommand(game.value, {
+    type: 'event.resolve', eventId, choiceId, occurredAt: now(),
+  });
+  applyResult(result, '事件已处理。');
+}
+
 function settleContest(reportId: string, revenue: number): void {
   if (!game.value) return;
   const report = game.value.contests.reports.find((item) => item.id === reportId);
@@ -479,7 +523,7 @@ onMounted(async () => {
         <button class="button button-primary button-wide" @click="startNewGame">成立协会 <span>→</span></button>
         <p class="fine-print">开局人员、资源容量和命题规则为首发原型场景参数，后续将通过实际游玩测试校准。</p>
       </div>
-      <footer class="welcome-footer"><span>OI ASSOCIATION SIMULATOR</span><span>OFFLINE FIRST · SAVE V20</span></footer>
+      <footer class="welcome-footer"><span>OI ASSOCIATION SIMULATOR</span><span>OFFLINE FIRST · SAVE V21</span></footer>
     </section>
 
     <template v-else>
@@ -501,7 +545,7 @@ onMounted(async () => {
         <aside class="sidebar">
           <div class="sidebar-label">WORKSPACE</div>
           <nav class="primary-nav" aria-label="主导航">
-            <button v-for="item in sections" :key="item.id" :class="['nav-item', { active: section === item.id }]" @click="section = item.id">
+            <button v-for="item in sections" :key="item.id" :class="['nav-item', { active: section === item.id }]" @click="navigateToSection(item.id)">
               <span class="nav-marker"></span><span>{{ item.label }}</span><small>{{ item.en }}</small>
             </button>
           </nav>
@@ -685,6 +729,50 @@ onMounted(async () => {
             </article>
           </section>
 
+          <section v-else-if="section === 'events'" class="view">
+            <div class="view-heading">
+              <div><div class="eyebrow">EVENTS / INBOX</div><h1>事件中心</h1><p>集中查看经营通知、风险预警、重大决策与历史记录。</p></div>
+              <button class="button button-secondary" @click="returnToWorkSection">返回上一个工作区</button>
+            </div>
+            <div class="metric-grid">
+              <article class="metric-card"><span>待处理事件</span><strong>{{ eventSnapshot?.pending.length ?? 0 }}</strong><small>尚未完成处理的事件</small></article>
+              <article class="metric-card"><span>未读事件</span><strong>{{ eventSnapshot?.unreadCount ?? 0 }}</strong><small>需要查看的新消息</small></article>
+              <article class="metric-card"><span>风险预警</span><strong>{{ eventSnapshot?.warningCount ?? 0 }}</strong><small>待关注的经营问题</small></article>
+              <article class="metric-card"><span>重要事件</span><strong>{{ eventSnapshot?.criticalCount ?? 0 }}</strong><small>高优先级待处理事项</small></article>
+            </div>
+            <div class="event-center-layout">
+              <article class="panel">
+                <div class="panel-heading"><div><span class="eyebrow">INBOX</span><h2>待处理</h2></div><span class="panel-index">{{ eventSnapshot?.pending.length ?? 0 }}</span></div>
+                <div v-if="eventSnapshot?.pending.length" class="event-list">
+                  <article v-for="event in eventSnapshot.pending" :key="event.id" class="event-card">
+                    <div class="event-card-top">
+                      <span :class="['event-category', 'event-' + event.category]">{{ getEventCategoryLabel(event.category) }}</span>
+                      <span class="event-date">{{ formatMonth(event.gameTime) }}</span>
+                    </div>
+                    <h3>{{ event.title }}</h3>
+                    <p>{{ event.summary }}</p>
+                    <details class="event-details"><summary>查看详情</summary><p>{{ event.details }}</p></details>
+                    <div class="event-actions">
+                      <button v-if="!event.isRead" class="button button-secondary" @click="markEventRead(event.id)">标记已读</button>
+                      <button v-for="choice in event.choices" :key="choice.id" class="button button-secondary" :disabled="event.status === 'active' && game.timeline.phase !== 'awaiting-decision'" @click="resolveEventFromCenter(event.id, choice.id)">{{ choice.label }}</button>
+                    </div>
+                  </article>
+                </div>
+                <div v-else class="empty-state">当前没有待处理事件。经营系统产生的新消息会自动进入这里。</div>
+              </article>
+              <article class="panel">
+                <div class="panel-heading"><div><span class="eyebrow">EVENT HISTORY</span><h2>处理记录</h2></div><span class="panel-index">{{ eventSnapshot?.history.length ?? 0 }}</span></div>
+                <div v-if="eventSnapshot?.history.length" class="event-history">
+                  <div v-for="event in eventSnapshot.history" :key="event.id" class="event-history-row">
+                    <div><strong>{{ event.title }}</strong><small>{{ formatMonth(event.gameTime) }} · {{ event.status === 'archived' ? '已归档' : '已处理' }}</small></div>
+                    <button v-if="event.status === 'resolved'" class="text-button" @click="archiveEvent(event.id)">归档</button>
+                  </div>
+                </div>
+                <div v-else class="empty-state">事件处理后会保留在历史记录中。</div>
+              </article>
+            </div>
+          </section>
+
           <section v-else class="view">
             <div class="view-heading"><div><div class="eyebrow">HISTORY & POSTMORTEM</div><h1>历史档案</h1><p>按赛事回看质量、执行、资源、人员与经营结果。</p></div></div>
             <div v-if="reportHistory.length" class="archive-layout">
@@ -710,7 +798,7 @@ onMounted(async () => {
             <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="section = 'contests'">前往赛事管理 →</button></div>
           </section>
 
-          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V20</span></footer>
+          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V21</span></footer>
         </section>
       </div>
     </template>
