@@ -66,7 +66,7 @@ const now = (): string => {
 
 function createTaskExecutor() {
   return createEventAwareTaskExecutor(
-    createTaskExecutor(),
+    createProblemSettingTaskExecutor(createContestTaskExecutor()),
     now,
   );
 }
