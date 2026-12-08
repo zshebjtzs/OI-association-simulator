@@ -830,8 +830,19 @@ export const isValidGameState = (value: unknown): value is GameState => {
     resolution === null ||
     (resolution.targetTime.year === gameState.time.year &&
       resolution.targetTime.month === gameState.time.month);
+  const activeEvent = gameState.events.activeEventId === null
+    ? null
+    : gameState.events.instances.find((event) => event.id === gameState.events.activeEventId) ?? null;
+  const eventDecisionConsistent = gameState.events.activeEventId === null || (
+    activeEvent !== null &&
+    gameState.timeline.phase === 'awaiting-decision' &&
+    resolution?.pendingDecision?.id === activeEvent.id &&
+    resolution.pendingDecision.choices.length === activeEvent.choices.length &&
+    resolution.pendingDecision.choices.every((choice) => activeEvent.choices.some((eventChoice) => eventChoice.id === choice.id))
+  );
 
   return timelineMatchesGameTime &&
+    eventDecisionConsistent &&
     hasConsistentProblemSettingTasks(gameState) &&
     hasConsistentContestTasks(gameState) &&
     hasConsistentOrganizationExperience(gameState) &&
