@@ -28,6 +28,7 @@ const makeInstance = (
   id: string,
   occurredAt: string,
   sourceInternalEventId: string | null,
+  gameTime: GameTime = state.time,
 ): PlayerEvent => ({
   id,
   definitionId: definition.id,
@@ -43,7 +44,7 @@ const makeInstance = (
     effects: choice.effects.map((effect) => ({ ...effect, config: { ...effect.config } })),
   })),
   createdAt: occurredAt,
-  gameTime: { ...state.time },
+  gameTime: { ...gameTime },
   status: 'pending',
   sourceInternalEventId,
   selectedChoiceId: null,
@@ -82,7 +83,7 @@ export const publishInternalGameEvent = (
     if (next.events.processedTriggerKeys.includes(triggerKey)) continue;
     next = appendEvent(
       next,
-      makeInstance(next, definition, 'event:' + definition.id + ':' + event.id, event.occurredAt, event.id),
+      makeInstance(next, definition, 'event:' + definition.id + ':' + event.id, event.occurredAt, event.id, event.gameTime),
       triggerKey,
     );
   }
