@@ -32,7 +32,7 @@ export const createEventAwareTaskExecutor = (
     return result;
   }
 
-  let nextState = result.nextState;
+  let nextState = evaluateConditionTriggers(result.nextState, coreEventDefinitions, triggers, timestamp);
   if (eventChoice) {
     const resolved = resolvePlayerEvent(nextState, eventChoice.eventId, eventChoice.choiceId, timestamp, effects, handlers);
     if (!resolved.ok) throw new Error(resolved.error.message);
@@ -54,7 +54,7 @@ export const createEventAwareTaskExecutor = (
 
   for (const project of nextState.competition.problemSettingProjects) {
     const before = state.competition.problemSettingProjects.find((item) => item.id === project.id);
-    if (project.status === 'ready' && before?.status !== 'ready') {
+    if (project.status === 'awaiting-verification' && before?.status !== 'awaiting-verification') {
       bus.publish('problem-setting.completed', { projectId: project.id }, 'problem-setting:' + project.id + ':completed');
     }
   }
