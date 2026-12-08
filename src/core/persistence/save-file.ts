@@ -572,7 +572,15 @@ const upgradeV19GameState = (value: Record<string, unknown>): Record<string, unk
 
 const isValidGameStateV20 = (value: unknown): boolean =>
   isPlainRecord(value) &&
-  !Object.hasOwn(value, 'events') &&
+  (
+    !Object.hasOwn(value, 'events') ||
+    (
+      isValidEventState(value.events) &&
+      value.events.instances.length === 0 &&
+      value.events.activeEventId === null &&
+      value.events.processedTriggerKeys.length === 0
+    )
+  ) &&
   isValidGameState({ ...value, events: createInitialEventState() });
 
 const isValidGameStateV19 = (value: unknown): boolean => {
