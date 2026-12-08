@@ -1,6 +1,6 @@
 import type { GameState } from '../../domain/game-state';
 import type { TaskExecutor, TaskExecutionResult } from '../../domain/time/engine';
-import { publishInternalGameEvent, resolvePlayerEvent } from '../../domain/event/engine';
+import { evaluateDateTriggers, publishInternalGameEvent, resolvePlayerEvent } from '../../domain/event/engine';
 import { EventEffectRegistry, InternalEventBus } from '../../domain/event/registry';
 import { coreEventDefinitions } from '../../../data/events/core';
 import type { InternalEventType } from '../../domain/event/types';
@@ -15,24 +15,24 @@ const eventTypes: readonly InternalEventType[] = [
 export const createEventAwareTaskExecutor = (
   executor: TaskExecutor,
   occurredAt?: () => string,
+  effects: EventEffectRegistry = new EventEffectRegistry(),
 ): TaskExecutor => (state, task, context): TaskExecutionResult => {
-  const activeEventId = state.events.activeEventId;
+  const timestamp = occurredAt?.() ?? state.meta.updatedAt;
+  const preparedState = evaluateDateTriggers(state, state.time, coreEventDefinitions, timestamp);
+  const activeEventId = preparedState.events.activeEventId;
   const eventChoice = context.decision && activeEventId && context.decision.decisionId === activeEventId
     ? { eventId: activeEventId, choiceId: context.decision.choiceId }
     : null;
 
-  const result = executor(state, task, eventChoice ? { ...context, decision: null } : context);
-  if (result.kind === 'decision-required') return result;
+  const result = executor(preparedState, task, eventChoice ? { ...context, decision: null } : context);
+  if (result.kind === 'decision-required') {
+    if (eventChoice) throw new Error('A task cannot request a second decision while an event decision is being resolved.');
+    return result;
+  }
 
   let nextState = result.nextState;
   if (eventChoice) {
-    const resolved = resolvePlayerEvent(
-      nextState,
-      eventChoice.eventId,
-      eventChoice.choiceId,
-      occurredAt?.() ?? state.meta.updatedAt,
-      new EventEffectRegistry(),
-    );
+    const resolved = resolvePlayerEvent(nextState, eventChoice.eventId, eventChoice.choiceId, timestamp, effects);
     if (!resolved.ok) throw new Error(resolved.error.message);
     nextState = resolved.value;
   }
@@ -44,7 +44,7 @@ export const createEventAwareTaskExecutor = (
         id: eventId,
         type,
         payload,
-        occurredAt: occurredAt?.() ?? nextState.meta.updatedAt,
+        occurredAt: timestamp,
         gameTime: nextState.time,
       } as never, coreEventDefinitions);
     });
