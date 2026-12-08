@@ -21,6 +21,7 @@ const createState = () => {
 const interruptingEvent = (time: { year: number; month: number }): PlayerEvent => ({
   id: 'event:manual-review',
   definitionId: 'manual-review',
+  handlerId: null,
   title: '需要玩家确认',
   category: 'major',
   priority: 'high',
