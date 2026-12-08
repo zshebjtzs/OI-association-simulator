@@ -1,4 +1,3 @@
-import type { GameState } from '../../domain/game-state';
 import type { TaskExecutor, TaskExecutionResult } from '../../domain/time/engine';
 import { evaluateConditionTriggers, publishInternalGameEvent, resolvePlayerEvent } from '../../domain/event/engine';
 import { EventEffectRegistry, EventHandlerRegistry, InternalEventBus, TriggerRegistry } from '../../domain/event/registry';
