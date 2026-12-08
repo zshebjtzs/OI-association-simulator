@@ -12,7 +12,7 @@ import type {
 } from './types';
 import { getStableTaskOrder } from './schedule';
 import { assessMonthlyResourceMaintenance } from '../resources/engine';
-import { getNextInterruptingEvent } from '../event/engine';
+import { getNextInterruptingEvent, isBlockingEventPending } from '../event/engine';
 
 export type TimeEngineError =
   | { readonly code: 'time-not-free'; readonly message: string }
@@ -377,6 +377,9 @@ export const advanceMonth = (
 ): Result<GameState, TimeEngineError> => {
   if (state.timeline.phase !== 'free' || state.timeline.resolution !== null) {
     return err({ code: 'time-not-free', message: 'A new month can only begin during free management.' });
+  }
+  if (isBlockingEventPending(state)) {
+    return err({ code: 'time-not-free', message: 'Resolve pending major events before advancing to another month.' });
   }
 
   if (!isIsoTimestamp(occurredAt)) {
