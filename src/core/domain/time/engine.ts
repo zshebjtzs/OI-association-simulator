@@ -12,6 +12,7 @@ import type {
 } from './types';
 import { getStableTaskOrder } from './schedule';
 import { assessMonthlyResourceMaintenance } from '../resources/engine';
+import { getNextInterruptingEvent } from '../event/engine';
 
 export type TimeEngineError =
   | { readonly code: 'time-not-free'; readonly message: string }
@@ -334,6 +335,38 @@ const runResolution = (
         resolution: nextResolution,
       },
     };
+
+    const interruptingEvent = getNextInterruptingEvent(state);
+    const nextTaskId = nextResolution.taskOrder[nextResolution.nextTaskIndex];
+    if (interruptingEvent && nextTaskId !== undefined) {
+      const pendingDecision: PendingDecision = {
+        id: interruptingEvent.id,
+        taskId: nextTaskId,
+        title: interruptingEvent.title,
+        description: interruptingEvent.details,
+        choices: interruptingEvent.choices.map((choice) => ({ id: choice.id, label: choice.label })),
+      };
+      state = {
+        ...state,
+        events: {
+          ...state.events,
+          activeEventId: interruptingEvent.id,
+          instances: state.events.instances.map((event) => event.id === interruptingEvent.id
+            ? { ...event, status: 'active' }
+            : event),
+        },
+        timeline: {
+          ...state.timeline,
+          phase: 'awaiting-decision',
+          resolution: {
+            ...nextResolution,
+            pendingDecision,
+            decisionResponse: null,
+          },
+        },
+      };
+      return ok(state);
+    }
   }
 };
 
