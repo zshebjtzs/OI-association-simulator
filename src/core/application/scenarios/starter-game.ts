@@ -4,6 +4,8 @@ import type { GameState } from '../../domain/game-state';
 import { executePersonnelCommand } from '../commands/personnel-command';
 import { executeResourceCommand } from '../commands/resource-command';
 import { noipContestDefinition } from '../../../data/competitions/noip';
+import { evaluateDateTriggers } from '../../domain/event/engine';
+import { coreEventDefinitions } from '../../../data/events/core';
 
 export const STARTER_PERSONNEL = [
   { id: 'personnel-coordinator', name: '林知夏', problemSettingSkill: 82, stability: 86 },
@@ -98,5 +100,5 @@ export const createStarterGame = (options: StarterGameOptions): Result<GameState
     state = pool.value;
   }
 
-  return ok(state);
+  return ok(evaluateDateTriggers(state, state.time, coreEventDefinitions, occurredAt));
 };
