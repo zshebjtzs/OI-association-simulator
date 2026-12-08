@@ -1,5 +1,7 @@
 import type { EventDefinition } from '../../core/domain/event/types';
 
+const acknowledgeChoice = [{ id: 'acknowledge', label: '确认', effects: [] }] as const;
+
 export const coreEventDefinitions: readonly EventDefinition[] = [
   {
     id: 'problem-setting.completed',
@@ -10,7 +12,7 @@ export const coreEventDefinitions: readonly EventDefinition[] = [
     triggers: [{ type: 'internal-event', eventType: 'problem-setting.completed' }],
     summary: '命题项目已经完成，可以查看项目状态并继续后续验题工作。',
     details: '命题项目已由月度任务执行完成。此通知仅记录业务状态变化，不会自动替玩家作出验题决定。',
-    choices: [],
+    choices: acknowledgeChoice,
     repeatPolicy: 'each-occurrence',
   },
   {
