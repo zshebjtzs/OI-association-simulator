@@ -570,17 +570,18 @@ const upgradeV19GameState = (value: Record<string, unknown>): Record<string, unk
   };
 };
 
+const hasNoPersistedEventHistory = (value: Record<string, unknown>): boolean => {
+  if (!Object.hasOwn(value, 'events')) return true;
+  const events = value.events;
+  return isValidEventState(events) &&
+    events.instances.length === 0 &&
+    events.activeEventId === null &&
+    events.processedTriggerKeys.length === 0;
+};
+
 const isValidGameStateV20 = (value: unknown): boolean =>
   isPlainRecord(value) &&
-  (
-    !Object.hasOwn(value, 'events') ||
-    (
-      isValidEventState(value.events) &&
-      value.events.instances.length === 0 &&
-      value.events.activeEventId === null &&
-      value.events.processedTriggerKeys.length === 0
-    )
-  ) &&
+  hasNoPersistedEventHistory(value) &&
   isValidGameState({ ...value, events: createInitialEventState() });
 
 const isValidGameStateV19 = (value: unknown): boolean => {
