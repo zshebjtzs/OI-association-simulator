@@ -364,7 +364,7 @@ function advanceMonth(): void {
   }
   const result = executeTimeCommand(game.value, {
     type: 'time.advance-month', occurredAt: now(),
-  }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
+  }, createTaskExecutor());
   if (applyResult(result, '月度结算完成。')) {
     const next = game.value;
     if (next?.timeline.phase === 'error-paused') {
@@ -380,7 +380,7 @@ function retryResolution(): void {
   if (!game.value) return;
   const result = executeTimeCommand(game.value, {
     type: 'time.retry-paused-resolution', occurredAt: now(),
-  }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
+  }, createTaskExecutor());
   applyResult(result, '已重新执行暂停的月度结算。');
 }
 function resolveDecision(choiceId: string): void {
@@ -391,7 +391,7 @@ function resolveDecision(choiceId: string): void {
     decisionId: decision.id,
     choiceId,
     occurredAt: now(),
-  }, createProblemSettingTaskExecutor(createContestTaskExecutor()));
+  }, createTaskExecutor());
   applyResult(result, '已处理月度决策。');
 }
 function markEventRead(eventId: string): void {
