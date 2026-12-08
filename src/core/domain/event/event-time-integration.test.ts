@@ -5,6 +5,7 @@ import { advanceMonth, resolveMonthlyDecision } from '../time/engine';
 import { replaceFutureSchedule } from '../time/schedule';
 import type { TaskExecutor } from '../time/engine';
 import type { PlayerEvent } from './types';
+import { createSaveFile, deserializeSaveFile, serializeSaveFile } from '../../persistence/save-file';
 
 const createState = () => {
   const result = createNewGame({
@@ -66,8 +67,18 @@ describe('event and monthly resolution integration', () => {
     expect(paused.value.events.activeEventId).toBe('event:manual-review');
     expect(executed).toEqual(['first']);
 
+    const save = createSaveFile(paused.value, '2027-09-01T02:30:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    const restored = deserializeSaveFile(serialized.value);
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) return;
+
     const resumed = resolveMonthlyDecision(
-      paused.value,
+      restored.value.gameState,
       'event:manual-review',
       'continue',
       '2027-09-01T03:00:00.000Z',
