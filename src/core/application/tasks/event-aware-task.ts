@@ -1,8 +1,11 @@
 import type { TaskExecutor, TaskExecutionResult } from '../../domain/time/engine';
 import { evaluateConditionTriggers, publishInternalGameEvent, resolvePlayerEvent } from '../../domain/event/engine';
-import { EventEffectRegistry, EventHandlerRegistry, InternalEventBus, TriggerRegistry } from '../../domain/event/registry';
+import { createEventRegistry, EventEffectRegistry, EventHandlerRegistry, InternalEventBus, TriggerRegistry } from '../../domain/event/registry';
 import { coreEventDefinitions } from '../../../data/events/core';
 import type { InternalEventType } from '../../domain/event/types';
+
+const coreEventRegistry = createEventRegistry(coreEventDefinitions);
+const registeredCoreEvents = coreEventRegistry.getAll();
 
 const eventTypes: readonly InternalEventType[] = [
   'problem-setting.completed',
@@ -19,7 +22,7 @@ export const createEventAwareTaskExecutor = (
   triggers: TriggerRegistry = new TriggerRegistry(),
 ): TaskExecutor => (state, task, context): TaskExecutionResult => {
   const timestamp = occurredAt?.() ?? state.meta.updatedAt;
-  const preparedState = evaluateConditionTriggers(state, coreEventDefinitions, triggers, timestamp);
+  const preparedState = evaluateConditionTriggers(state, registeredCoreEvents, triggers, timestamp);
   const activeEventId = preparedState.events.activeEventId;
   const eventChoice = context.decision && activeEventId && context.decision.decisionId === activeEventId
     ? { eventId: activeEventId, choiceId: context.decision.choiceId }
