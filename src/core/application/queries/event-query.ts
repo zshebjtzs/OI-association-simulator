@@ -1,5 +1,5 @@
 import type { GameState } from '../../domain/game-state';
-import type { EventCategory, EventPriority, EventStatus, PlayerEvent } from '../../domain/event/types';
+import type { EventCategory, EventPriority, PlayerEvent } from '../../domain/event/types';
 
 export interface EventCenterSnapshot {
   readonly pending: readonly PlayerEvent[];
