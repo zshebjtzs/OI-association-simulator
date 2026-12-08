@@ -3,6 +3,7 @@ import type { GameState } from './game-state';
 import { createInitialFinanceState } from './finance/types';
 import { createInitialResourcesState } from './resources/types';
 import { createInitialTimeEngineState } from './time/types';
+import { createInitialEventState } from './event/types';
 import { createInitialOrganizationState, type PersonnelMember } from './organization/types';
 import { isValidOrganizationState } from './organization/validation';
 import { createInitialCompetitionState } from './competition/problem-setting/types';
