@@ -5,6 +5,8 @@ import type { TaskExecutor, TimeEngineError } from '../../domain/time/engine';
 import { replaceFutureSchedule } from '../../domain/time/schedule';
 import type { ScheduleError } from '../../domain/time/schedule';
 import type { ScheduledTaskInput } from '../../domain/time/types';
+import { evaluateDateTriggers } from '../../domain/event/engine';
+import { coreEventDefinitions } from '../../../data/events/core';
 
 export type TimeCommand =
   | {
@@ -29,6 +31,19 @@ export type TimeCommandError =
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
+const applyCalendarEvents = (
+  previous: GameState,
+  result: Result<GameState, TimeCommandError>,
+  occurredAt: string,
+): Result<GameState, TimeCommandError> => {
+  if (!result.ok) return result;
+  if (previous.time.year === result.value.time.year && previous.time.month === result.value.time.month) return result;
+  return {
+    ok: true,
+    value: evaluateDateTriggers(result.value, result.value.time, coreEventDefinitions, occurredAt),
+  };
+};
+
 export const executeTimeCommand = (
   state: GameState,
   input: unknown,
@@ -52,7 +67,7 @@ export const executeTimeCommand = (
       if (typeof input.occurredAt !== 'string') {
         return err({ code: 'invalid-command', message: 'time.advance-month requires occurredAt.' });
       }
-      return advanceMonth(state, input.occurredAt, executor);
+      return applyCalendarEvents(state, advanceMonth(state, input.occurredAt, executor), input.occurredAt);
 
     case 'time.resolve-decision':
       if (
@@ -65,13 +80,13 @@ export const executeTimeCommand = (
           message: 'time.resolve-decision requires decisionId, choiceId, and occurredAt.',
         });
       }
-      return resolveMonthlyDecision(
+      return applyCalendarEvents(state, resolveMonthlyDecision(
         state,
         input.decisionId,
         input.choiceId,
         input.occurredAt,
         executor,
-      );
+      ), input.occurredAt);
 
     case 'time.retry-paused-resolution':
       if (typeof input.occurredAt !== 'string') {
@@ -80,7 +95,7 @@ export const executeTimeCommand = (
           message: 'time.retry-paused-resolution requires occurredAt.',
         });
       }
-      return retryPausedResolution(state, input.occurredAt, executor);
+      return applyCalendarEvents(state, retryPausedResolution(state, input.occurredAt, executor), input.occurredAt);
 
     default:
       return err({
