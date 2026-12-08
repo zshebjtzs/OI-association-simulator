@@ -100,7 +100,8 @@ describe('versioned save file', () => {
 
   it('migrates version twenty saves by adding an empty event state without inventing history', () => {
     const state = createState();
-    const { events: _events, ...legacyState } = state;
+    const { events, ...legacyState } = state;
+    void events;
     const legacySave = {
       schemaVersion: 20,
       savedAt: '2026-12-08T01:00:00.000Z',
