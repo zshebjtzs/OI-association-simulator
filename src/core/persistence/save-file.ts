@@ -1037,7 +1037,7 @@ const isValidSaveFileV22 = (value: unknown): boolean =>
 
 const upgradeV22GameState = (value: Record<string, unknown>): Record<string, unknown> => ({
   ...value,
-  participants: createInitialParticipantState(),
+  participants: { participants: [], results: [] },
 });
 
 const isValidGameStateV23 = (value: unknown): boolean =>
