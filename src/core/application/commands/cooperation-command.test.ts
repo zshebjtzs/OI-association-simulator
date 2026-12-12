@@ -157,10 +157,11 @@ describe('cooperation opportunity commands', () => {
     if (!serialized.ok) return;
     expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
 
-    const { finance, resources, tutorial, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
+    void participants;
     const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = state.organization;
     void partnerships;
     void personnelServiceProfiles;
@@ -204,7 +205,7 @@ describe('cooperation opportunity commands', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(22);
+    expect(migrated.value.schemaVersion).toBe(23);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'available', decidedAt: null, resolvedAt: null,
     });
@@ -216,10 +217,11 @@ describe('cooperation opportunity commands', () => {
     const pursued = decide(state, 'pursue');
     expect(pursued.ok).toBe(true);
     if (!pursued.ok) return;
-    const { finance, resources, tutorial, ...legacyGameState } = pursued.value;
+    const { finance, resources, tutorial, participants, ...legacyGameState } = pursued.value;
     void finance;
     void resources;
     void tutorial;
+    void participants;
     const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = pursued.value.organization;
     void partnerships;
     void personnelServiceProfiles;
@@ -260,7 +262,7 @@ describe('cooperation opportunity commands', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(22);
+    expect(migrated.value.schemaVersion).toBe(23);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'pursuing',
       decidedAt: '2026-12-06T01:07:00.000Z',

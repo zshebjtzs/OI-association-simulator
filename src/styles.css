@@ -613,3 +613,52 @@ button:disabled { cursor: not-allowed; opacity: .38; }
   .calendar-entry-main h2 { font-size: 12px; }
   .calendar-entry-status { grid-column: 1 / -1; display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 }
+
+/* Participant registry and qualification workspace */
+.form-field input {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  outline: none;
+  background: rgba(5, 11, 20, .55);
+  color: var(--text);
+  padding: 0 12px;
+  font: inherit;
+  font-size: 10px;
+}
+.form-field input:focus { border-color: rgba(122, 217, 206, .65); }
+.participant-workspace-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.eligibility-explanation {
+  display: grid;
+  gap: 6px;
+  padding: 11px 12px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(7, 14, 24, .45);
+}
+.eligibility-explanation strong { color: var(--mint); font-size: 10px; }
+.eligibility-explanation span { color: var(--muted); font-size: 10px; line-height: 1.7; }
+.participant-list { display: grid; gap: 12px; }
+.participant-card { padding: 14px; border: 1px solid var(--line); border-radius: 9px; background: rgba(5, 11, 20, .3); }
+.participant-card-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
+.participant-card-heading > div { display: flex; align-items: baseline; gap: 10px; }
+.participant-card-heading strong { color: #e1eaf5; font-size: 12px; }
+.participant-card-heading span { color: var(--dim); font-size: 9px; }
+.participant-eligibility-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding-top: 11px; }
+.participant-eligibility-row { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; padding: 9px; border: 1px solid var(--line); border-radius: 6px; }
+.participant-eligibility-row strong { color: #cdd9e8; font-size: 10px; }
+.participant-eligibility-row span { color: var(--dim); font-size: 9px; }
+.participant-eligibility-row.formal span { color: var(--mint); }
+.participant-eligibility-row.experience span { color: #d8b77d; }
+.participant-eligibility-row small { grid-column: 1 / -1; color: var(--muted); font-size: 9px; line-height: 1.6; }
+.participant-result-list { display: grid; gap: 0; }
+.participant-result-row { display: grid; grid-template-columns: 1.1fr 1fr .8fr 1fr; gap: 12px; align-items: center; padding: 11px 0; border-bottom: 1px solid var(--line); }
+.participant-result-row:last-child { border-bottom: 0; }
+.participant-result-row strong { color: #dce7f4; font-size: 10px; }
+.participant-result-row span, .participant-result-row small { color: var(--muted); font-size: 9px; }
+@media (max-width: 760px) {
+  .participant-workspace-grid { grid-template-columns: 1fr; }
+  .participant-eligibility-list { grid-template-columns: 1fr; }
+  .participant-result-row { grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+}

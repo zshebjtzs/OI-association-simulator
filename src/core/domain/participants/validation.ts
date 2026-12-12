@@ -1,0 +1,113 @@
+import {
+  COMPETITION_STAGES,
+  SCHOOL_STAGES,
+  type CompetitionResultRecord,
+  type ParticipantState,
+} from './types';
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
+  const actual = Reflect.ownKeys(value);
+  return actual.length === keys.length &&
+    actual.every((key) => typeof key === 'string' && keys.includes(key));
+};
+
+const isDenseArray = (value: unknown): value is unknown[] =>
+  Array.isArray(value) &&
+  Reflect.ownKeys(value).length === value.length + 1 &&
+  Object.keys(value).length === value.length &&
+  Array.from({ length: value.length }, (_, index) => Object.hasOwn(value, index)).every(Boolean);
+
+const isIsoTimestamp = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  !Number.isNaN(Date.parse(value)) &&
+  new Date(value).toISOString() === value;
+
+const isSchoolStage = (value: unknown): boolean =>
+  SCHOOL_STAGES.includes(value as (typeof SCHOOL_STAGES)[number]);
+
+const isParticipant = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, ['id', 'name', 'schoolStage', 'registeredAt']) &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.name === 'string' && value.name.trim().length > 0 &&
+  isSchoolStage(value.schoolStage) &&
+  isIsoTimestamp(value.registeredAt);
+
+const isResultOutcomeValid = (value: Record<string, unknown>): boolean => {
+  const stage = value.competitionStage;
+  const outcome = value.outcome;
+  const schoolStage = value.schoolStageAtTime;
+  const participationType = value.participationType;
+
+  if (outcome === 'formal-qualification') {
+    if (participationType !== 'formal') return false;
+    if (stage === 'csp-j-preliminary') return schoolStage === 'junior-high';
+    if (stage === 'csp-j-semifinal') return false;
+    if (stage === 'csp-s-preliminary') return true;
+    return schoolStage === 'senior-high' &&
+      (stage === 'csp-s-semifinal' || stage === 'noip' || stage === 'provincial-selection');
+  }
+  if (outcome === 'first-prize') {
+    return stage === 'csp-s-semifinal' && schoolStage === 'junior-high' && participationType === 'formal';
+  }
+  if (outcome === 'strong-performance') {
+    return (stage === 'noip' || stage === 'provincial-selection') &&
+      ((schoolStage === 'junior-high' && participationType === 'experience') ||
+        (schoolStage === 'senior-high' && participationType === 'formal'));
+  }
+  return outcome === 'participated';
+};
+
+const isValidIdentityForStage = (value: Record<string, unknown>): boolean => {
+  const stage = value.competitionStage;
+  const schoolStage = value.schoolStageAtTime;
+  const participationType = value.participationType;
+  if (stage === 'csp-j-preliminary' || stage === 'csp-j-semifinal') {
+    return schoolStage === 'junior-high' && participationType === 'formal';
+  }
+  if (stage === 'csp-s-preliminary' || stage === 'csp-s-semifinal') {
+    return participationType === 'formal';
+  }
+  return (schoolStage === 'junior-high' && participationType === 'experience') ||
+    (schoolStage === 'senior-high' && participationType === 'formal');
+};
+
+const isResult = (value: unknown): value is CompetitionResultRecord =>
+  isRecord(value) &&
+  isValidIdentityForStage(value) &&
+  hasExactKeys(value, [
+    'id', 'participantId', 'seasonStartYear', 'competitionStage', 'schoolStageAtTime',
+    'participationType', 'outcome', 'recordedAt',
+  ]) &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.participantId === 'string' && value.participantId.trim().length > 0 &&
+  typeof value.seasonStartYear === 'number' && Number.isSafeInteger(value.seasonStartYear) &&
+  value.seasonStartYear >= 1 &&
+  COMPETITION_STAGES.includes(value.competitionStage as (typeof COMPETITION_STAGES)[number]) &&
+  isSchoolStage(value.schoolStageAtTime) &&
+  (value.participationType === 'formal' || value.participationType === 'experience') &&
+  isResultOutcomeValid(value) &&
+  isIsoTimestamp(value.recordedAt);
+
+export const isValidParticipantState = (value: unknown): value is ParticipantState => {
+  if (!isRecord(value) || !hasExactKeys(value, ['participants', 'results']) ||
+      !isDenseArray(value.participants) || !value.participants.every(isParticipant) ||
+      !isDenseArray(value.results) || !value.results.every(isResult)) return false;
+
+  const participants = value.participants as ParticipantState['participants'];
+  const results = value.results as ParticipantState['results'];
+  const participantIds = new Set(participants.map((participant) => participant.id));
+  if (participantIds.size !== participants.length ||
+      results.some((result) => {
+        const participant = participants.find((item) => item.id === result.participantId);
+        return !participant || Date.parse(result.recordedAt) < Date.parse(participant.registeredAt);
+      })) return false;
+
+  return new Set(results.map((result) => result.id)).size === results.length &&
+    new Set(results.map((result) =>
+      `${result.participantId}:${result.seasonStartYear}:${result.competitionStage}`,
+    )).size === results.length;
+};
