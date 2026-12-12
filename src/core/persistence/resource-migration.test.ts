@@ -66,7 +66,7 @@ describe('resource ledger save migration', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
     expect(migrated.value.schemaVersion).toBe(27);
-    expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], capacityOverrides: [], maintenanceAssessments: [] });
+    expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], capacityOverrides: [], maintenanceAssessments: [], regional: { provinces: [], examSites: [], contestAssignments: [] } });
   });
 
   it('migrates v13 resource pools without changing historical capacity or reservations', () => {
