@@ -1148,7 +1148,7 @@ const isValidGameStateV25 = (value: unknown): boolean =>
   hasExactKeys(value.participants, ['participants', 'results', 'registrations', 'stageRegistrations']) &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'contestInstanceId')) &&
-  isValidGameState({
+  isValidLegacyGameState({
     ...value,
     participants: {
       ...value.participants,
