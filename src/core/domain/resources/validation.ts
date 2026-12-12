@@ -3,6 +3,7 @@ import { isValidGameTime, type GameTime } from '../shared/game-time';
 import type { ResourceCapacityOverride, ResourceMaintenanceAssessment, ResourceMaintenancePoolCost, ResourcePool, ResourcesState, ResourceReservation } from './types';
 import { getPersonnelResourceCapacity, getPersonnelResourceReservedUnits, getResourcePoolCapacity } from './capacity';
 import type { OrganizationState } from '../organization/types';
+import { isValidRegionalNetworkState } from './regional-validation';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 const hasExactKeys = (value: Record<string, unknown>, keys: readonly string[]): boolean => {
@@ -64,12 +65,13 @@ const isResourceMaintenanceAssessment = (value: unknown): value is ResourceMaint
 };
 
 export const isValidResourceState = (value: unknown, contests: ContestState, organization: OrganizationState, currentTime: GameTime): value is ResourcesState => {
-  if (!isRecord(value) || !hasExactKeys(value, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides', 'maintenanceAssessments']) ||
+  if (!isRecord(value) || !hasExactKeys(value, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides', 'maintenanceAssessments', 'regional']) ||
       (value.personnelSupplyMode !== 'manual' && value.personnelSupplyMode !== 'organization') ||
       !isDenseArray(value.pools) || !value.pools.every(isResourcePool) ||
       !isDenseArray(value.reservations) || !value.reservations.every(isResourceReservation) ||
       !isDenseArray(value.capacityOverrides) || !value.capacityOverrides.every(isResourceCapacityOverride) ||
-      !isDenseArray(value.maintenanceAssessments) || !value.maintenanceAssessments.every(isResourceMaintenanceAssessment)) return false;
+      !isDenseArray(value.maintenanceAssessments) || !value.maintenanceAssessments.every(isResourceMaintenanceAssessment) ||
+      !isValidRegionalNetworkState(value.regional, contests)) return false;
 
   const pools = value.pools as readonly ResourcePool[];
   const reservations = value.reservations as readonly ResourceReservation[];
