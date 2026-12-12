@@ -29,6 +29,7 @@ import { calculateCashBalance } from './core/domain/finance/ledger';
 import { noipContestDefinition } from './data/competitions/noip';
 import { cspContestDefinitions } from './data/competitions/csp';
 import { createProvincialSelectionContestDefinition } from './data/competitions/provincial-selection';
+import { noiContestDefinition, noiSummerCampContestDefinition } from './data/competitions/noi';
 import { createSaveFile } from './core/persistence/save-file';
 import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
 import HelpCenter from './components/HelpCenter.vue';
@@ -66,6 +67,11 @@ const selectedParticipantId = ref('');
 const selectedCompetitionStage = ref<CompetitionStage>('csp-s-preliminary');
 const selectedResultOutcome = ref<CompetitionResultOutcome>('formal-qualification');
 const selectedNoipContestId = ref('');
+const selectedNationalRegistrationContestId = ref('');
+const noiExpectedParticipants = ref(0);
+const noiDemandDeviation = ref(0);
+const noiSummerCampExpectedParticipants = ref(0);
+const noiSummerCampDemandDeviation = ref(0);
 const selectedCspRegistrationStage = ref<CspCompetitionStage>('csp-s-preliminary');
 const selectedCspContestStage = ref<CspCompetitionStage>('csp-j-preliminary');
 const cspExpectedParticipants = ref(0);
@@ -191,6 +197,21 @@ const calendarSections = computed(() => {
 });
 const participantOverview = computed(() => game.value ? getParticipantOverview(game.value) : []);
 const noipContests = computed(() => game.value?.contests.instances.filter((contest) => contest.definitionId === 'noip') ?? []);
+const noiPlanSeasonStartYear = computed(() => game.value ? (game.value.time.month < 7 ? game.value.time.year - 1 : game.value.time.year) : 2027);
+const noiScheduledAt = computed(() => ({ year: noiPlanSeasonStartYear.value + 1, month: 7 }));
+const noiMonthsAvailable = computed(() => game.value ? (noiScheduledAt.value.year - game.value.time.year) * 12 + noiScheduledAt.value.month - game.value.time.month : 0);
+const noiContestId = computed(() => `noi-${noiPlanSeasonStartYear.value}`);
+const noiSummerCampContestId = computed(() => `noi-summer-camp-${noiPlanSeasonStartYear.value}`);
+const noiPlanExists = computed(() => Boolean(game.value?.contests.instances.some((item) => item.definitionId === 'noi' && item.seasonStartYear === noiPlanSeasonStartYear.value)));
+const noiSummerCampPlanExists = computed(() => Boolean(game.value?.contests.instances.some((item) => item.definitionId === 'noi-summer-camp' && item.seasonStartYear === noiPlanSeasonStartYear.value)));
+const canCreateNoiPlans = computed(() => Boolean(game.value && game.value.timeline.phase === 'free' && !noiPlanExists.value && !noiSummerCampPlanExists.value && noiMonthsAvailable.value >= 1 && cspTeam.value.length > 0 && cspTeam.value.includes(cspLeader.value) && Number.isSafeInteger(noiExpectedParticipants.value) && noiExpectedParticipants.value > 0 && Number.isSafeInteger(noiDemandDeviation.value) && noiDemandDeviation.value >= 0 && noiExpectedParticipants.value + noiDemandDeviation.value <= 1_000_000 && Number.isSafeInteger(noiSummerCampExpectedParticipants.value) && noiSummerCampExpectedParticipants.value > 0 && Number.isSafeInteger(noiSummerCampDemandDeviation.value) && noiSummerCampDemandDeviation.value >= 0 && noiSummerCampExpectedParticipants.value + noiSummerCampDemandDeviation.value <= 1_000_000));
+const nationalContests = computed(() => game.value?.contests.instances.filter((contest) => contest.definitionId === 'noi' || contest.definitionId === 'noi-summer-camp').sort((a, b) => a.scheduledAt.year - b.scheduledAt.year || a.definitionId.localeCompare(b.definitionId)) ?? []);
+const selectedNationalRegistrationContest = computed(() => nationalContests.value.find((contest) => contest.id === selectedNationalRegistrationContestId.value) ?? nationalContests.value[0] ?? null);
+const selectedNationalEligibilityTarget = computed<EligibilityTarget | null>(() => selectedNationalRegistrationContest.value?.definitionId === 'noi' ? 'noi' : selectedNationalRegistrationContest.value?.definitionId === 'noi-summer-camp' ? 'noi-summer-camp' : null);
+const selectedNationalEligibility = computed(() => game.value && selectedParticipant.value && selectedNationalEligibilityTarget.value && selectedNationalRegistrationContest.value ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedNationalEligibilityTarget.value, selectedNationalRegistrationContest.value.seasonStartYear) : null);
+const nationalRegistrationRoster = computed(() => game.value && selectedNationalRegistrationContest.value ? getContestRegistrationOverview(game.value, selectedNationalRegistrationContest.value.id) : []);
+const canRegisterForNationalContest = computed(() => Boolean(game.value && selectedParticipant.value && selectedNationalRegistrationContest.value && selectedNationalEligibility.value?.status !== 'ineligible' && selectedNationalEligibility.value?.evidenceResultId && selectedNationalRegistrationContest.value.status === 'planned' && game.value.time.year * 12 + game.value.time.month < selectedNationalRegistrationContest.value.scheduledAt.year * 12 + selectedNationalRegistrationContest.value.scheduledAt.month && !nationalRegistrationRoster.value.some((item) => item.participantId === selectedParticipant.value?.id)));
+const selectedNationalResultContest = computed(() => game.value && selectedParticipant.value && (selectedCompetitionStage.value === 'noi' || selectedCompetitionStage.value === 'noi-summer-camp') ? game.value.contests.instances.find((contest) => contest.definitionId === selectedCompetitionStage.value && contest.seasonStartYear === selectedResultSeasonStartYear.value && game.value?.participants.registrations.some((registration) => registration.participantId === selectedParticipant.value?.id && registration.contestInstanceId === contest.id && registration.competitionStage === selectedCompetitionStage.value)) ?? null : null);
 const openNoipContests = computed(() => noipContests.value.filter((contest) =>
   contest.status === 'planned' && game.value &&
   game.value.time.year * 12 + game.value.time.month < contest.scheduledAt.year * 12 + contest.scheduledAt.month,
@@ -391,11 +412,15 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
   if (selectedCompetitionStage.value === 'provincial-selection' && (!selectedProvincialResultRegistration.value ||
       !selectedProvincialResultContest.value || (selectedProvincialResultContest.value.status !== 'completed' && selectedProvincialResultContest.value.status !== 'degraded') ||
       !selectedProvincialResultContest.value.resultReportId)) return [];
+  if ((selectedCompetitionStage.value === 'noi' || selectedCompetitionStage.value === 'noi-summer-camp') && (!selectedNationalResultContest.value || (selectedNationalResultContest.value.status !== 'completed' && selectedNationalResultContest.value.status !== 'degraded') || !selectedNationalResultContest.value.resultReportId)) return [];
   if (game.value?.participants.results.some((item) =>
     item.participantId === participant.id &&
     item.seasonStartYear === selectedResultSeasonStartYear.value &&
     item.competitionStage === selectedCompetitionStage.value,
   )) return [];
+  if (selectedCompetitionStage.value === 'noi' || selectedCompetitionStage.value === 'noi-summer-camp') return [
+    { value: 'participated', label: '已参赛' },
+  ];
   if (eligibility.status === 'experience') return [
     { value: 'strong-performance', label: '组织认定：表现较好' },
     { value: 'participated', label: '已参赛，未达到后续条件' },
@@ -1051,7 +1076,9 @@ function recordParticipantCompetitionResult(): void {
       ? { contestInstanceId: selectedCspResultContest.value.id }
       : selectedCompetitionStage.value === 'provincial-selection' && selectedProvincialResultContest.value
         ? { contestInstanceId: selectedProvincialResultContest.value.id }
-        : {}),
+        : (selectedCompetitionStage.value === 'noi' || selectedCompetitionStage.value === 'noi-summer-camp') && selectedNationalResultContest.value
+          ? { contestInstanceId: selectedNationalResultContest.value.id }
+          : {}),
     occurredAt: now(),
   });
   applyResult(result, '赛事结果已记录，相关资格已重新计算。');
@@ -1337,9 +1364,10 @@ onMounted(async () => {
                 <div class="panel-heading"><div><span class="eyebrow">RESULT REGISTRATION</span><h2>记录赛事结果</h2></div><span class="panel-index">02</span></div>
                 <div class="form-field"><label for="result-participant">选手</label><select id="result-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
                 <div class="form-field"><label for="result-participant-province">选手省份归属</label><select id="result-participant-province" v-model="selectedParticipantProvinceId"><option :value="null">暂不指定</option><option v-for="province in activeProvinces" :key="province.id" :value="province.id">{{ province.name }}</option></select><button class="button button-secondary" :disabled="!selectedParticipant || selectedParticipantProvinceId === selectedParticipant.provinceId" @click="saveSelectedParticipantProvince">保存省份归属</button></div>
-                <div class="form-field"><label for="result-stage">赛事节点</label><select id="result-stage" v-model="selectedCompetitionStage"><option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option><option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option><option value="noip">NOIP</option><option value="provincial-selection">省选</option></select></div>
+                <div class="form-field"><label for="result-stage">赛事节点</label><select id="result-stage" v-model="selectedCompetitionStage"><option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option><option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option><option value="noip">NOIP</option><option value="provincial-selection">省选</option><option value="noi">NOI 正式赛</option><option value="noi-summer-camp">NOI 夏令营体验赛</option></select></div>
                 <div v-if="selectedParticipantEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedParticipantEligibility.status) }}</strong><span>{{ selectedParticipantEligibility.reason }}</span></div>
                 <div v-if="selectedCompetitionStage === 'provincial-selection' && !selectedProvincialResultRegistration" class="eligibility-explanation"><strong>尚未报名</strong><span>请先在省选分省报名台账中完成对应省份的报名。</span></div>
+                <div v-if="(selectedCompetitionStage === 'noi' || selectedCompetitionStage === 'noi-summer-camp') && !selectedNationalResultContest" class="eligibility-explanation"><strong>尚未报名或实例未完成</strong><span>请先在 NOI / 夏令营报名台账中登记，并等待对应赛事完成执行和报告生成。</span></div>
                 <div v-else-if="selectedCompetitionStage === 'provincial-selection' && (!selectedProvincialResultContest || (selectedProvincialResultContest.status !== 'completed' && selectedProvincialResultContest.status !== 'degraded') || !selectedProvincialResultContest.resultReportId)" class="eligibility-explanation"><strong>省选尚未完成</strong><span>对应省选实例必须完成执行并生成赛后报告后，才能录入结果。</span></div>
                 <div v-if="selectedCompetitionStage.startsWith('csp-') && !selectedCspResultRegistration" class="eligibility-explanation"><strong>尚未报名</strong><span>请先在上方 CSP-J/S 分组报名中完成对应组别和轮次的报名。</span></div>
                 <div v-else-if="selectedCompetitionStage.startsWith('csp-') && game.participants.results.some((item) => item.participantId === selectedParticipant?.id && item.seasonStartYear === currentSeasonStartYear && item.competitionStage === selectedCompetitionStage)" class="eligibility-explanation"><strong>结果已录入</strong><span>该选手本赛季该组别和轮次已有结果，不能重复录入。</span></div>
