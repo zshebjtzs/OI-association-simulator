@@ -44,7 +44,8 @@ const isResultOutcomeValid = (value: Record<string, unknown>): boolean => {
 
   if (outcome === 'formal-qualification') {
     if (participationType !== 'formal') return false;
-    if (stage === 'csp-j-preliminary' || stage === 'csp-j-semifinal') return schoolStage === 'junior-high';
+    if (stage === 'csp-j-preliminary') return schoolStage === 'junior-high';
+    if (stage === 'csp-j-semifinal') return false;
     if (stage === 'csp-s-preliminary') return true;
     return schoolStage === 'senior-high' &&
       (stage === 'csp-s-semifinal' || stage === 'noip' || stage === 'provincial-selection');
