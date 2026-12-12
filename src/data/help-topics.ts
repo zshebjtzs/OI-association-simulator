@@ -216,10 +216,7 @@ export const HELP_TOPICS = [
       '历史数据只展示存档中真实存在的记录；旧存档不会被补造缺失的历史事实。'
     ],
     section: 'archive'
-  }
-] as const satisfies readonly HelpTopic[];
-
-export type HelpTopicId = (typeof HELP_TOPICS)[number]['id'
+  },
   {
     id: 'national-team',
     category: '竞赛体系',
@@ -239,5 +236,7 @@ export type HelpTopicId = (typeof HELP_TOPICS)[number]['id'
       'WC 未能举办时，当前周期不会自动跳过冬令营并生成后续资格。'
     ],
     section: 'national-team'
-  },
-];
+  }
+] as const satisfies readonly HelpTopic[];
+
+export type HelpTopicId = (typeof HELP_TOPICS)[number]['id'];
