@@ -15,6 +15,7 @@ import { getEventCenterSnapshot } from './core/application/queries/event-query';
 import { getEventCategoryLabel, isBlockingEventPending } from './core/domain/event/engine';
 import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from './core/application/queries/contest-query';
 import { getCurrentPlayerGuidance } from './core/application/queries/player-guidance';
+import { completeOnboardingStep, dismissOnboarding, startOnboarding } from './core/domain/tutorial/commands';
 import type { GameState } from './core/domain/game-state';
 import type { ContestPersonnelRole } from './core/domain/organization/types';
 import type { ResourceKind } from './core/domain/resources/types';
@@ -28,6 +29,7 @@ const SAVE_SLOT = 'autosave';
 const repository = new LocalStorageSaveRepository(window.localStorage);
 const game = shallowRef<GameState | null>(null);
 const loading = ref(true);
+const showOpeningStory = ref(false);
 const loadError = ref(false);
 const section = ref<Section>('overview');
 const lastWorkSection = ref<Section>('overview');
@@ -76,6 +78,22 @@ function createTaskExecutor() {
 function navigateToSection(nextSection: Section): void {
   if (nextSection !== 'events') lastWorkSection.value = nextSection;
   section.value = nextSection;
+  if (nextSection === 'contests' && onboardingStep.value === 'workspace-overview') {
+    completeTutorialStep('workspace-overview');
+  }
+}
+function completeTutorialStep(stepId: 'workspace-overview' | 'create-first-contest'): void {
+  if (!game.value) return;
+  const tutorial = completeOnboardingStep(game.value.tutorial, stepId);
+  if (tutorial === game.value.tutorial) return;
+  commit({ ...game.value, tutorial });
+  if (tutorial.onboardingStatus === 'completed') showMessage('基础引导已完成。现在可以自由安排协会经营。');
+}
+function stopOnboarding(): void {
+  if (!game.value) return;
+  const tutorial = dismissOnboarding(game.value.tutorial);
+  if (tutorial === game.value.tutorial) return;
+  commit({ ...game.value, tutorial }, '已中止新手引导；本存档后续不会自动再次启动这套引导。');
 }
 function returnToWorkSection(): void {
   section.value = lastWorkSection.value;
@@ -105,6 +123,11 @@ const currentFeedback = computed(() => game.value && currentReport.value
   ? getContestBusinessFeedback(game.value, currentReport.value.id)
   : null);
 const playerGuidance = computed(() => game.value ? getCurrentPlayerGuidance(game.value) : null);
+const onboardingStep = computed(() => {
+  const tutorial = game.value?.tutorial;
+  if (tutorial?.onboardingStatus !== 'in-progress') return null;
+  return tutorial.completedStepIds.includes('workspace-overview') ? 'create-first-contest' : 'workspace-overview';
+});
 const currentProjectLeaderName = computed(() => {
   const state = game.value;
   const project = currentProject.value;
@@ -222,6 +245,9 @@ async function loadGame(): Promise<boolean> {
 }
 function startNewGame(): void {
   if ((game.value || loadError.value) && !window.confirm('开始新游戏会覆盖当前自动存档。若原存档损坏，原始数据将无法由游戏恢复。确定继续吗？')) return;
+  showOpeningStory.value = true;
+}
+function beginNewGame(): void {
   const createdAt = new Date().toISOString();
   const result = createStarterGame({
     id: `association-${crypto.randomUUID()}`,
@@ -233,11 +259,14 @@ function startNewGame(): void {
   });
   if (!result.ok) {
     showMessage(result.error.message, true);
+    showOpeningStory.value = false;
     return;
   }
+  showOpeningStory.value = false;
   section.value = 'overview';
   selectedReportId.value = '';
-  commit(result.value, '协会已成立。当前是 2027 年 9 月，可以开始安排本赛季 NOIP。');
+  const initialState = { ...result.value, tutorial: startOnboarding(result.value.tutorial) };
+  commit(initialState, '协会已成立。当前是 2027 年 9 月，可以开始安排本赛季 NOIP。');
 }
 async function manualSave(): Promise<void> {
   await persist();
@@ -501,6 +530,26 @@ onMounted(async () => {
       <p>正在恢复协会运行状态…</p>
     </section>
 
+    <section v-else-if="showOpeningStory" class="story-screen">
+      <header class="welcome-top">
+        <div class="brand-lockup"><span class="brand-symbol">OI</span><span>ASSOCIATION SIMULATOR</span></div>
+        <span class="build-tag"><i></i> THE NEW ERA</span>
+      </header>
+      <article class="story-card">
+        <div class="eyebrow">A NEW CHAPTER · 2027</div>
+        <h1>旧体系落幕，<br /><em>新的竞赛生态等待重建。</em></h1>
+        <div class="story-copy">
+          <p>后 CCF 时代，旧有的 OI 竞赛组织体系已经崩塌。曾经熟悉的竞赛路径不再完整，赛事组织、人才培养与长期协作都需要重新建立。</p>
+          <p>一个新的 OI 协会在这样的背景下成立。你将作为协会的最高决策者，接手最初的人员、资金与资源，组织赛事、建设团队，并通过每一次经营决策，逐步恢复持续运转的竞赛生态。</p>
+          <p>这不是一场预先写好结局的旅程。协会将如何发展，取决于你如何安排资源、组织人员，以及如何面对每一场赛事的结果。</p>
+        </div>
+        <div class="story-actions">
+          <button class="button button-primary" @click="beginNewGame">进入协会 <span>→</span></button>
+          <button class="text-button" @click="beginNewGame">跳过背景介绍</button>
+        </div>
+      </article>
+      <footer class="welcome-footer"><span>OI ASSOCIATION SIMULATOR</span><span>THE STORY CAN BE SKIPPED</span></footer>
+    </section>
     <section v-else-if="!game" class="welcome-screen">
       <header class="welcome-top">
         <div class="brand-lockup"><span class="brand-symbol">OI</span><span>ASSOCIATION SIMULATOR</span></div>
@@ -525,7 +574,7 @@ onMounted(async () => {
         <button class="button button-primary button-wide" @click="startNewGame">成立协会 <span>→</span></button>
         <p class="fine-print">开局人员、资源容量和命题规则为首发原型场景参数，后续将通过实际游玩测试校准。</p>
       </div>
-      <footer class="welcome-footer"><span>OI ASSOCIATION SIMULATOR</span><span>OFFLINE FIRST · SAVE V21</span></footer>
+      <footer class="welcome-footer"><span>OI ASSOCIATION SIMULATOR</span><span>OFFLINE FIRST · SAVE V22</span></footer>
     </section>
 
     <template v-else>
@@ -563,6 +612,20 @@ onMounted(async () => {
             <button @click="feedbackMessage = ''" aria-label="关闭提示">×</button>
           </div>
 
+          <article v-if="onboardingStep" class="panel onboarding-panel" role="region" aria-label="新手引导">
+            <div class="panel-heading">
+              <div><span class="eyebrow">FIRST-RUN ORIENTATION · {{ onboardingStep === 'workspace-overview' ? '01 / 02' : '02 / 02' }}</span><h2>{{ onboardingStep === 'workspace-overview' ? '认识协会经营工作台' : '创建第一项赛事筹备' }}</h2></div>
+              <button class="text-button onboarding-dismiss" @click="stopOnboarding">中止引导 ×</button>
+            </div>
+            <p v-if="onboardingStep === 'workspace-overview'">顶部状态栏显示当前年月与可用资金；左侧导航切换经营领域；中间工作区展示当前模块的业务信息与操作。经营总览中的「当前经营目标」会根据真实进度提示下一步。先进入赛事管理，开始第一项实际经营操作。</p>
+            <p v-else-if="!currentContest">赛事管理负责具体赛事的筹备、执行与复盘。当前是 9 月，NOIP 计划在 11 月举办，因此需要先创建命题项目并安排团队、考务岗位和资源。请在下方配置并点击「启动命题并创建赛事」。</p>
+            <p v-else>首场 NOIP 筹备项目已经创建。后续命题会随月份推进完成，之后可以验题、修正缺陷并推进赛事执行。你可以继续探索其他模块；系统会在经营总览中提示当前下一步。</p>
+            <div class="onboarding-actions">
+              <span>{{ onboardingStep === 'workspace-overview' ? '完成一次真实导航操作以继续' : currentContest ? '已检测到赛事筹备项目' : '完成创建后自动结束引导' }}</span>
+              <button v-if="onboardingStep === 'workspace-overview'" class="button button-secondary" @click="navigateToSection('contests')">进入赛事管理 <span>→</span></button>
+              <button v-else-if="!currentContest" class="button button-secondary" @click="navigateToSection('contests')">前往赛事管理 <span>→</span></button>
+            </div>
+          </article>
           <section v-if="game.timeline.phase !== 'free'" class="resolution-banner">
             <div>
               <span class="eyebrow">MONTHLY RESOLUTION</span>
@@ -814,7 +877,7 @@ onMounted(async () => {
             <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="section = 'contests'">前往赛事管理 →</button></div>
           </section>
 
-          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V21</span></footer>
+          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V22</span></footer>
         </section>
       </div>
     </template>
