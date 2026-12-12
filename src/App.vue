@@ -7,7 +7,7 @@ import { executePersonnelCommand } from './core/application/commands/personnel-c
 import { executeParticipantCommand } from './core/application/commands/participant-command';
 import { executeNationalTeamCommand } from './core/application/commands/national-team-command';
 import { getNationalTeamCandidates, getNationalTeamOverview } from './core/application/queries/national-team-query';
-import type { NationalTeamIoiAward } from './core/domain/national-team/types';
+import type { NationalTeamCycle, NationalTeamIoiAward } from './core/domain/national-team/types';
 import { executeProblemSettingCommand } from './core/application/commands/problem-setting-command';
 import { executeResourceCommand } from './core/application/commands/resource-command';
 import { executeTimeCommand } from './core/application/commands/time-command';
@@ -1266,7 +1266,7 @@ function markIoiNotHeld(): void {
     results: [],
   }, 'IOI 已记录为未能参赛，周期归档。');
 }
-function nationalTeamStageLabel(cycle: NonNullable<typeof selectedNationalTeamCycle.value>['cycle']): string {
+function nationalTeamStageLabel(cycle: NationalTeamCycle): string {
   if (cycle.ioi.status === 'completed' || cycle.ioi.status === 'not-held') return '已归档';
   if (cycle.ioi.status === 'planned') return 'IOI 派队已安排';
   if (cycle.nationalTeam.selectedAt) return '最终国家队已选拔';
@@ -1587,7 +1587,7 @@ onMounted(async () => {
                   <h3>02 · 确认国家集训队名单</h3>
                   <p>从来源 NOI 正式参赛选手中由玩家明确选择。人数不设硬编码上限，也不按未定义的分数线或排名自动筛选。</p>
                   <div class="check-list">
-                    <label v-for="candidate in getNationalTeamCandidates(game, selectedNationalTeamCycle.cycle.noiContestInstanceId)" :key="candidate.participantId" class="check-row"><input v-model="trainingTeamSelection" type="checkbox" :value="candidate.participantId" /><span>{{ candidate.name }}</span><small>NOI 正式报名 {{ candidate.registrationId }} · 结果 {{ candidate.resultId }}</small></label>
+                    <label v-for="candidate in availableNationalTeamCandidates" :key="candidate.participantId" class="check-row"><input v-model="trainingTeamSelection" type="checkbox" :value="candidate.participantId" /><span>{{ candidate.name }}</span><small>NOI 正式报名 {{ candidate.registrationId }} · 结果 {{ candidate.resultId }}</small></label>
                   </div>
                   <div class="plan-footer"><span>已选 {{ trainingTeamSelection.length }} 人</span><button class="button button-primary" :disabled="!trainingTeamSelection.length" @click="saveNationalTrainingTeam">确认集训队</button></div>
                 </div>
@@ -1638,7 +1638,7 @@ onMounted(async () => {
                   <div class="plan-footer"><span>计划时间：{{ formatMonth({ year: selectedNationalTeamCycle.cycle.seasonStartYear + 1, month: selectedIoiMonth }) }}</span><button class="button button-primary" @click="scheduleIoi">确认 IOI 派队</button></div>
                 </div>
                 <div v-if="selectedNationalTeamCycle.cycle.ioi.status === 'planned'" class="national-team-stage">
-                  <h3>07 · IOI 结果归档 · {{ formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt!) }}</h3>
+                  <h3>07 · IOI 结果归档 · {{ formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt ?? { year: selectedNationalTeamCycle.cycle.seasonStartYear + 1, month: 6 }) }}</h3>
                   <p>在计划比赛月份逐名录入外部确认的奖项结果。此处不推导分数、奖牌概率或未录入成绩。</p>
                   <div v-if="game.time.year === selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year && game.time.month === selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month" class="participant-result-list">
                     <div v-for="member in selectedNationalTeamCycle.nationalTeam" :key="member.participantId" class="participant-result-row"><strong>{{ member.name }}</strong><select v-model="ioiAwardDraft[member.participantId]"><option value="gold">金牌</option><option value="silver">银牌</option><option value="bronze">铜牌</option><option value="honorable-mention">荣誉奖</option><option value="no-award">未获奖</option></select></div>
