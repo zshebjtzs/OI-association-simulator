@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../domain/new-game';
+import { executeRegionalCommand } from '../application/commands/regional-command';
 import { nextUint32 } from '../domain/shared/rng';
 import { MemorySaveRepository } from './memory-save-repository';
 import { completeOnboardingStep, dismissOnboarding, startOnboarding } from '../domain/tutorial/commands';
@@ -156,7 +157,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.events).toEqual({
       instances: [],
       activeEventId: null,
@@ -188,9 +189,7 @@ describe('versioned save file', () => {
     if (!migrated.ok) return;
     expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.resources.regional).toEqual({
-      provinces: [],
-      examSites: [],
-      contestAssignments: [],
+      provinces: [], examSites: [], contestAssignments: [], siteOperations: [], partnerships: [], operationHistory: [],
     });
   });
 
