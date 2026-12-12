@@ -12,7 +12,7 @@ describe('participant state validation', () => {
       id: 'p1', name: '选手一', schoolStage: 'junior-high',
       registeredAt: '2027-09-01T00:00:00.000Z',
     } as const;
-    expect(isValidParticipantState({ participants: [participant, participant], results: [] })).toBe(false);
+    expect(isValidParticipantState({ participants: [participant, participant], results: [], registrations: [], stageRegistrations: [] })).toBe(false);
     expect(isValidParticipantState({
       participants: [],
       results: [{
@@ -35,7 +35,7 @@ describe('participant state validation', () => {
       participationType: 'formal', outcome: 'participated',
       recordedAt: '2027-09-15T00:00:00.000Z',
     } as const;
-    expect(isValidParticipantState({ participants: [participant], results: [result] })).toBe(false);
+    expect(isValidParticipantState({ participants: [participant], results: [result], registrations: [], stageRegistrations: [] })).toBe(false);
   });
 
   it('rejects duplicate result records for the same stage and season', () => {
@@ -49,6 +49,6 @@ describe('participant state validation', () => {
       participationType: 'formal', outcome: 'first-prize',
       recordedAt: '2027-10-01T00:00:00.000Z',
     } as const;
-    expect(isValidParticipantState({ participants: [participant], results: [result, { ...result, id: 'r2' }] })).toBe(false);
+    expect(isValidParticipantState({ participants: [participant], results: [result, { ...result, id: 'r2' }], registrations: [], stageRegistrations: [] })).toBe(false);
   });
 });
