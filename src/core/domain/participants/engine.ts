@@ -9,6 +9,7 @@ import {
   type CompetitionResultOutcome,
   type CompetitionStage,
   type CspCompetitionStage,
+  getCspSeasonStartYear,
   type EligibilityTarget,
   type SchoolStage,
 } from './types';
@@ -147,7 +148,7 @@ export const registerParticipantForStage = (
   const participant = state.participants.participants.find((item) => item.id === input.participantId.trim());
   if (!participant) return err({ code: 'participant-not-found', message: 'The participant does not exist.' });
 
-  const seasonStartYear = getSeasonIdentity(state.time).startYear;
+  const seasonStartYear = getCspSeasonStartYear(state.time, input.competitionStage);
   const scheduledAt = stageMonth(input.competitionStage, seasonStartYear);
   const contestInstance = state.contests.instances.find((item) =>
     item.definitionId === input.competitionStage && item.seasonStartYear === seasonStartYear,
