@@ -3,7 +3,6 @@ import type { GameState } from '../domain/game-state';
 import { createInitialFinanceState } from '../domain/finance/types';
 import { isValidFinanceState } from '../domain/finance/validation';
 import { isValidResourceState } from '../domain/resources/validation';
-import { createInitialRegionalNetworkState } from '../domain/resources/regional-types';
 import { getPersonnelCapacityForMonth } from '../domain/organization/personnel-capacity';
 import { isValidGameTime } from '../domain/shared/game-time';
 import type { GameTime } from '../domain/shared/game-time';
@@ -1208,27 +1207,31 @@ const upgradeV25GameState = (value: Record<string, unknown>): Record<string, unk
   };
 };
 
-const isValidGameStateV26 = (value: unknown): boolean =>
-  isPlainRecord(value) &&
-  hasExactGameStateKeys(value, [
-    'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
-    'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
-  ]) &&
-  isPlainRecord(value.resources) &&
-  hasExactKeys(value.resources, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides', 'maintenanceAssessments']) &&
-  isPlainRecord(value.participants) && Array.isArray(value.participants.participants) &&
-  value.participants.participants.every((participant) => isPlainRecord(participant) && !Object.hasOwn(participant, 'provinceId')) &&
-  !Object.hasOwn(value.participants, 'provincialRegistrations') &&
-  isValidGameState({
+const isValidGameStateV26 = (value: unknown): boolean => {
+  if (!isPlainRecord(value) ||
+      !hasExactGameStateKeys(value, [
+        'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
+        'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
+      ]) ||
+      !isPlainRecord(value.resources) ||
+      !hasExactKeys(value.resources, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides', 'maintenanceAssessments']) ||
+      !isPlainRecord(value.participants) || !Array.isArray(value.participants.participants) ||
+      value.participants.participants.some((participant) => !isPlainRecord(participant) || Object.hasOwn(participant, 'provinceId')) ||
+      Object.hasOwn(value.participants, 'provincialRegistrations')) return false;
+  const resources = value.resources as Record<string, unknown>;
+  const participants = value.participants as Record<string, unknown>;
+  const legacyState = {
     ...value,
-    resources: { ...value.resources, regional: createInitialRegionalNetworkState() },
+    resources: { ...resources, regional: { provinces: [], examSites: [], contestAssignments: [] } },
     participants: {
-      ...(value.participants as Record<string, unknown>),
-      participants: ((value.participants as Record<string, unknown>).participants as Record<string, unknown>[]).map((participant) => ({ ...participant, provinceId: null })),
+      ...participants,
+      participants: (participants.participants as Record<string, unknown>[]).map((participant) => ({ ...participant, provinceId: null })),
       provincialRegistrations: [],
     },
     nationalTeam: createInitialNationalTeamState(),
-  });
+  };
+  return isValidGameState(upgradeV29GameState(legacyState));
+};
 
 const isValidSaveFileV26 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 26) &&
@@ -1238,7 +1241,7 @@ const upgradeV26GameState = (value: Record<string, unknown>): Record<string, unk
   ...value,
   resources: {
     ...(value.resources as Record<string, unknown>),
-    regional: createInitialRegionalNetworkState(),
+    regional: { provinces: [], examSites: [], contestAssignments: [] },
   },
 });
 
@@ -1250,7 +1253,7 @@ const isValidGameStateV27 = (value: unknown): boolean => {
       value.participants.participants.some((participant) => !isPlainRecord(participant) || Object.hasOwn(participant, 'provinceId')) ||
       Object.hasOwn(value.participants, 'provincialRegistrations')) return false;
   const participants = value.participants as Record<string, unknown>;
-  return isValidGameState({
+  const legacyState = {
     ...value,
     participants: {
       ...participants,
@@ -1258,7 +1261,8 @@ const isValidGameStateV27 = (value: unknown): boolean => {
       provincialRegistrations: [],
     },
     nationalTeam: createInitialNationalTeamState(),
-  });
+  };
+  return isValidGameState(upgradeV29GameState(legacyState));
 };
 
 const isValidSaveFileV27 = (value: unknown): boolean =>
@@ -1283,7 +1287,7 @@ const isValidGameStateV28 = (value: unknown): boolean =>
     'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
     'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
   ]) &&
-  isValidGameState({ ...value, nationalTeam: createInitialNationalTeamState() });
+  isValidGameState(upgradeV29GameState({ ...value, nationalTeam: createInitialNationalTeamState() }));
 
 const isValidSaveFileV28 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 28) &&
