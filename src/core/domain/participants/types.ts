@@ -24,6 +24,7 @@ export interface CompetitionParticipant {
   readonly id: string;
   readonly name: string;
   readonly schoolStage: SchoolStage;
+  readonly provinceId: string | null;
   readonly registeredAt: string;
 }
 
@@ -69,11 +70,26 @@ export interface ParticipantStageRegistration {
   readonly registeredAt: string;
 }
 
+export interface ParticipantProvincialRegistration {
+  readonly id: string;
+  readonly participantId: string;
+  readonly contestInstanceId: string;
+  readonly competitionStage: 'provincial-selection';
+  readonly seasonStartYear: number;
+  readonly provinceId: string;
+  readonly provinceName: string;
+  readonly schoolStageAtRegistration: SchoolStage;
+  readonly participationType: ParticipationType;
+  readonly eligibilityEvidenceResultId: string;
+  readonly registeredAt: string;
+}
+
 export interface ParticipantState {
   readonly participants: readonly CompetitionParticipant[];
   readonly results: readonly CompetitionResultRecord[];
   readonly registrations: readonly ParticipantContestRegistration[];
   readonly stageRegistrations: readonly ParticipantStageRegistration[];
+  readonly provincialRegistrations: readonly ParticipantProvincialRegistration[];
 }
 
 export const createInitialParticipantState = (): ParticipantState => ({
@@ -81,6 +97,7 @@ export const createInitialParticipantState = (): ParticipantState => ({
   results: [],
   registrations: [],
   stageRegistrations: [],
+  provincialRegistrations: [],
 });
 
 export const getParticipantSeason = (time: GameTime): number =>
