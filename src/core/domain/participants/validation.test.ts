@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest';
+import { createInitialParticipantState } from './types';
+import { isValidParticipantState } from './validation';
+
+describe('participant state validation', () => {
+  it('accepts an empty initial state', () => {
+    expect(isValidParticipantState(createInitialParticipantState())).toBe(true);
+  });
+
+  it('rejects duplicate participant IDs and dangling result references', () => {
+    const participant = {
+      id: 'p1', name: '选手一', schoolStage: 'junior-high',
+      registeredAt: '2027-09-01T00:00:00.000Z',
+    } as const;
+    expect(isValidParticipantState({ participants: [participant, participant], results: [] })).toBe(false);
+    expect(isValidParticipantState({
+      participants: [],
+      results: [{
+        id: 'r1', participantId: 'missing', seasonStartYear: 2027,
+        competitionStage: 'noip', schoolStageAtTime: 'junior-high',
+        participationType: 'experience', outcome: 'strong-performance',
+        recordedAt: '2027-11-01T00:00:00.000Z',
+      }],
+    })).toBe(false);
+  });
+
+  it('rejects duplicate result records for the same stage and season', () => {
+    const participant = {
+      id: 'p1', name: '选手一', schoolStage: 'junior-high',
+      registeredAt: '2027-09-01T00:00:00.000Z',
+    } as const;
+    const result = {
+      id: 'r1', participantId: 'p1', seasonStartYear: 2027,
+      competitionStage: 'csp-s-semifinal', schoolStageAtTime: 'junior-high',
+      participationType: 'formal', outcome: 'first-prize',
+      recordedAt: '2027-10-01T00:00:00.000Z',
+    } as const;
+    expect(isValidParticipantState({ participants: [participant], results: [result, { ...result, id: 'r2' }] })).toBe(false);
+  });
+});
