@@ -222,7 +222,12 @@ export const recordCompetitionResult = (
   }
   const participant = state.participants.participants.find((item) => item.id === input.participantId);
   if (!participant) return err({ code: 'participant-not-found', message: 'The participant does not exist.' });
-  const seasonStartYear = getSeasonIdentity(state.time).startYear;
+  const cspContest = isCspStage(input.competitionStage)
+    ? state.contests.instances.find((item) =>
+      item.id === input.contestInstanceId && item.definitionId === input.competitionStage,
+    )
+    : undefined;
+  const seasonStartYear = cspContest?.seasonStartYear ?? getSeasonIdentity(state.time).startYear;
   const eligibility = getParticipantEligibility(state, participant.id, input.competitionStage, seasonStartYear);
   if (!eligibility || eligibility.status === 'ineligible') {
     return err({ code: 'not-eligible', message: eligibility?.reason ?? 'The participant is not eligible for this competition.' });
@@ -244,13 +249,6 @@ export const recordCompetitionResult = (
   )) {
     return err({ code: 'duplicate-result', message: 'A result for this participant, season, and competition stage already exists.' });
   }
-  const cspContest = isCspStage(input.competitionStage)
-    ? state.contests.instances.find((item) =>
-      item.id === input.contestInstanceId &&
-      item.definitionId === input.competitionStage &&
-      item.seasonStartYear === seasonStartYear,
-    )
-    : undefined;
   if (isCspStage(input.competitionStage)) {
     if (typeof input.contestInstanceId !== 'string' || input.contestInstanceId.trim().length === 0 ||
         !cspContest || (cspContest.status !== 'completed' && cspContest.status !== 'degraded') ||
