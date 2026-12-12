@@ -101,8 +101,8 @@ describe('getSeasonCalendar', () => {
     expect(result.entries.find((entry) => entry.id === 'provincial-selection')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
     expect(result.entries.find((entry) => entry.id === 'noi')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
     expect(result.entries.find((entry) => entry.id === 'noi-summer-camp')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
-    expect(result.nextSeason?.entries.find((entry) => entry.id === 'winter-camp')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
-    expect(result.nextSeason?.entries.find((entry) => entry.id === 'ioi')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
+    expect(result.entries.find((entry) => entry.id === 'winter-camp')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
+    expect(result.entries.find((entry) => entry.id === 'ioi')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
     expect(result.entries.filter((entry) => !['noip', 'noi', 'noi-summer-camp', 'winter-camp', 'ioi', 'csp-js-preliminary', 'csp-js-semifinal', 'provincial-selection'].includes(entry.id)).every((entry) =>
       entry.simulationStatus === 'calendar-only' && !entry.isSimulationSupported,
     )).toBe(true);
@@ -156,12 +156,12 @@ describe('getSeasonCalendar', () => {
       ...state,
       nationalTeam: { cycles: [cycle] },
     });
-    expect(result.entries.find((entry) => entry.id === 'winter-camp')).toMatchObject({
+    expect(result.nextSeason?.entries.find((entry) => entry.id === 'winter-camp')).toMatchObject({
       isSimulationSupported: true,
       simulationStatus: 'completed',
       simulationInstances: [{ id: cycle.id, status: 'completed' }],
     });
-    expect(result.entries.find((entry) => entry.id === 'ioi')).toMatchObject({
+    expect(result.nextSeason?.entries.find((entry) => entry.id === 'ioi')).toMatchObject({
       isSimulationSupported: true,
       simulationStatus: 'planned',
       simulationInstances: [{ id: cycle.id, status: 'planned' }],
