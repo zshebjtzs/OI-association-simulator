@@ -121,6 +121,7 @@ describe('national team and IOI workflow', () => {
     }, '2029-02-07T00:00:00.000Z');
     expect(scheduled.ok).toBe(true);
     if (!scheduled.ok) return;
+    expect(scheduled.value.nationalTeam.cycles[0]?.ioi.participantIds).toEqual(['formal-a']);
     state = { ...scheduled.value, time: { year: 2029, month: 6 } };
 
     const outcome = recordIoiOutcome(state, {
