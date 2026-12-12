@@ -377,7 +377,7 @@ The participant workspace now provides stage-specific registration and roster vi
 
 This milestone deliberately does not create CSP-J/S contest instances or introduce demand values, quotas, ranking, cutoffs, resource reservations, finances, problem-setting tasks, or contest quality settlement. Those require separate design and a future end-to-end contest-planning workflow.
 
-SaveFile v26 adds `stageRegistrations` and result `registrationId`. v24 → v25 adds an empty CSP ledger and null provenance to historical results; v23 and earlier migrations flow through the v24 schema first. No historic CSP registrations are invented.
+SaveFile v25 adds `stageRegistrations` and result `registrationId`. v24 → v25 adds an empty CSP ledger and null provenance to historical results; v23 and earlier migrations flow through the v24 schema first. No historic CSP registrations are invented.
 
 
 ## M3.11 — CSP-J/S contest instances and execution workflow
