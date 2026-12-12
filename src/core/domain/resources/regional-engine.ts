@@ -126,7 +126,7 @@ export const updateExamSiteOperations = (
   const updated = { siteId: site.id, condition: input.condition, availableCapacity: input.availableCapacity,
     staffingReadiness: input.staffingReadiness, note: input.note.trim(), updatedAt: occurredAt };
   const record = {
-    id: 'regional-operation:' + site.id + ':' + occurredAt + ':' + regional.operationHistory.length, siteId: site.id, provinceId: site.provinceId,
+    id: 'regional-operation:' + site.id + ':' + occurredAt + ':' + state.resources.regional.operationHistory.length, siteId: site.id, provinceId: site.provinceId,
     kind: 'operations-updated' as const, previousCondition: current.condition, nextCondition: input.condition,
     availableCapacity: input.availableCapacity, note: input.note.trim(), occurredAt,
   };
@@ -163,7 +163,7 @@ export const updateExamSitePartnership = (
   const kind = !current ? 'partnership-started' as const : input.status === 'paused' ? 'partnership-paused' as const : 'partnership-restored' as const;
   const operation = regional.siteOperations.find((item) => item.siteId === site.id);
   const record = {
-    id: 'regional-operation:' + site.id + ':' + occurredAt + ':' + regional.operationHistory.length, siteId: site.id, provinceId: site.provinceId, kind,
+    id: 'regional-operation:' + site.id + ':' + occurredAt + ':' + state.resources.regional.operationHistory.length, siteId: site.id, provinceId: site.provinceId, kind,
     previousCondition: operation?.condition ?? null, nextCondition: operation?.condition ?? null,
     availableCapacity: operation?.availableCapacity ?? site.operationalCapacity, note: input.note.trim(), occurredAt,
   };
