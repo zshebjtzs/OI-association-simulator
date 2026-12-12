@@ -20,6 +20,8 @@ import type {
 } from './types';
 import { isValidContestDefinition, isValidContestDemandRules } from './validation';
 import { resolveContestResourceReservations } from '../resources/engine';
+import { getContestSitePlan } from '../resources/regional-engine';
+import { getRegionalContestStage } from '../resources/regional-types';
 
 export type ContestError =
   | { readonly code: 'time-not-free'; readonly message: string }
@@ -455,7 +457,10 @@ export const executeContestInstance = (
   const problemSettingReady = project.status === 'ready' && project.result !== null;
   const resourceCoverage = getContestResourceCoverage(state, instance.id, frozenDefinition);
   const resourceShortfalls = resourceCoverage.filter((item) => item.shortfallUnits > 0);
-  const isExecutable = problemSettingReady && resourceShortfalls.length === 0;
+  const regionalStage = getRegionalContestStage(instance.definitionId);
+  const sitePlan = regionalStage === null ? null : getContestSitePlan(state, instance.id);
+  const sitePlanShortfalls = regionalStage !== null && (!sitePlan || !sitePlan.sufficient);
+  const isExecutable = problemSettingReady && resourceShortfalls.length === 0 && !sitePlanShortfalls;
 
   let status: 'completed' | 'degraded' | 'not-held';
   let snapshot: ProblemSettingSnapshot | null = null;
@@ -490,6 +495,13 @@ export const executeContestInstance = (
         kind: 'assessment',
         text: '赛事筹备资源未达到定义要求，无法按计划举办。',
       });
+    }
+    if (sitePlanShortfalls) {
+      issueCodes.push('exam-sites-not-ready');
+      for (const reason of sitePlan?.reasons ?? ['当前赛事尚未配置有效的省级考点网络。']) {
+        notes.push({ kind: 'fact', text: `考点网络检查：${reason}` });
+      }
+      notes.push({ kind: 'assessment', text: '省级组织、考点资格或机位容量未达到赛事要求，赛事无法按计划举办。' });
     }
     notes.push({ kind: 'fact', text: `报名需求预计 ${participation.expectedDemand} 人，需求区间为 ${participation.minimumDemand}–${participation.maximumDemand} 人；赛事未举办，因此没有实际报名人数记录。` });
     notes.push({
@@ -526,6 +538,13 @@ export const executeContestInstance = (
       : 'completed';
     experienceImpact = calculateExperienceImpact(snapshot, frozenDefinition, status);
     externalImpact = calculateExternalImpact(snapshot.qualityScore, status, riskAssessment.totalImpact, frozenDefinition.externalImpactRules);
+    if (sitePlan && sitePlan.assignments.length > 0) {
+      notes.push({
+        kind: 'fact',
+        text: `本场赛事使用 ${sitePlan.assignments.length} 个省级考点，覆盖 ${new Set(sitePlan.assignments.map((item) => item.provinceId)).size} 个省份，分配机位 ${sitePlan.allocatedCapacity}/${sitePlan.requiredCapacity}。考点快照：${sitePlan.assignments.map((item) => `${item.provinceName}${item.cityName}${item.hostSchoolName}（${item.role === 'primary' ? '主考点' : '附加考点'}，${item.allocatedCapacity} 机位，网络可靠性档案 ${item.networkReliabilitySnapshot}/100，设备可靠性档案 ${item.equipmentReliabilitySnapshot}/100）`).join('；')}。`,
+      });
+      notes.push({ kind: 'assessment', text: '网络与设备可靠性在本阶段作为考点档案留存，尚未直接换算为事故概率或赛事质量分数。' });
+    }
     notes.push({
       kind: 'fact',
       text: `赛事读取了命题项目 ${project.id} 的已保存结果，命题质量评分为 ${snapshot.qualityScore}。`,
