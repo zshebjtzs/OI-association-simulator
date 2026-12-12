@@ -59,9 +59,10 @@ const isResultOutcomeValid = (value: Record<string, unknown>): boolean => {
     return stage === 'csp-s-semifinal' && schoolStage === 'junior-high' && participationType === 'formal';
   }
   if (outcome === 'strong-performance') {
-    return (stage === 'noip' || stage === 'provincial-selection') &&
+    return (stage === 'noip' &&
       ((schoolStage === 'junior-high' && participationType === 'experience') ||
-        (schoolStage === 'senior-high' && participationType === 'formal'));
+        (schoolStage === 'senior-high' && participationType === 'formal'))) ||
+      (stage === 'provincial-selection' && schoolStage === 'junior-high' && participationType === 'experience');
   }
   return outcome === 'participated';
 };
