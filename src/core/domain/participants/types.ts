@@ -10,6 +10,8 @@ export const COMPETITION_STAGES = [
   'csp-s-semifinal',
   'noip',
   'provincial-selection',
+  'noi',
+  'noi-summer-camp',
 ] as const;
 export type CompetitionStage = (typeof COMPETITION_STAGES)[number];
 export type EligibilityTarget = CompetitionStage | 'noi' | 'noi-summer-camp';
@@ -45,7 +47,7 @@ export interface ParticipantContestRegistration {
   readonly id: string;
   readonly participantId: string;
   readonly contestInstanceId: string;
-  readonly competitionStage: 'noip';
+  readonly competitionStage: 'noip' | 'noi' | 'noi-summer-camp';
   readonly seasonStartYear: number;
   readonly schoolStageAtRegistration: SchoolStage;
   readonly participationType: ParticipationType;
