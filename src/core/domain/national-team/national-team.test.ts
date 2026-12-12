@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createStarterGame } from '../../application/scenarios/starter-game';
+import type { GameState } from '../game-state';
 import { getNationalTeamCandidates, getNationalTeamOverview } from '../../application/queries/national-team-query';
 import {
   completeNationalTraining,
@@ -15,7 +16,7 @@ import { noiContestDefinition } from '../../../data/competitions/noi';
 
 const createdAt = '2026-12-12T00:00:00.000Z';
 
-const createScenario = () => {
+const createScenario = (): GameState => {
   const created = createStarterGame({
     id: 'national-team-workflow',
     createdAt,
@@ -59,12 +60,12 @@ const createScenario = () => {
       reports: [report as never],
     },
   };
-  return state;
+  return state as unknown as GameState;
 };
 
 describe('national team and IOI workflow', () => {
   it('builds a source-linked formal training team, WC attendance, training, final team and IOI result', () => {
-    let state = createScenario();
+    let state: GameState = createScenario();
     expect(getNationalTeamCandidates(state, 'noi-2027').map((item) => item.participantId)).toEqual(['formal-a', 'formal-b']);
 
     const created = createNationalTeamCycle(state, { id: 'national-cycle-2028', noiContestInstanceId: 'noi-2027' }, '2028-07-03T00:00:00.000Z');
