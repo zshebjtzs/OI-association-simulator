@@ -4,7 +4,7 @@ import type { GameState } from '../core/domain/game-state';
 import { executeRegionalCommand } from '../core/application/commands/regional-command';
 import { getContestSitePlan } from '../core/domain/resources/regional-engine';
 import { getRegionalNetworkOverview } from '../core/application/queries/regional-query';
-import type { RegionalContestStage } from '../core/domain/resources/regional-types';
+import type { ProvincialOrganization, RegionalContestStage } from '../core/domain/resources/regional-types';
 
 const props = defineProps<{ game: GameState }>();
 const emit = defineEmits<{ commit: [state: GameState, message: string] }>();
@@ -26,6 +26,7 @@ const selectedSiteId = ref('');
 const allocatedCapacity = ref(100);
 const expectedParticipants = ref(80);
 const assignmentRole = ref<'primary' | 'additional'>('primary');
+const provinceDrafts = ref<Record<string, { name: string; commissionerName: string }>>({});
 const feedback = ref('');
 const error = ref(false);
 
@@ -58,6 +59,31 @@ function commitCommand(command: unknown, successMessage: string): void {
   feedback.value = successMessage;
   error.value = false;
   emit('commit', result.value, successMessage);
+}
+
+function getProvinceDraft(province: ProvincialOrganization): { name: string; commissionerName: string } {
+  if (!provinceDrafts.value[province.id]) {
+    provinceDrafts.value[province.id] = { name: province.name, commissionerName: province.commissionerName };
+  }
+  return provinceDrafts.value[province.id]!;
+}
+
+function saveProvince(province: ProvincialOrganization): void {
+  const draft = getProvinceDraft(province);
+  commitCommand({
+    type: 'regional.update-province', provinceId: province.id, name: draft.name,
+    commissionerName: draft.commissionerName, status: province.status,
+    occurredAt: new Date().toISOString(),
+  }, '省级组织资料已更新。');
+}
+
+function toggleProvince(province: ProvincialOrganization): void {
+  commitCommand({
+    type: 'regional.update-province', provinceId: province.id, name: province.name,
+    commissionerName: province.commissionerName,
+    status: province.status === 'active' ? 'inactive' : 'active',
+    occurredAt: new Date().toISOString(),
+  }, province.status === 'active' ? '省级组织已停用。' : '省级组织已恢复。');
 }
 
 function createProvince(): void {
@@ -145,6 +171,12 @@ function toggleSite(siteIdValue: string): void {
       <div v-if="game.resources.regional.provinces.length" class="province-list">
         <section v-for="province in game.resources.regional.provinces" :key="province.id" class="province">
           <div class="province-head"><div><strong>{{ province.name }}</strong><small>{{ province.id }} · 省特派员：{{ province.commissionerName }}</small></div><span :class="['status', province.status]">{{ province.status === 'active' ? '运行中' : '已停用' }}</span></div>
+          <div class="province-edit">
+            <label>省级组织名称<input v-model="getProvinceDraft(province).name" /></label>
+            <label>省特派员<input v-model="getProvinceDraft(province).commissionerName" /></label>
+            <button class="secondary" @click="saveProvince(province)">保存组织资料</button>
+            <button class="secondary" :disabled="province.status === 'active' && game.resources.regional.examSites.some((site) => site.provinceId === province.id && site.status === 'active')" @click="toggleProvince(province)">{{ province.status === 'active' ? '停用省级组织' : '恢复省级组织' }}</button>
+          </div>
           <div v-if="game.resources.regional.examSites.some((site) => site.provinceId === province.id)" class="site-list">
             <div v-for="site in game.resources.regional.examSites.filter((item) => item.provinceId === province.id)" :key="site.id" class="site-row">
               <div><strong>{{ site.cityName }} · {{ site.hostSchoolName }}</strong><small>{{ site.cityId }} · {{ site.operationalCapacity }} 机位 · {{ site.supportedStages.map(formatStage).join(' / ') }}</small><small>网络 {{ site.networkReliability }}/100 · 设备 {{ site.equipmentReliability }}/100</small></div>
@@ -182,5 +214,5 @@ function toggleSite(siteIdValue: string): void {
 </template>
 
 <style scoped>
-.regional-workspace{display:grid;gap:22px}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:4px}.heading h1{margin:8px 0;font-size:28px}.heading p{margin:0;color:var(--muted,#8b96a8)}.eyebrow{font-size:10px;letter-spacing:.14em;color:var(--accent,#62c9d8);font-weight:700}.schema,.index{font-size:11px;color:var(--muted,#8b96a8);white-space:nowrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.panel{background:var(--panel,#111b2a);border:1px solid var(--line,#263449);border-radius:14px;padding:20px}.panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.panel-heading h2{margin:6px 0 0;font-size:18px}.panel label{display:grid;gap:7px;margin:12px 0;font-size:12px;color:var(--muted,#aab5c4)}.panel input,.panel select{width:100%;box-sizing:border-box;background:var(--surface,#0b1422);color:var(--text,#edf2f8);border:1px solid var(--line,#2a3a50);border-radius:8px;padding:10px;font:inherit}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.checks{display:flex;flex-wrap:wrap;gap:12px}.checks label{display:flex;align-items:center;gap:6px;margin:0}.checks input{width:auto}.primary,.secondary{border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}.primary{background:var(--accent,#62c9d8);color:#07131c;border:0;font-weight:700;margin-top:8px}.primary:disabled{opacity:.4;cursor:not-allowed}.secondary{background:transparent;border:1px solid var(--line,#34465e);color:var(--text,#edf2f8);white-space:nowrap}.province-list,.site-list,.assignment-list{display:grid;gap:12px}.province{border-top:1px solid var(--line,#263449);padding-top:14px}.province-head,.site-row,.assignment-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.province-head strong,.site-row strong,.assignment-row strong{display:block}.province-head small,.site-row small,.assignment-row small{display:block;color:var(--muted,#8b96a8);font-size:11px;margin-top:4px}.site-list{padding:12px 0 0 16px}.site-row,.assignment-row{padding:10px 0;border-top:1px solid var(--line,#263449)}.status{font-size:11px;color:#72d5ad}.status.inactive,.status.suspended{color:#e2a66b}.status.locked{color:var(--muted,#8b96a8)}.empty{color:var(--muted,#8b96a8);font-size:12px}.allocation-form{display:grid;gap:10px}.plan-status{display:grid;gap:5px;padding:12px;border-radius:8px;background:var(--surface,#0b1422);font-size:12px}.plan-status span{color:var(--muted,#aab5c4)}.feedback{padding:10px 12px;border-radius:8px;background:#15382f;color:#8be0ba;font-size:12px}.feedback.error{background:#3b2225;color:#ffb4b4}.footnote{color:var(--muted,#8b96a8);font-size:11px;line-height:1.7}@media(max-width:850px){.grid{grid-template-columns:1fr}.heading{display:block}.two{grid-template-columns:1fr}}
+.regional-workspace{display:grid;gap:22px}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:4px}.heading h1{margin:8px 0;font-size:28px}.heading p{margin:0;color:var(--muted,#8b96a8)}.eyebrow{font-size:10px;letter-spacing:.14em;color:var(--accent,#62c9d8);font-weight:700}.schema,.index{font-size:11px;color:var(--muted,#8b96a8);white-space:nowrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.panel{background:var(--panel,#111b2a);border:1px solid var(--line,#263449);border-radius:14px;padding:20px}.panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.panel-heading h2{margin:6px 0 0;font-size:18px}.panel label{display:grid;gap:7px;margin:12px 0;font-size:12px;color:var(--muted,#aab5c4)}.panel input,.panel select{width:100%;box-sizing:border-box;background:var(--surface,#0b1422);color:var(--text,#edf2f8);border:1px solid var(--line,#2a3a50);border-radius:8px;padding:10px;font:inherit}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.checks{display:flex;flex-wrap:wrap;gap:12px}.checks label{display:flex;align-items:center;gap:6px;margin:0}.checks input{width:auto}.primary,.secondary{border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}.primary{background:var(--accent,#62c9d8);color:#07131c;border:0;font-weight:700;margin-top:8px}.primary:disabled{opacity:.4;cursor:not-allowed}.secondary{background:transparent;border:1px solid var(--line,#34465e);color:var(--text,#edf2f8);white-space:nowrap}.province-list,.site-list,.assignment-list{display:grid;gap:12px}.province{border-top:1px solid var(--line,#263449);padding-top:14px}.province-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 14px}.province-edit label{margin:0}.province-edit button{align-self:end}.province-head,.site-row,.assignment-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.province-head strong,.site-row strong,.assignment-row strong{display:block}.province-head small,.site-row small,.assignment-row small{display:block;color:var(--muted,#8b96a8);font-size:11px;margin-top:4px}.site-list{padding:12px 0 0 16px}.site-row,.assignment-row{padding:10px 0;border-top:1px solid var(--line,#263449)}.status{font-size:11px;color:#72d5ad}.status.inactive,.status.suspended{color:#e2a66b}.status.locked{color:var(--muted,#8b96a8)}.empty{color:var(--muted,#8b96a8);font-size:12px}.allocation-form{display:grid;gap:10px}.plan-status{display:grid;gap:5px;padding:12px;border-radius:8px;background:var(--surface,#0b1422);font-size:12px}.plan-status span{color:var(--muted,#aab5c4)}.feedback{padding:10px 12px;border-radius:8px;background:#15382f;color:#8be0ba;font-size:12px}.feedback.error{background:#3b2225;color:#ffb4b4}.footnote{color:var(--muted,#8b96a8);font-size:11px;line-height:1.7}@media(max-width:850px){.grid{grid-template-columns:1fr}.heading{display:block}.two{grid-template-columns:1fr}}
 </style>
