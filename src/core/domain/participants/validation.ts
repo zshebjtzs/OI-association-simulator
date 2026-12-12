@@ -178,7 +178,7 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
         const participant = participants.find((item) => item.id === registration.participantId);
         const evidence = registration.eligibilityEvidenceResultId === null
           ? null
-          : results.find((item) => item.id === registration.eligibilityEvidenceResultId);
+          : results.find((item) => item.id === registration.eligibilityEvidenceResultId) ?? null;
         const expectedPreliminary = registration.competitionStage === 'csp-j-semifinal'
           ? 'csp-j-preliminary'
           : 'csp-s-preliminary';
