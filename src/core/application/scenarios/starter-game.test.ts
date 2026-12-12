@@ -108,7 +108,7 @@ describe('starter association scenario', () => {
     if (!site.ok) return;
     const assignment = executeRegionalCommand(site.value, {
       type: 'regional.assign-site', assignmentId: 'starter-site-assignment',
-      contestInstanceId: contestId, examSiteId: 'starter-site', allocatedCapacity: 1200,
+      contestInstanceId: contestId, examSiteId: 'starter-site', expectedParticipants: 1000, allocatedCapacity: 1200,
       role: 'primary', occurredAt: timestamp,
     });
     expect(assignment.ok).toBe(true);
