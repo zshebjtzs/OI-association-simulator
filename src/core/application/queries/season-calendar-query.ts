@@ -61,6 +61,7 @@ const buildSeasonEntries = (state: GameState, startYear: number, currentIndex: n
       : currentIndex > endIndex
         ? 'past'
         : 'current';
+    const matchingNationalTeamCycles = state.nationalTeam.cycles.filter((cycle) => cycle.seasonStartYear === startYear);
     const matchingInstances = state.contests.instances.filter((instance) =>
       instance.seasonStartYear === startYear &&
       (entry.id === 'noip'
@@ -73,7 +74,7 @@ const buildSeasonEntries = (state: GameState, startYear: number, currentIndex: n
             instance.calendarEntryId === entry.id &&
             instance.definitionId.startsWith('csp-')),
     );
-    const isSimulationSupported = entry.id === 'noip' || entry.id === 'noi' || entry.id === 'noi-summer-camp' ||
+    const isSimulationSupported = entry.id === 'winter-camp' || entry.id === 'ioi' || entry.id === 'noip' || entry.id === 'noi' || entry.id === 'noi-summer-camp' ||
       entry.id === 'csp-js-preliminary' || entry.id === 'csp-js-semifinal' ||
       entry.id === 'provincial-selection';
     const simulationInstances = matchingInstances.map((instance) => ({
@@ -84,7 +85,14 @@ const buildSeasonEntries = (state: GameState, startYear: number, currentIndex: n
     }));
     let simulationStatus: ContestSimulationStatus = 'calendar-only';
     if (isSimulationSupported) {
-      if (matchingInstances.length === 0) simulationStatus = 'not-created';
+      if (entry.id === 'winter-camp' && matchingNationalTeamCycles.length > 0) {
+        const statuses = matchingNationalTeamCycles.map((cycle) => cycle.winterCamp.status === 'completed' ? 'completed' : cycle.winterCamp.status === 'not-held' ? 'not-held' : 'planned');
+        simulationStatus = statuses.every((status) => status === statuses[0]) ? (statuses[0] ?? 'planned') : 'partial';
+      } else if (entry.id === 'ioi' && matchingNationalTeamCycles.length > 0) {
+        const statuses = matchingNationalTeamCycles.map((cycle) => cycle.ioi.status === 'completed' ? 'completed' : cycle.ioi.status === 'not-held' ? 'not-held' : cycle.ioi.status === 'planned' ? 'planned' : 'partial');
+        simulationStatus = statuses.every((status) => status === statuses[0]) ? (statuses[0] ?? 'partial') : 'partial';
+      } else if (matchingInstances.length === 0 && (entry.id === 'winter-camp' || entry.id === 'ioi')) simulationStatus = 'not-created';
+      else if (matchingInstances.length === 0) simulationStatus = 'not-created';
       else if (entry.id === 'noip' || entry.id === 'noi' || entry.id === 'noi-summer-camp') simulationStatus = matchingInstances[0]?.status ?? 'not-created';
       else if (entry.id === 'provincial-selection') {
         const statuses = matchingInstances.map((instance) => instance.status);
@@ -110,7 +118,14 @@ const buildSeasonEntries = (state: GameState, startYear: number, currentIndex: n
       period,
       simulationStatus,
       isSimulationSupported,
-      simulationInstances,
+      simulationInstances: entry.id === 'winter-camp' || entry.id === 'ioi'
+        ? matchingNationalTeamCycles.flatMap((cycle) => {
+          const status = entry.id === 'winter-camp'
+            ? cycle.winterCamp.status === 'completed' ? 'completed' : cycle.winterCamp.status === 'not-held' ? 'not-held' : 'planned'
+            : cycle.ioi.status === 'completed' ? 'completed' : cycle.ioi.status === 'not-held' ? 'not-held' : cycle.ioi.status === 'planned' ? 'planned' : null;
+          return status === null ? [] : [{ id: cycle.id, definitionId: 'national-team', label: entry.id === 'winter-camp' ? '国家集训队冬令营' : 'IOI 国家队派队', status }];
+        })
+        : simulationInstances,
     };
   });
 
