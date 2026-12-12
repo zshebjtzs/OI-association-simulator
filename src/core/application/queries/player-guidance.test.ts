@@ -23,9 +23,10 @@ describe('getCurrentPlayerGuidance', () => {
   });
 
   it('plans the next NOIP season after the current year preparation window has passed', () => {
-    const result = getCurrentPlayerGuidance(createState(10));
-    expect(result.code).toBe('prepare-organization');
-    expect(result.section).toBe('people');
+    const result = getCurrentPlayerGuidance(createState(11));
+    expect(result.code).toBe('plan-noip');
+    expect(result.title).toContain('2028 赛季 NOIP');
+    expect(result.section).toBe('contests');
   });
 
   it('prioritizes an interrupting event over normal business guidance', () => {
