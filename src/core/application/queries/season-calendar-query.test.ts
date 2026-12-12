@@ -32,11 +32,22 @@ describe('getSeasonCalendar', () => {
     expect(result.entries.find((entry) => entry.id === 'ioi')?.timeLabel).toBe('2028.06–08');
   });
 
+  it('previews the next September-to-August season before the September boundary', () => {
+    const result = getSeasonCalendar(createState(2027, 7));
+    expect(result.seasonId).toBe('2026-2027');
+    expect(result.nextSeason).toMatchObject({
+      seasonId: '2027-2028',
+      startYear: 2027,
+      entries: [{ id: 'csp-js-preliminary', startsAt: { year: 2027, month: 9 }, period: 'upcoming' }],
+    });
+  });
+
   it('keeps January through August in the season that began the previous September', () => {
     const result = getSeasonCalendar(createState(2028, 1));
     expect(result.seasonId).toBe('2027-2028');
     expect(result.startYear).toBe(2027);
     expect(result.endYear).toBe(2028);
+    expect(result.nextSeason).toBeNull();
   });
 
   it('starts a new season at September and resets its calendar positions', () => {
