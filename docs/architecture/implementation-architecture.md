@@ -336,3 +336,14 @@ The help center is a presentation-only reference catalog. Typed topic data lives
 The application query `getSeasonCalendar` derives the active September-to-August season from `GameState.time` and the core calendar template in the time domain. It classifies each entry as past, current, or upcoming, including the multi-month IOI window.
 
 The query exposes a gameplay status only for a real NOIP instance in the active season. All other calendar entries are explicitly marked as calendar-only references; their presence does not imply implemented contest instances, participant eligibility, provincial organization, or settlement behavior. The query is read-only and does not create tasks, consume RNG, mutate state, or require a SaveFile migration.
+
+
+## M3.8 — Participant identity and eligibility foundation
+
+The participant registry is a separate GameState root. It stores a minimal participant identity (stable ID, name, current school stage) and immutable competition-result records that snapshot the participant's school stage and formal/experience participation type at the time of the result.
+
+Eligibility is a deterministic read-only query over those records. CSP-J and CSP-S remain separate routes: junior-high participants may enter both groups, senior-high participants may enter only CSP-S, and the J route terminates after its semifinal. A senior-high participant reaches formal NOIP eligibility only through an explicit CSP-S semifinal formal-qualification result. A junior-high participant with a CSP-S semifinal first-prize result receives NOIP experience eligibility only. Junior-high strong-performance results from NOIP experience and provincial-selection experience can unlock provincial experience and NOI summer-camp experience respectively; they never become formal eligibility.
+
+The system records adjudicated result categories rather than inventing score thresholds, rankings, quotas, or competitive selection formulas that Issue #19 has not defined. Result records are scoped to the September–August OI season and preserve their participation identity. The registry does not automatically enroll participants, create contest instances, consume RNG, or change the existing abstract contest registration-demand model.
+
+SaveFile v23 adds an empty participant registry to new games and migrates v22 saves with empty participant and result arrays. No historical identities or results are inferred. Full provincial/NOI/national-team/IOI simulation, participant ability and training, quota competition, and province-level exam-center networks remain future work.
