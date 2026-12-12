@@ -18,6 +18,7 @@ import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from '.
 import { getCurrentPlayerGuidance } from './core/application/queries/player-guidance';
 import { getParticipantOverview, getContestRegistrationOverview, getCspStageRegistrationOverview } from './core/application/queries/participant-query';
 import { getParticipantEligibility } from './core/domain/participants/eligibility';
+import { getCspSeasonStartYear } from './core/domain/participants/types';
 import type { CompetitionStage, CspCompetitionStage, CompetitionResultOutcome, EligibilityTarget } from './core/domain/participants/types';
 import { getSeasonCalendar, type ContestSimulationStatus, type SeasonCalendarPeriod } from './core/application/queries/season-calendar-query';
 import { completeOnboardingStep, dismissOnboarding, startOnboarding } from './core/domain/tutorial/commands';
@@ -26,6 +27,7 @@ import type { ContestPersonnelRole } from './core/domain/organization/types';
 import type { ResourceKind } from './core/domain/resources/types';
 import { calculateCashBalance } from './core/domain/finance/ledger';
 import { noipContestDefinition } from './data/competitions/noip';
+import { cspContestDefinitions } from './data/competitions/csp';
 import { createSaveFile } from './core/persistence/save-file';
 import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
 import HelpCenter from './components/HelpCenter.vue';
@@ -60,6 +62,9 @@ const selectedCompetitionStage = ref<CompetitionStage>('csp-s-preliminary');
 const selectedResultOutcome = ref<CompetitionResultOutcome>('formal-qualification');
 const selectedNoipContestId = ref('');
 const selectedCspRegistrationStage = ref<CspCompetitionStage>('csp-s-preliminary');
+const selectedCspContestStage = ref<CspCompetitionStage>('csp-j-preliminary');
+const cspExpectedParticipants = ref(0);
+const cspDemandDeviation = ref(0);
 
 const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
   { value: 'event-coordinator', label: '赛事协调' },
@@ -168,26 +173,84 @@ const selectedNoipEligibility = computed(() => game.value && selectedParticipant
 const noipRegistrationRoster = computed(() => game.value && selectedNoipContest.value
   ? getContestRegistrationOverview(game.value, selectedNoipContest.value.id)
   : []);
-const cspStageRegistrationRoster = computed(() => game.value ? getCspStageRegistrationOverview(game.value) : []);
+const cspPlanMonth = computed(() => selectedCspContestStage.value.endsWith('preliminary') ? 9 : 10);
+const cspPlanSeasonStartYear = computed(() => !game.value
+  ? 2027
+  : game.value.time.month < cspPlanMonth.value ? game.value.time.year : game.value.time.year + 1);
+const cspPlanScheduledAt = computed(() => ({ year: cspPlanSeasonStartYear.value, month: cspPlanMonth.value }));
+const cspPlanMonthsAvailable = computed(() => game.value
+  ? (cspPlanScheduledAt.value.year - game.value.time.year) * 12 + cspPlanScheduledAt.value.month - game.value.time.month
+  : 0);
+const selectedCspContestDefinition = computed(() => cspContestDefinitions.find((item) => item.id === selectedCspContestStage.value) ?? null);
+const selectedCspContest = computed(() => game.value
+  ? game.value.contests.instances.find((item) =>
+    item.definitionId === selectedCspContestStage.value &&
+    item.seasonStartYear === cspPlanSeasonStartYear.value,
+  ) ?? null
+  : null);
+const canCreateCspPlan = computed(() => Boolean(
+  game.value &&
+  game.value.timeline.phase === 'free' &&
+  !selectedCspContest.value &&
+  cspPlanMonthsAvailable.value >= 1 &&
+  Number.isSafeInteger(cspExpectedParticipants.value) &&
+  cspExpectedParticipants.value > 0 &&
+  Number.isSafeInteger(cspDemandDeviation.value) &&
+  cspDemandDeviation.value >= 0 &&
+  cspExpectedParticipants.value + cspDemandDeviation.value <= 1_000_000 &&
+));
+const cspContests = computed(() => game.value
+  ? game.value.contests.instances.filter((item) => item.definitionId.startsWith('csp-')).sort((a, b) =>
+    a.scheduledAt.year - b.scheduledAt.year || a.scheduledAt.month - b.scheduledAt.month || a.definitionId.localeCompare(b.definitionId),
+  )
+  : []);
+const selectedCspRegistrationSeasonStartYear = computed(() => {
+  if (!game.value) return 2027;
+  const currentInstance = game.value.contests.instances.find((item) =>
+    item.definitionId === selectedCspRegistrationStage.value &&
+    item.seasonStartYear === currentSeasonStartYear.value,
+  );
+  return currentInstance
+    ? currentSeasonStartYear.value
+    : getCspSeasonStartYear(game.value.time, selectedCspRegistrationStage.value);
+});
+const selectedCspRegistrationContest = computed(() => game.value
+  ? game.value.contests.instances.find((item) =>
+    item.definitionId === selectedCspRegistrationStage.value &&
+    item.seasonStartYear === selectedCspRegistrationSeasonStartYear.value,
+  ) ?? null
+  : null);
+const cspStageRegistrationRoster = computed(() => game.value
+  ? getCspStageRegistrationOverview(game.value, selectedCspRegistrationSeasonStartYear.value)
+  : []);
 const selectedCspStageEligibility = computed(() => game.value && selectedParticipant.value
-  ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCspRegistrationStage.value)
+  ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCspRegistrationStage.value, selectedCspRegistrationSeasonStartYear.value)
   : null);
 const selectedCspStageRegistration = computed(() => game.value && selectedParticipant.value
   ? game.value.participants.stageRegistrations.find((item) =>
     item.participantId === selectedParticipant.value?.id &&
-    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.seasonStartYear === selectedCspRegistrationSeasonStartYear.value &&
     item.competitionStage === selectedCspRegistrationStage.value,
   ) ?? null
   : null);
 const canRegisterForCspStage = computed(() => Boolean(
+  selectedCspRegistrationContest.value?.status === 'planned' &&
+  game.value &&
+  game.value.time.year * 12 + game.value.time.month < selectedCspRegistrationContest.value.scheduledAt.year * 12 + selectedCspRegistrationContest.value.scheduledAt.month &&
   selectedCspStageEligibility.value?.status === 'formal' &&
   !selectedCspStageRegistration.value &&
-  !game.value?.participants.results.some((item) =>
+  !game.value.participants.results.some((item) =>
     item.participantId === selectedParticipant.value?.id &&
-    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.seasonStartYear === selectedCspRegistrationSeasonStartYear.value &&
     item.competitionStage === selectedCspRegistrationStage.value,
   ),
 ));
+const selectedCspResultContest = computed(() => game.value
+  ? game.value.contests.instances.find((item) =>
+    item.definitionId === selectedCompetitionStage.value &&
+    item.seasonStartYear === currentSeasonStartYear.value,
+  ) ?? null
+  : null);
 const selectedParticipant = computed(() => game.value?.participants.participants.find((item) => item.id === selectedParticipantId.value) ?? null);
 const selectedParticipantEligibility = computed(() => game.value && selectedParticipant.value
   ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCompetitionStage.value)
@@ -204,7 +267,7 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
   const participant = selectedParticipant.value;
   const eligibility = selectedParticipantEligibility.value;
   if (!participant || !eligibility || eligibility.status === 'ineligible') return [];
-  if (selectedCompetitionStage.value.startsWith('csp-') && !selectedCspResultRegistration.value) return [];
+  if (selectedCompetitionStage.value.startsWith('csp-') && (!selectedCspResultRegistration.value ||\n      !selectedCspResultContest.value || (selectedCspResultContest.value.status !== 'completed' && selectedCspResultContest.value.status !== 'degraded') ||\n      !selectedCspResultContest.value.resultReportId)) return [];
   if (game.value?.participants.results.some((item) =>
     item.participantId === participant.id &&
     item.seasonStartYear === currentSeasonStartYear.value &&
@@ -365,7 +428,7 @@ function beginNewGame(): void {
   const result = createStarterGame({
     id: `association-${crypto.randomUUID()}`,
     createdAt,
-    initialTime: { year: 2027, month: 9 },
+    initialTime: { year: 2027, month: 7 },
     associationName: associationName.value.trim(),
     rngSeed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 20261207,
     initialFunds: Math.max(0, Math.floor(initialFunds.value)),
@@ -389,6 +452,88 @@ async function reloadSave(): Promise<void> {
   if (!window.confirm('重新读取自动存档将丢弃当前尚未保存的内存状态。继续吗？')) return;
   const loaded = await loadGame();
   showMessage(loaded ? '已从自动存档恢复。' : saveState.value, !loaded);
+}
+function createCspPlan(): void {
+  if (!game.value || !selectedCspContestDefinition.value || !canCreateCspPlan.value) return;
+  if (selectedTeam.value.length === 0 || !selectedTeam.value.includes(selectedLeader.value)) {
+    showMessage('命题团队至少需要一名成员，负责人必须属于该团队。', true);
+    return;
+  }
+  if (coordinatorId.value === judgeId.value) {
+    showMessage('赛事协调与裁判岗位请选择不同人员。', true);
+    return;
+  }
+  const timestamp = now();
+  const stage = selectedCspContestStage.value;
+  const seasonYear = cspPlanSeasonStartYear.value;
+  const projectId = `${stage}-project-${seasonYear}`;
+  const contestId = `${stage}-${seasonYear}`;
+  const durationMonths = Math.min(2, cspPlanMonthsAvailable.value);
+  let next = game.value;
+  const created = executeProblemSettingCommand(next, {
+    type: 'problem-setting.create',
+    project: {
+      id: projectId,
+      competitionId: stage,
+      title: `${seasonYear} 赛季 ${selectedCspContestDefinition.value.name} 命题项目`,
+      teamMemberIds: selectedTeam.value,
+      leaderId: selectedLeader.value,
+      durationMonths,
+      rules: STARTER_PROBLEM_SETTING_RULES,
+    },
+    occurredAt: timestamp,
+  });
+  if (!created.ok) { showMessage(created.error.message, true); return; }
+  const started = executeProblemSettingCommand(created.value, {
+    type: 'problem-setting.start', projectId, occurredAt: timestamp,
+  });
+  if (!started.ok) { showMessage(started.error.message, true); return; }
+  const instance = executeContestCommand(started.value, {
+    type: 'contest.create-instance',
+    definitionId: stage,
+    instance: {
+      id: contestId,
+      seasonStartYear: seasonYear,
+      problemSettingProjectId: projectId,
+      demandRules: {
+        expectedParticipants: cspExpectedParticipants.value,
+        maxDeviation: cspDemandDeviation.value,
+      },
+    },
+    occurredAt: timestamp,
+  });
+  if (!instance.ok) { showMessage(instance.error.message, true); return; }
+  next = instance.value;
+  for (const requirement of selectedCspContestDefinition.value.resourceRequirements) {
+    const pool = next.resources.pools.find((item) => item.kind === requirement.kind);
+    if (!pool) { showMessage(`缺少${resourceLabel[requirement.kind]}资源池。`, true); return; }
+    const reserved = executeResourceCommand(next, {
+      type: 'resource.reserve-for-contest',
+      reservationId: `${contestId}-${requirement.kind}`,
+      resourcePoolId: pool.id,
+      contestInstanceId: contestId,
+      units: requirement.units,
+      occurredAt: timestamp,
+    });
+    if (!reserved.ok) { showMessage(reserved.error.message, true); return; }
+    next = reserved.value;
+  }
+  for (const assignment of [
+    { personnelId: coordinatorId.value, role: 'event-coordinator' as const },
+    { personnelId: judgeId.value, role: 'judge' as const },
+  ]) {
+    const assigned = executeContestCommand(next, {
+      type: 'contest.assign-personnel',
+      contestInstanceId: contestId,
+      personnelId: assignment.personnelId,
+      role: assignment.role,
+      units: 1,
+      occurredAt: timestamp,
+    });
+    if (!assigned.ok) { showMessage(assigned.error.message, true); return; }
+    next = assigned.value;
+  }
+  commit(next, `${seasonYear} 赛季 ${selectedCspContestDefinition.value.name} 已进入筹备，需求预测 ${cspExpectedParticipants.value} 人（±${cspDemandDeviation.value}）。`);
 }
 function createNoipPlan(): void {
   if (!game.value || !canStartNoip.value) return;
@@ -651,6 +796,7 @@ function recordParticipantCompetitionResult(): void {
     participantId: selectedParticipant.value.id,
     competitionStage: selectedCompetitionStage.value,
     outcome: selectedResultOutcome.value,
+    ...(selectedCompetitionStage.value.startsWith('csp-') && selectedCspResultContest.value\n      ? { contestInstanceId: selectedCspResultContest.value.id }\n      : {}),
     occurredAt: now(),
   });
   applyResult(result, '赛事结果已记录，相关资格已重新计算。');
@@ -810,7 +956,7 @@ onMounted(async () => {
               <button class="text-button onboarding-dismiss" @click="stopOnboarding">中止引导 ×</button>
             </div>
             <p v-if="onboardingStep === 'workspace-overview'">顶部状态栏显示当前年月与可用资金；左侧导航切换经营领域；中间工作区展示当前模块的业务信息与操作。经营总览中的「当前经营目标」会根据真实进度提示下一步。先进入赛事管理，开始第一项实际经营操作。</p>
-            <p v-else-if="!currentContest">赛事管理负责具体赛事的筹备、执行与复盘。当前是 9 月，NOIP 计划在 11 月举办，因此需要先创建命题项目并安排团队、考务岗位和资源。请在下方配置并点击「启动命题并创建赛事」。</p>
+            <p v-else-if="!currentContest">赛事管理负责具体赛事的筹备、执行与复盘。当前是 7 月。9 月 CSP-J/S 初赛与 11 月 NOIP 都需要提前筹备；请先创建命题项目并安排团队、考务岗位和资源。请在下方配置并点击「启动命题并创建赛事」。</p>
             <p v-else>首场 NOIP 筹备项目已经创建。后续命题会随月份推进完成，之后可以验题、修正缺陷并推进赛事执行。你可以继续探索其他模块；系统会在经营总览中提示当前下一步。</p>
             <div class="onboarding-actions">
               <span>{{ onboardingStep === 'workspace-overview' ? '完成一次真实导航操作以继续' : currentContest ? '已检测到赛事筹备项目' : '完成创建后自动结束引导' }}</span>
