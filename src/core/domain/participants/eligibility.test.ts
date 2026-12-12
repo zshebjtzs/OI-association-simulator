@@ -180,6 +180,14 @@ describe('participant eligibility', () => {
     expect(registration.ok).toBe(true);
     if (!registration.ok) return;
     state = registration.value;
+    const duringContestMonth = { ...state, time: { year: 2027, month: 9 } };
+    expect(recordCompetitionResult(duringContestMonth, {
+      id: 'j-pre-result-before-execution', participantId: 'junior',
+      competitionStage: 'csp-j-preliminary', outcome: 'formal-qualification',
+      contestInstanceId: 'csp-j-preliminary-2027',
+    }, '2027-09-02T00:00:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'competition-not-reached' },
+    });
     expect(registerParticipantForStage(state, {
       id: 'j-pre-registration-duplicate', participantId: 'junior', competitionStage: 'csp-j-preliminary',
     }, '2027-07-21T00:00:00.000Z')).toMatchObject({
