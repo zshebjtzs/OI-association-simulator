@@ -177,7 +177,7 @@ describe('cooperation opportunity commands', () => {
     if (!serialized.ok) return;
     expect(deserializeSaveFile(serialized.value)).toEqual({ ok: true, value: save.value });
 
-    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
