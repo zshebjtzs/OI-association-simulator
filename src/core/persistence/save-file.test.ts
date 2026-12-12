@@ -21,6 +21,12 @@ const createState = () => {
   return result.value;
 };
 
+const legacyResourcesOf = (state: ReturnType<typeof createState>) => {
+  const { regional, ...resources } = state.resources;
+  void regional;
+  return resources;
+};
+
 describe('versioned save file', () => {
   it('round-trips the game state including RNG progress', () => {
     const state = createState();
@@ -134,7 +140,7 @@ describe('versioned save file', () => {
     const legacySave = {
       schemaVersion: 20,
       savedAt: '2026-12-08T01:00:00.000Z',
-      gameState: legacyState,
+      gameState: { ...legacyState, resources: legacyResourcesOf(state) },
     };
 
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
@@ -197,7 +203,7 @@ describe('versioned save file', () => {
     const legacySave = {
       schemaVersion: 23,
       savedAt: '2026-12-12T01:00:00.000Z',
-      gameState: { ...state, participants: legacyParticipants },
+      gameState: { ...state, resources: legacyResourcesOf(state), participants: legacyParticipants },
     };
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
@@ -214,6 +220,7 @@ describe('versioned save file', () => {
     const base = createState();
     const state = {
       ...base,
+      resources: legacyResourcesOf(base),
       participants: {
         participants: [{
           id: 'legacy-csp-participant',
@@ -250,6 +257,7 @@ describe('versioned save file', () => {
     const base = createState();
     const state = {
       ...base,
+      resources: legacyResourcesOf(base),
       participants: {
         ...base.participants,
         participants: [{
