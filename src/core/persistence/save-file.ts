@@ -598,7 +598,7 @@ const isValidGameStateV20 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   !Object.hasOwn(value, 'tutorial') &&
   hasNoPersistedEventHistory(value) &&
-  isValidGameState({ ...value, events: createInitialEventState(), tutorial: createLegacyTutorialState() });
+  isValidGameState({ ...value, events: createInitialEventState(), tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
 
 const isValidGameStateV19 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.resources) ||
