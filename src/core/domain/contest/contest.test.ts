@@ -936,6 +936,7 @@ describe('contest lifecycle', () => {
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacySave = {
       schemaVersion: 5,
       savedAt: '2026-12-06T01:08:00.000Z',
