@@ -36,7 +36,7 @@ const record = (
   const eventState = { ...state, time: { year, month } };
   const timestamp = `${year}-${String(month).padStart(2, '0')}-01T00:00:00.000Z`;
   let ready = eventState;
-  if (competitionStage.startsWith('csp-')) {
+  if (competitionStage === 'csp-j-preliminary' || competitionStage === 'csp-j-semifinal' ||\n      competitionStage === 'csp-s-preliminary' || competitionStage === 'csp-s-semifinal') {
     const registration = registerParticipantForStage(ready, {
       id: `${id}-registration`, participantId, competitionStage,
     }, timestamp);
