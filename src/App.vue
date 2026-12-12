@@ -1542,6 +1542,9 @@ onMounted(async () => {
                   <label>共用命题团队</label>
                   <div class="check-list"><label v-for="person in game.organization.personnel" :key="person.id" class="check-row"><input v-model="cspTeam" type="checkbox" :value="person.id" /><span>{{ person.name }}</span><small>命题 {{ person.problemSettingSkill }} · 稳定 {{ person.stability }}</small></label></div>
                   <label class="sub-label">命题负责人</label><select v-model="cspLeader"><option v-for="person in game.organization.personnel.filter((item) => cspTeam.includes(item.id))" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                  <label class="sub-label">两场赛事共用的岗位人员</label>
+                  <select v-model="cspCoordinator"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">赛事协调：{{ person.name }}</option></select>
+                  <select v-model="cspJudge"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">评测 / 裁判：{{ person.name }}</option></select>
                 </div>
               </div>
               <div class="plan-footer"><span>举办时间：{{ formatMonth(noiScheduledAt) }} · 可筹备 {{ noiMonthsAvailable }} 个月</span><button class="button button-primary" :disabled="!canCreateNoiPlans" @click="createNoiPlans">共用命题并创建两场赛事 <span>→</span></button></div>
