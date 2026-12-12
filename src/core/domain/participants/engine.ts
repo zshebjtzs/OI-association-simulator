@@ -478,6 +478,7 @@ export const registerParticipantForContest = (
   }
   if (
     state.participants.stageRegistrations.some((item) => item.id === input.id.trim()) ||
+    state.participants.provincialRegistrations.some((item) => item.id === input.id.trim()) ||
     state.participants.registrations.some((item) =>
       item.id === input.id.trim() ||
       (item.participantId === participant.id && item.contestInstanceId === contest.id),
