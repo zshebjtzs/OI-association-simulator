@@ -85,6 +85,26 @@ describe('participant eligibility', () => {
     expect(getParticipantEligibility(state, 'senior', 'provincial-selection')?.status).toBe('formal');
   });
 
+  it('does not reuse qualification records from a previous season', () => {
+    let state = register(createState(), 'senior', 'senior-high');
+    state = record(state, 's-pre-2027', 'senior', 'csp-s-preliminary', 'formal-qualification');
+    state = record(state, 's-final-2027', 'senior', 'csp-s-semifinal', 'formal-qualification');
+    state = { ...state, time: { year: 2028, month: 9 } };
+    expect(getParticipantEligibility(state, 'senior', 'noip')?.status).toBe('ineligible');
+  });
+
+  it('does not allow a result before its scheduled competition month', () => {
+    let state = register(createState(2027, 9), 'senior', 'senior-high');
+    state = record(state, 's-pre', 'senior', 'csp-s-preliminary', 'formal-qualification');
+    const result = recordCompetitionResult(state, {
+      id: 's-final-too-early',
+      participantId: 'senior',
+      competitionStage: 'csp-s-semifinal',
+      outcome: 'formal-qualification',
+    }, '2028-08-02T00:00:00.000Z');
+    expect(result).toMatchObject({ ok: false, error: { code: 'competition-not-reached' } });
+  });
+
   it('returns null for an unknown participant and does not mutate state', () => {
     const state = register(createState(), 'junior', 'junior-high');
     const before = JSON.stringify(state);
