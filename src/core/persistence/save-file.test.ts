@@ -141,13 +141,33 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.events).toEqual({
       instances: [],
       activeEventId: null,
       processedTriggerKeys: [],
     });
     expect(migrated.value.gameState.tutorial).toEqual({ onboardingStatus: 'dismissed', completedStepIds: [] });
+  });
+
+  it('migrates version twenty-six saves with an empty regional network and no invented sites', () => {
+    const state = createState();
+    const { regional, ...legacyResources } = state.resources;
+    void regional;
+    const legacySave = {
+      schemaVersion: 26,
+      savedAt: '2026-12-12T11:00:00.000Z',
+      gameState: { ...state, resources: legacyResources },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify(legacySave));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(27);
+    expect(migrated.value.gameState.resources.regional).toEqual({
+      provinces: [],
+      examSites: [],
+      contestAssignments: [],
+    });
   });
 
   it('migrates version twenty-two saves with an empty participant registry and no invented history', () => {
