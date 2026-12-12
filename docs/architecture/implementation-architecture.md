@@ -329,3 +329,10 @@ Save schema v19 adds frozen operating-cost rules and resource-usage report data.
 ## M3.6 — In-game help center
 
 The help center is a presentation-only reference catalog. Typed topic data lives in `src/data/help-topics.ts`; the Vue component renders the selected topic and may navigate to an existing workspace section. It does not access or mutate `GameState`, invoke application commands, alter tutorial progress, or persist a preference. The topic catalog is tested independently for uniqueness, completeness, and valid navigation targets. The help content must describe shipped behavior and explicit limitations rather than roadmap proposals.
+
+
+## M3.7 — Season calendar overview
+
+The application query `getSeasonCalendar` derives the active September-to-August season from `GameState.time` and the core calendar template in the time domain. It classifies each entry as past, current, or upcoming, including the multi-month IOI window.
+
+The query exposes a gameplay status only for a real NOIP instance in the active season. All other calendar entries are explicitly marked as calendar-only references; their presence does not imply implemented contest instances, participant eligibility, provincial organization, or settlement behavior. The query is read-only and does not create tasks, consume RNG, mutate state, or require a SaveFile migration.

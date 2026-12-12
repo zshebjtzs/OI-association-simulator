@@ -1,4 +1,4 @@
-export type HelpSection = 'overview' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
+export type HelpSection = 'overview' | 'calendar' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
 
 export interface HelpTopic {
   readonly id: string;
@@ -137,6 +137,24 @@ export const HELP_TOPICS = [
       '帮助中心不会推进时间，也不会替玩家执行月度结算。'
     ],
     section: 'overview'
+  },
+  {
+    id: 'season-calendar',
+    category: '竞赛体系',
+    title: '赛季日历',
+    kicker: 'CORE OI SEASON',
+    summary: '赛季日历展示核心 OI 赛事的固定时间位置，并区分赛历安排与已经接入的经营模拟。',
+    paragraphs: [
+      '一个 OI 赛季从当年 9 月开始，到次年 8 月结束。核心日历包括 CSP-J/S 初赛、CSP-J/S 复赛、NOIP、WC / 国家队体系相关环节、省选、IOI 和 NOI / NOI 夏令营。',
+      '日历上的“已过去、当前月份、即将到来”只根据当前年月和赛事安排推导。IOI 使用 6—8 月时间窗口，因此在该窗口内会持续显示为当前时间段。',
+      '当前版本已经接入 NOIP 的命题筹备、资源与人员安排、赛事执行和赛后结算。其他核心赛事目前只展示赛历位置，尚未接入完整经营模拟。'
+    ],
+    bullets: [
+      '9 月会开启新赛季；次年 1—8 月仍属于上一年 9 月开启的赛季。',
+      'NOIP 的筹备与实际状态来自当前存档中的赛事实例。',
+      '赛历参考条目不代表对应赛事的报名、选手资格、考点网络或经营结果已经模拟。'
+    ],
+    section: 'calendar'
   },
   {
     id: 'archive',

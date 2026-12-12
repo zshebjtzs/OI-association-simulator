@@ -15,6 +15,7 @@ import { getEventCenterSnapshot } from './core/application/queries/event-query';
 import { getEventCategoryLabel, isBlockingEventPending } from './core/domain/event/engine';
 import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from './core/application/queries/contest-query';
 import { getCurrentPlayerGuidance } from './core/application/queries/player-guidance';
+import { getSeasonCalendar, type ContestSimulationStatus, type SeasonCalendarPeriod } from './core/application/queries/season-calendar-query';
 import { completeOnboardingStep, dismissOnboarding, startOnboarding } from './core/domain/tutorial/commands';
 import type { GameState } from './core/domain/game-state';
 import type { ContestPersonnelRole } from './core/domain/organization/types';
@@ -25,7 +26,7 @@ import { createSaveFile } from './core/persistence/save-file';
 import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
 import HelpCenter from './components/HelpCenter.vue';
 
-type Section = 'overview' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
+type Section = 'overview' | 'calendar' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
 const SAVE_SLOT = 'autosave';
 const repository = new LocalStorageSaveRepository(window.localStorage);
 const game = shallowRef<GameState | null>(null);
@@ -57,6 +58,7 @@ const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
 ];
 const sections: readonly { id: Section; label: string; en: string }[] = [
   { id: 'overview', label: '经营总览', en: 'OVERVIEW' },
+  { id: 'calendar', label: '赛季日历', en: 'SEASON CALENDAR' },
   { id: 'contests', label: '赛事管理', en: 'COMPETITIONS' },
   { id: 'people', label: '人员与资源', en: 'ORGANIZATION' },
   { id: 'finance', label: '财务经营', en: 'FINANCE' },
@@ -104,6 +106,20 @@ const formatMoney = (value: number): string => new Intl.NumberFormat('zh-CN', {
   style: 'currency', currency: 'CNY', maximumFractionDigits: 0,
 }).format(value);
 const formatMonth = (time: { year: number; month: number }): string => `${time.year} 年 ${String(time.month).padStart(2, '0')} 月`;
+function calendarPeriodLabel(period: SeasonCalendarPeriod): string {
+  return period === 'past' ? '已过去' : period === 'current' ? '当前月份' : '即将到来';
+}
+function calendarSimulationLabel(status: ContestSimulationStatus): string {
+  const labels: Record<ContestSimulationStatus, string> = {
+    'calendar-only': '仅有赛历安排',
+    'not-created': '尚未建立经营实例',
+    planned: '筹备中',
+    completed: '已完成',
+    degraded: '降级完成',
+    'not-held': '未能举办',
+  };
+  return labels[status];
+}
 const currentBalance = computed(() => game.value ? calculateCashBalance(game.value.finance) : 0);
 const eventSnapshot = computed(() => game.value ? getEventCenterSnapshot(game.value) : null);
 const currentSeasonStartYear = computed(() => {
@@ -125,6 +141,7 @@ const currentFeedback = computed(() => game.value && currentReport.value
   ? getContestBusinessFeedback(game.value, currentReport.value.id)
   : null);
 const playerGuidance = computed(() => game.value ? getCurrentPlayerGuidance(game.value) : null);
+const seasonCalendar = computed(() => game.value ? getSeasonCalendar(game.value) : null);
 const onboardingStep = computed(() => {
   const tutorial = game.value?.tutorial;
   if (tutorial?.onboardingStatus !== 'in-progress') return null;
@@ -706,6 +723,29 @@ onMounted(async () => {
                 <div v-else class="empty-state">协会刚刚成立，尚无经营记录。</div>
               </article>
             </div>
+          </section>
+
+          <section v-else-if="section === 'calendar'" class="view">
+            <div class="view-heading">
+              <div><div class="eyebrow">CORE OI COMPETITION CYCLE</div><h1>赛季日历</h1><p>按赛季查看核心 OI 赛事的固定时间位置与当前经营进度。</p></div>
+              <span class="view-tag">SEASON {{ seasonCalendar?.seasonId }}</span>
+            </div>
+            <article class="panel calendar-intro-panel">
+              <div class="panel-heading"><div><span class="eyebrow">SEASON STRUCTURE</span><h2>{{ seasonCalendar?.startYear }}.09 — {{ seasonCalendar?.endYear }}.08</h2></div><span class="panel-index">09 → 08</span></div>
+              <p>一个 OI 赛季从当年 9 月开始，至次年 8 月结束。日历展示已定义的赛事时间安排；只有已接入实际经营流程的赛事才会显示经营实例状态。</p>
+            </article>
+            <div class="season-calendar-list">
+              <article v-for="entry in seasonCalendar?.entries ?? []" :key="entry.id" :class="['panel', 'season-calendar-item', 'period-' + entry.period]">
+                <div class="calendar-date-block"><strong>{{ entry.timeLabel }}</strong><span>{{ calendarPeriodLabel(entry.period) }}</span></div>
+                <div class="calendar-entry-main"><h2>{{ entry.label }}</h2><p v-if="entry.isSimulationSupported">当前版本已接入该赛事的筹备、执行和赛后结算流程。</p><p v-else>这是已定义的赛历安排；当前版本尚未接入该赛事的完整经营模拟。</p></div>
+                <div class="calendar-entry-status">
+                  <span :class="['state-pill', 'calendar-period-pill', 'period-' + entry.period]">{{ calendarPeriodLabel(entry.period) }}</span>
+                  <span :class="['calendar-simulation-status', entry.isSimulationSupported ? 'supported' : 'reference']">{{ calendarSimulationLabel(entry.simulationStatus) }}</span>
+                  <button v-if="entry.isSimulationSupported" class="inline-link" @click="navigateToSection('contests')">进入赛事管理 →</button>
+                </div>
+              </article>
+            </div>
+            <p class="calendar-footnote">说明：CSP-J/S、WC、国家队体系、省选、NOI 和 IOI 当前作为赛历参考展示，不代表其选手资格、考点组织或完整赛事模拟已经实现。</p>
           </section>
 
           <section v-else-if="section === 'contests'" class="view">
