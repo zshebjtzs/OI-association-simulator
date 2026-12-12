@@ -40,6 +40,7 @@ export interface RecordCompetitionResultInput {
   readonly participantId: string;
   readonly competitionStage: CompetitionStage;
   readonly outcome: CompetitionResultOutcome;
+  readonly contestInstanceId?: string;
 }
 
 const isIsoTimestamp = (value: unknown): value is string =>
@@ -148,7 +149,14 @@ export const registerParticipantForStage = (
 
   const seasonStartYear = getSeasonIdentity(state.time).startYear;
   const scheduledAt = stageMonth(input.competitionStage, seasonStartYear);
-  if (state.time.year * 12 + state.time.month > scheduledAt.year * 12 + scheduledAt.month) {
+  const contestInstance = state.contests.instances.find((item) =>
+    item.definitionId === input.competitionStage && item.seasonStartYear === seasonStartYear,
+  );
+  if (!contestInstance || contestInstance.status !== 'planned' ||
+      contestInstance.scheduledAt.year !== scheduledAt.year || contestInstance.scheduledAt.month !== scheduledAt.month) {
+    return err({ code: 'stage-not-open', message: 'Create the corresponding CSP contest instance before opening its participant registration.' });
+  }
+  if (state.time.year * 12 + state.time.month >= scheduledAt.year * 12 + scheduledAt.month) {
     return err({ code: 'stage-not-open', message: 'Registration is closed after the scheduled CSP stage month.' });
   }
   if (state.participants.results.some((item) =>
@@ -235,6 +243,24 @@ export const recordCompetitionResult = (
   )) {
     return err({ code: 'duplicate-result', message: 'A result for this participant, season, and competition stage already exists.' });
   }
+  const cspContest = isCspStage(input.competitionStage)
+    ? state.contests.instances.find((item) =>
+      item.id === input.contestInstanceId &&
+      item.definitionId === input.competitionStage &&
+      item.seasonStartYear === seasonStartYear,
+    )
+    : undefined;
+  if (isCspStage(input.competitionStage)) {
+    if (typeof input.contestInstanceId !== 'string' || input.contestInstanceId.trim().length === 0 ||
+        !cspContest || (cspContest.status !== 'completed' && cspContest.status !== 'degraded') ||
+        !cspContest.resultReportId ||
+        !state.contests.reports.some((report) => report.id === cspContest.resultReportId) ||
+        Date.parse(occurredAt) < Date.parse(state.contests.reports.find((report) => report.id === cspContest.resultReportId)?.generatedAt ?? '')) {
+      return err({ code: 'competition-not-reached', message: 'A CSP result can only be recorded after its matching contest instance has completed and produced a report.' });
+    }
+  } else if (input.contestInstanceId !== undefined) {
+    return err({ code: 'invalid-result', message: 'Only CSP-J/S result records accept a contest instance binding in this workflow.' });
+  }
   const stageRegistration = isCspStage(input.competitionStage)
     ? state.participants.stageRegistrations.find((item) =>
       item.participantId === participant.id &&
@@ -262,6 +288,7 @@ export const recordCompetitionResult = (
         participationType: eligibility.status,
         outcome: input.outcome,
         registrationId: stageRegistration?.id ?? null,
+        contestInstanceId: cspContest?.id ?? null,
         recordedAt: occurredAt,
       }],
     },
