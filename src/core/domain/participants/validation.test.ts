@@ -21,6 +21,8 @@ describe('participant state validation', () => {
         participationType: 'experience', outcome: 'strong-performance',
         recordedAt: '2027-11-01T00:00:00.000Z',
       }],
+      registrations: [],
+      stageRegistrations: [],
     })).toBe(false);
   });
 
@@ -32,7 +34,7 @@ describe('participant state validation', () => {
     const result = {
       id: 'r1', participantId: 'p1', seasonStartYear: 2027,
       competitionStage: 'csp-j-preliminary', schoolStageAtTime: 'senior-high',
-      participationType: 'formal', outcome: 'participated',
+      participationType: 'formal', outcome: 'participated', registrationId: null,
       recordedAt: '2027-09-15T00:00:00.000Z',
     } as const;
     expect(isValidParticipantState({ participants: [participant], results: [result], registrations: [], stageRegistrations: [] })).toBe(false);
@@ -46,7 +48,7 @@ describe('participant state validation', () => {
     const result = {
       id: 'r1', participantId: 'p1', seasonStartYear: 2027,
       competitionStage: 'csp-s-semifinal', schoolStageAtTime: 'junior-high',
-      participationType: 'formal', outcome: 'first-prize',
+      participationType: 'formal', outcome: 'first-prize', registrationId: null,
       recordedAt: '2027-10-01T00:00:00.000Z',
     } as const;
     expect(isValidParticipantState({ participants: [participant], results: [result, { ...result, id: 'r2' }], registrations: [], stageRegistrations: [] })).toBe(false);
