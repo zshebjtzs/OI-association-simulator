@@ -6,6 +6,7 @@ import { executePersonnelCommand } from '../../application/commands/personnel-co
 import { executeContestFinancialSettlementCommand } from '../../application/commands/contest-finance-command';
 import { executeResourceCommand } from '../../application/commands/resource-command';
 import { executeRegionalCommand } from '../../application/commands/regional-command';
+import { executeRegionalCommand } from '../../application/commands/regional-command';
 import { createNewGame } from '../new-game';
 import type { GameState } from '../game-state';
 import { advanceMonth } from '../time/engine';
@@ -214,6 +215,31 @@ describe('contest lifecycle', () => {
       payload: { contestInstanceId: 'noip-2027' },
     });
     expect(createSaveFile(state, '2026-12-06T01:02:00.000Z').ok).toBe(true);
+  });
+
+  it('blocks execution without a sufficient provincial site plan before consuming RNG', () => {
+    const prepared = prepareNoip();
+    const removed = executeRegionalCommand(prepared, {
+      type: 'regional.remove-site-assignment',
+      contestInstanceId: 'noip-2027',
+      examSiteId: 'test-noip-site',
+      occurredAt: '2027-11-01T00:00:00.000Z',
+    });
+    expect(removed.ok).toBe(true);
+    if (!removed.ok) return;
+    const rngBefore = removed.value.rng;
+    const executed = executeContestInstance(
+      removed.value,
+      'noip-2027',
+      noipContestDefinition,
+      '2027-11-15T00:00:00.000Z',
+    );
+    expect(executed.ok).toBe(true);
+    if (!executed.ok) return;
+    const report = executed.value.contests.reports.find((item) => item.contestInstanceId === 'noip-2027');
+    expect(report?.performance).toMatchObject({ status: 'not-held', issueCodes: ['exam-sites-not-ready'] });
+    expect(report?.notes.some((note) => note.text.includes('尚未分配考点'))).toBe(true);
+    expect(executed.value.rng).toEqual(rngBefore);
   });
 
   it('calculates resource usage and costs while treating staffing as the personnel cost basis', () => {
