@@ -1388,7 +1388,7 @@ describe('contest lifecycle', () => {
     expect(registerParticipantForContest(first.value, {
       id: 'registration-twice', participantId: 'qualified', contestInstanceId: 'noip-2027',
     }, '2027-10-02T01:01:00.000Z')).toMatchObject({ ok: false, error: { code: 'duplicate-registration' } });
-    const atDeadline = advance(first.value, 4);
+    const atDeadline = { ...first.value, time: { year: 2027, month: 11 } };
     expect(registerParticipantForContest(atDeadline, {
       id: 'registration-late', participantId: 'qualified', contestInstanceId: 'noip-2027',
     }, '2027-11-01T01:00:00.000Z')).toMatchObject({ ok: false, error: { code: 'contest-not-open' } });
