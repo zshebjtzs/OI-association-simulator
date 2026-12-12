@@ -392,6 +392,6 @@ New CSP stage registration requires a planned instance for the matching stage an
 
 SaveFile v26 adds nullable `contestInstanceId` to participant results. v25 → v26 sets this field to null for historical results; it does not infer past contest instances or retroactively attach old results. Older migrations flow through v25 first.
 
-The season calendar now exposes the two shared CSP calendar entries as supported gameplay and lists the independent J/S instances under each entry.
+The season calendar now exposes the two shared CSP calendar entries as supported gameplay and lists the independent J/S instances under each entry. During January–August it also exposes the next September–August season as a separate preview, so preseason CSP/NOIP instances are visible without changing the active in-game season identity.
 
 Not included: provincial organizations/commissioners, city coverage, geographic center allocation, per-center capacity and equipment, real cutoffs/rankings/quota competition, automatic promotion sampling, and detailed regional cost models. The current CSP workflow uses abstract shared resource pools and player-entered total-demand forecasts; it does not claim to simulate the real provincial test-center network.
