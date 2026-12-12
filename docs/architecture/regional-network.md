@@ -17,6 +17,8 @@ A provincial commissioner and a host school are deliberately separate entities. 
 | CSP-J/S preliminary | Multiple city sites may be assigned; J and S can reuse a site record but maintain separate contest allocations. |
 | CSP-J/S semifinal | One or more concentration sites may be assigned within each participating province. |
 | NOIP | Each participating province has exactly one primary site; additional sites are permitted. |
+| NOI formal | National contest stage; sites are allocated independently from the summer-camp experience event. |
+| NOI summer camp | National experience-event stage; sites are allocated independently from the formal NOI event. |
 | Provincial selection | Each province-scoped instance can use only sites belonging to its own province; its site allocation is independent from every other province's instance. |
 
 Every participating province must have exactly one primary site. The player chooses which provinces participate; the simulator does not fabricate a nationwide province list or force every province to host a site.
@@ -38,3 +40,8 @@ SaveFile v27 introduced resources.regional with empty provinces, examSites, and 
 ## Explicitly deferred
 
 Real geographic datasets, map/GIS support, automatic geographic clustering and site optimization are not implemented. Venue condition, proctor quantity/quality, site experience growth, formal cooperation relationship management, real-world operational costs/procurement, and region-specific quotas/rankings remain future work. The current reliability values are manually maintained evidence fields, not calibrated outcome formulas.
+
+
+## M3.14 national event stages
+
+NOI formal and NOI summer-camp experience events each have their own contest instance and regional site plan, even though they run in the same July window and share one problem-setting project. Site assignments remain instance-scoped: a site must explicitly support the matching `noi` or `noi-summer-camp` stage, and capacity/physical-resource conflicts are evaluated independently across both simultaneous plans. Common non-site resource reservations are shared through the paired instances' common problem-setting project; this does not merge their regional assignments or postmortem reports.
