@@ -17,7 +17,7 @@ import { createInitialTimeEngineState } from '../domain/time/types';
 import { isValidTimeEngineState } from '../domain/time/validation';
 import { createInitialEventState } from '../domain/event/types';
 import { isValidEventState } from '../domain/event/validation';
-import { createInitialTutorialState, createLegacyTutorialState, isValidTutorialState } from '../domain/tutorial/types';
+import { createLegacyTutorialState, isValidTutorialState } from '../domain/tutorial/types';
 
 export const CURRENT_SAVE_SCHEMA_VERSION = 22;
 
