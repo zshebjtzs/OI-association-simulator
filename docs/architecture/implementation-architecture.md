@@ -413,3 +413,26 @@ The resource domain now owns a separate regional network ledger. It is not a ren
 - SaveFile v27 adds an empty regional network. v26 → v27 does not infer provinces, commissioners, schools or historical contest allocations.
 
 Real province/city/school datasets, GIS, automatic site optimization, real costs, quota/ranking rules, and commissioner progression remain outside this milestone.
+
+
+## M3.13 — Province-scoped provincial selection workflow
+
+Provincial selection is now modeled as a province-scoped contest stage rather than a single nationwide instance. The contest definition ID is derived from the stable provincial organization ID (provincial-selection-<provinceId>); the normal contest-instance uniqueness rule then permits one instance per province and OI season while keeping each province's project, staffing, reservations, site plan, execution report and settlement independent.
+
+Each instance uses the existing provincial-selection calendar entry in March of the season's following calendar year. Demand and deviation are explicit player inputs frozen in the contest snapshot. The participant registry is not used as the total-demand forecast.
+
+Participant records now carry a nullable, player-maintained provinceId. Existing participants can be assigned or updated explicitly; unknown or inactive provinces are rejected. A participant without a province remains valid but cannot enter provincial selection. Registration snapshots province ID/name, school stage, formal/experience identity, same-season NOIP evidence, contest instance and timestamp. Later changes to the participant's current province do not rewrite an existing registration.
+
+Registration rules:
+- A senior-high participant requires same-season NOIP formal qualification and is registered as formal.
+- A junior-high participant requires same-season NOIP experience strong-performance and is registered as experience.
+- The participant's province must match the instance's province. A participant can register for at most one provincial-selection instance in the same OI season.
+- Registration is accepted only for a planned instance before its March event month begins, and the province must be active at registration time.
+
+New provincial-selection results require the matching registration, its contest instance in completed/degraded state, and a generated postmortem report. The result stores both registration ID and contest instance ID. Formal candidates may receive formal-qualification/participated outcomes; experience candidates may receive strong-performance/participated outcomes. Only a junior-high experience strong-performance result can unlock NOI summer-camp experience eligibility. A formal NOI qualification continues to require the senior-high formal route; provincial experience never becomes formal eligibility.
+
+The regional network recognizes provincial selection as a supported contest stage. A province-scoped instance can allocate only active exam sites belonging to its own province; site capacity and same-month physical-site conflict checks reuse the M3.12 engine. The regional management UI filters available sites to the instance's province. No cross-province aggregation or automatic geography inference is performed.
+
+SaveFile v28 adds nullable participant province assignments and the provincial-selection registration ledger. v27 → v28 sets all legacy participant provinces to null and adds an empty provincial registration array. It does not infer historical provinces, registrations, or provincial contest-instance links. Earlier save versions normalize through their original schemas before the v28 migration.
+
+This milestone does not implement score thresholds, rankings, quotas, automatic advancement sampling, real province datasets/GIS, NOI or NOI summer-camp contest execution, national-team selection, IOI, or calibrated regional reliability-to-incident formulas. Result categories remain explicit organization-adjudicated facts.
