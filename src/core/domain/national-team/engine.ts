@@ -64,11 +64,11 @@ export const createNationalTeamCycle = (
       ...state.nationalTeam,
       cycles: [...state.nationalTeam.cycles, {
         id: input.id.trim(),
-        seasonStartYear: noi.seasonStartYear,
+        seasonStartYear: noi.seasonStartYear + 1,
         noiContestInstanceId: noi.id,
         noiReportId: report.id,
         trainingTeam: { members: [], selectedAt: null },
-        winterCamp: { scheduledAt: { year: noi.seasonStartYear + 1, month: 1 }, status: 'not-recorded', attendance: [], recordedAt: null },
+        winterCamp: { scheduledAt: { year: noi.seasonStartYear + 2, month: 1 }, status: 'not-recorded', attendance: [], recordedAt: null },
         training: { participantIds: [], completedAt: null },
         nationalTeam: { participantIds: [], selectedAt: null },
         ioi: { scheduledAt: null, status: 'not-scheduled', results: [], recordedAt: null },
@@ -91,8 +91,7 @@ export const setNationalTrainingTeam = (
   if (!cycle) return err({ code: 'cycle-not-found', message: '国家队培养周期不存在。' });
   if (cycle.trainingTeam.selectedAt !== null || cycle.winterCamp.status !== 'not-recorded' ||
       state.time.year > cycle.winterCamp.scheduledAt.year ||
-      (state.time.year === cycle.winterCamp.scheduledAt.year && state.time.month > 1) ||
-      state.time.year < cycle.seasonStartYear + 1 && state.time.year < cycle.seasonStartYear) {
+      (state.time.year === cycle.winterCamp.scheduledAt.year && state.time.month > 1)) {
     return err({ code: 'duplicate-record', message: '国家集训队名单已确认，或冬令营已经开始记录。' });
   }
   const members = input.participantIds.map((participantId) => {
@@ -145,6 +144,10 @@ export const recordWinterCamp = (
     return err({ code: 'invalid-schedule', message: 'WC 只能在赛季次年 1 月记录。' });
   }
   const attendance = input.attendance ?? [];
+  if (attendance.some((item) => !item || typeof item.participantId !== 'string' || item.participantId.trim().length === 0 ||
+      (item.attendance !== 'attended' && item.attendance !== 'absent'))) {
+    return err({ code: 'invalid-input', message: '冬令营出席记录包含无效成员或状态。' });
+  }
   if (input.status === 'not-held' && attendance.length !== 0) {
     return err({ code: 'invalid-input', message: '未举办的冬令营不能记录出席名单。' });
   }
@@ -264,6 +267,10 @@ export const recordIoiOutcome = (
     return err({ code: 'invalid-schedule', message: 'IOI 结果只能在计划举办月份录入。' });
   }
   const results = input.results ?? [];
+  if (results.some((item) => !item || typeof item.participantId !== 'string' || item.participantId.trim().length === 0 ||
+      !['gold', 'silver', 'bronze', 'honorable-mention', 'no-award'].includes(item.award))) {
+    return err({ code: 'invalid-input', message: 'IOI 结果包含无效选手或奖项。' });
+  }
   if (input.status === 'not-held' && results.length !== 0) {
     return err({ code: 'invalid-input', message: '未举办的 IOI 不能录入奖项结果。' });
   }
