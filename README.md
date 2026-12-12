@@ -11,7 +11,7 @@
 - **桌面端：** Tauri 2（Windows 优先）
 - **运行原则：** 离线优先；Web 与桌面端共享前端和游戏核心
 - **当前可玩流程：** 新生协会开局 → NOIP 命题筹备 → 验题与修正 → 人员排班与资源预留 → 月度推进 → 赛事执行 → 事件中心 → 财务结算 → 赛后经营反馈；选手资格作为独立基础模块管理
-- **存档：** SaveFile v25；Web 端使用 LocalStorage 自动保存、手动保存和读取
+- **存档：** SaveFile v26；Web 端使用 LocalStorage 自动保存、手动保存和读取
 - **开局引导：** 可跳过背景介绍；新游戏提供可中止的首次经营引导，进度按存档保存
 - **帮助中心：** 工作台提供常驻入口，可回看开局、经营模块、事件、时间推进与赛事复盘说明
 - **赛季日历：** 展示核心 OI 赛历；当前仅 NOIP 接入完整经营模拟，其他赛事为日历参考
@@ -55,7 +55,7 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 
 - `src/core/domain`：平台无关的游戏规则、状态与领域计算。
 - `src/core/application`：Commands、Queries、任务执行与场景初始化。
-- `src/core/persistence`：SaveFile v25、校验、迁移与存档接口。
+- `src/core/persistence`：SaveFile v26、校验、迁移与存档接口。
 - `src/adapters/web`：浏览器 LocalStorage 存档适配器。
 - `src/data`：赛事定义与首发场景数据。
 - `src/App.vue`：Vue 经营工作台；通过 application Commands 与核心交互。
