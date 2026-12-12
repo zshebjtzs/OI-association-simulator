@@ -47,9 +47,8 @@ const formatTimeRange = (start: GameTime, end: GameTime): string => {
 };
 
 /**
- * Derives the current season's official calendar positions and the real NOIP
- * instance state. Other entries remain calendar references until their
- * gameplay systems are implemented.
+ * Derives current and next-season calendar positions plus the independent
+ * CSP-J/S and NOIP instance states. Unsupported events remain calendar-only.
  */
 const buildSeasonEntries = (state: GameState, startYear: number, currentIndex: number): readonly SeasonCalendarEntry[] =>
   getCoreOiCalendar(startYear).map((entry): SeasonCalendarEntry => {
