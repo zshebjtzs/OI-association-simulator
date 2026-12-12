@@ -178,7 +178,7 @@ export const completeNationalTraining = (
   const cycle = state.nationalTeam.cycles.find((item) => item.id === input.cycleId.trim());
   if (!cycle) return err({ code: 'cycle-not-found', message: '国家队培养周期不存在。' });
   if (cycle.winterCamp.status !== 'completed' || cycle.training.completedAt !== null ||
-      state.time.year !== cycle.seasonStartYear + 1 || state.time.month < 2 || state.time.month > 8 ||
+      state.time.year !== cycle.seasonStartYear + 1 || state.time.month < 2 || state.time.month > 7 ||
       Date.parse(occurredAt) < Date.parse(cycle.winterCamp.recordedAt ?? '')) {
     return err({ code: 'stage-not-ready', message: '训练阶段必须在冬令营完成后记录，且不能重复完成。' });
   }
