@@ -572,4 +572,35 @@ describe('versioned save file', () => {
     expect(migrated.value.gameState.resources.maintenanceAssessments).toEqual([]);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
   });
+
+  it('migrates version twenty-seven saves without inferring participant provinces or provincial registrations', () => {
+    const base = createState();
+    const legacyState = {
+      ...base,
+      participants: {
+        participants: [{
+          id: 'legacy-participant',
+          name: '历史选手',
+          schoolStage: 'senior-high',
+          registeredAt: '2027-07-01T00:00:00.000Z',
+        }],
+        results: [],
+        registrations: [],
+        stageRegistrations: [],
+      },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 27,
+      savedAt: '2026-12-12T11:00:00.000Z',
+      gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.gameState.participants).toMatchObject({
+      participants: [{ id: 'legacy-participant', provinceId: null }],
+      provincialRegistrations: [],
+    });
+  });
+
 });
