@@ -1548,7 +1548,113 @@ onMounted(async () => {
                 </article>
               </div>
             </section>
-            <p class="calendar-footnote">说明：CSP-J/S 四个阶段与 NOIP 已接入经营实例；省级组织与考点网络可独立维护并分配至赛事。省选已接入按省份独立的经营实例；WC、国家队体系、NOI 和 IOI 仍为赛历参考。</p>
+            <p class="calendar-footnote">说明：CSP-J/S 四个阶段与 NOIP 已接入经营实例；省级组织与考点网络可独立维护并分配至赛事。省选已接入按省份独立的经营实例；WC 冬令营与 IOI 派队已接入国家队培养周期；NOI 正式赛与夏令营体验赛独立运行。</p>
+          </section>
+
+          <section v-else-if="section === 'national-team'" class="view">
+            <div class="view-heading">
+              <div><div class="eyebrow">NATIONAL TEAM & IOI PIPELINE</div><h1>国家队体系</h1><p>从上一赛季 NOI 正式赛结果建立国家集训队，经 WC、后续训练与最终选拔形成 IOI 派队。</p></div>
+              <span class="view-tag">IOI SEASON {{ seasonId }}</span>
+            </div>
+            <article class="panel plan-panel">
+              <div class="panel-heading"><div><span class="eyebrow">SOURCE NOI</span><h2>建立国家队培养周期</h2></div><span class="panel-index">01</span></div>
+              <p class="panel-description">国家队周期绑定上一 OI 赛季已完成的 NOI 正式赛与赛后报告。仅正式报名且已录入正式参赛结果的高中选手可进入国家集训队名单；NOI 夏令营体验路线不参与此流程。</p>
+              <div v-if="unprocessedNoiInstances.length" class="dashboard-grid participant-workspace-grid">
+                <div class="form-field"><label for="national-team-source-noi">来源 NOI 正式赛</label><select id="national-team-source-noi" v-model="selectedNationalTeamNoiInstanceId"><option v-for="contest in unprocessedNoiInstances" :key="contest.id" :value="contest.id">{{ contest.seasonId }} · {{ formatMonth(contest.scheduledAt) }} · {{ contest.definitionSnapshot.name }}</option></select></div>
+                <div class="eligibility-explanation"><strong>符合来源条件的选手：{{ availableNationalTeamCandidates.length }} 人</strong><span>候选列表来自实际 NOI 正式报名与结果台账，不按成绩自动排序或截取人数。</span></div>
+                <div class="plan-footer"><span>培养周期属于来源 NOI 之后的下一 OI 赛季。</span><button class="button button-primary" :disabled="!canCreateNationalTeamCycle" @click="createNationalTeamCycle">建立培养周期</button></div>
+              </div>
+              <div v-else class="empty-state">没有待建立周期的已完成 NOI 正式赛。请先完成 NOI 执行并录入参赛结果。</div>
+            </article>
+
+            <article class="panel plan-panel">
+              <div class="panel-heading"><div><span class="eyebrow">NATIONAL TRAINING PIPELINE</span><h2>国家队培养与 IOI 派队</h2></div><span class="panel-index">{{ nationalTeamCycles.length }} 个周期</span></div>
+              <div v-if="nationalTeamCycles.length" class="form-field">
+                <label for="national-team-cycle">培养周期</label>
+                <select id="national-team-cycle" v-model="selectedNationalTeamCycleId">
+                  <option v-for="item in nationalTeamCycles" :key="item.cycle.id" :value="item.cycle.id">{{ item.cycle.seasonStartYear }}—{{ item.cycle.seasonStartYear + 1 }} IOI 赛季 · {{ nationalTeamStageLabel(item.cycle) }}</option>
+                </select>
+              </div>
+              <template v-if="selectedNationalTeamCycle">
+                <div class="participant-result-list">
+                  <div class="participant-result-row"><strong>来源赛事</strong><span>{{ selectedNationalTeamCycle.noiContestName }}</span><small>实例 {{ selectedNationalTeamCycle.cycle.noiContestInstanceId }} · 报告 {{ selectedNationalTeamCycle.cycle.noiReportId }}</small></div>
+                  <div class="participant-result-row"><strong>国家集训队</strong><span>{{ selectedNationalTeamCycle.trainingTeam.length }} 人 · {{ selectedNationalTeamCycle.cycle.trainingTeam.selectedAt ? '已确认' : '待确认' }}</span><small>WC：{{ formatMonth(selectedNationalTeamCycle.cycle.winterCamp.scheduledAt) }}</small></div>
+                  <div class="participant-result-row"><strong>最终国家队</strong><span>{{ selectedNationalTeamCycle.nationalTeam.length }} 人 · {{ selectedNationalTeamCycle.cycle.nationalTeam.selectedAt ? '已选拔' : '待选拔' }}</span><small>训练完成人数：{{ selectedNationalTeamCycle.trainingParticipants.length }}</small></div>
+                  <div class="participant-result-row"><strong>IOI</strong><span>{{ selectedNationalTeamCycle.cycle.ioi.scheduledAt ? formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt) : '尚未安排' }} · {{ selectedNationalTeamCycle.cycle.ioi.status }}</span><small>结果记录：{{ selectedNationalTeamCycle.ioiResults.length }} 人</small></div>
+                </div>
+
+                <div v-if="!selectedNationalTeamCycle.cycle.trainingTeam.selectedAt" class="national-team-stage">
+                  <h3>02 · 确认国家集训队名单</h3>
+                  <p>从来源 NOI 正式参赛选手中由玩家明确选择。人数不设硬编码上限，也不按未定义的分数线或排名自动筛选。</p>
+                  <div class="check-list">
+                    <label v-for="candidate in getNationalTeamCandidates(game, selectedNationalTeamCycle.cycle.noiContestInstanceId)" :key="candidate.participantId" class="check-row"><input v-model="trainingTeamSelection" type="checkbox" :value="candidate.participantId" /><span>{{ candidate.name }}</span><small>NOI 正式报名 {{ candidate.registrationId }} · 结果 {{ candidate.resultId }}</small></label>
+                  </div>
+                  <div class="plan-footer"><span>已选 {{ trainingTeamSelection.length }} 人</span><button class="button button-primary" :disabled="!trainingTeamSelection.length" @click="saveNationalTrainingTeam">确认集训队</button></div>
+                </div>
+                <div v-else class="national-team-stage">
+                  <h3>国家集训队名单 · {{ selectedNationalTeamCycle.trainingTeam.length }} 人</h3>
+                  <div class="participant-result-list"><div v-for="member in selectedNationalTeamCycle.trainingTeam" :key="member.participantId" class="participant-result-row"><strong>{{ member.name }}</strong><span>高中 · NOI 正式参赛</span></div></div>
+                </div>
+
+                <div v-if="selectedNationalTeamCycle.cycle.winterCamp.status === 'not-recorded'" class="national-team-stage">
+                  <h3>03 · WC 冬令营</h3>
+                  <p>冬令营固定在该 IOI 赛季次年 1 月。请逐一记录集训队成员的出席情况。</p>
+                  <div v-if="game.time.year === selectedNationalTeamCycle.cycle.winterCamp.scheduledAt.year && game.time.month === 1" class="check-list">
+                    <label v-for="member in selectedNationalTeamCycle.trainingTeam" :key="member.participantId" class="check-row"><input v-model="winterCampAttendanceSelection" type="checkbox" :value="member.participantId" /><span>{{ member.name }}</span><small>{{ winterCampAttendanceSelection.includes(member.participantId) ? '出席' : '缺席' }}</small></label>
+                  </div>
+                  <div v-else class="eligibility-explanation"><strong>计划时间：{{ formatMonth(selectedNationalTeamCycle.cycle.winterCamp.scheduledAt) }}</strong><span>请在模拟时间推进至该月份后记录。当前：{{ formatMonth(game.time) }}</span></div>
+                  <div class="plan-footer"><span>已标记出席 {{ winterCampAttendanceSelection.length }} / {{ selectedNationalTeamCycle.trainingTeam.length }} 人</span><div><button class="button button-secondary" :disabled="game.time.year !== selectedNationalTeamCycle.cycle.winterCamp.scheduledAt.year || game.time.month !== 1 || !selectedNationalTeamCycle.cycle.trainingTeam.selectedAt" @click="markWinterCampNotHeld">未能举办</button> <button class="button button-primary" :disabled="game.time.year !== selectedNationalTeamCycle.cycle.winterCamp.scheduledAt.year || game.time.month !== 1 || !selectedNationalTeamCycle.cycle.trainingTeam.selectedAt" @click="saveWinterCamp">保存出席记录</button></div></div>
+                </div>
+                <div v-else class="national-team-stage">
+                  <h3>WC 冬令营 · {{ selectedNationalTeamCycle.cycle.winterCamp.status === 'completed' ? '已完成' : '未能举办' }}</h3>
+                  <p>{{ selectedNationalTeamCycle.winterCampAttendees.map((member) => member.name).join('、') || '无出席成员' }}</p>
+                </div>
+
+                <div v-if="selectedNationalTeamCycle.cycle.winterCamp.status === 'completed' && !selectedNationalTeamCycle.cycle.training.completedAt" class="national-team-stage">
+                  <h3>04 · 记录后续训练完成情况</h3>
+                  <p>只有实际参加 WC 的集训队成员可以进入训练完成名单。</p>
+                  <div class="check-list"><label v-for="member in selectedNationalTeamCycle.winterCampAttendees" :key="member.participantId" class="check-row"><input v-model="trainingCompletionSelection" type="checkbox" :value="member.participantId" /><span>{{ member.name }}</span><small>WC 已出席</small></label></div>
+                  <div class="plan-footer"><span>训练完成 {{ trainingCompletionSelection.length }} 人</span><button class="button button-primary" :disabled="!trainingCompletionSelection.length" @click="saveNationalTrainingCompletion">确认训练完成</button></div>
+                </div>
+                <div v-else-if="selectedNationalTeamCycle.cycle.training.completedAt" class="national-team-stage">
+                  <h3>后续训练 · 已完成</h3><p>{{ selectedNationalTeamCycle.trainingParticipants.map((member) => member.name).join('、') }}</p>
+                </div>
+
+                <div v-if="selectedNationalTeamCycle.cycle.training.completedAt && !selectedNationalTeamCycle.cycle.nationalTeam.selectedAt" class="national-team-stage">
+                  <h3>05 · 国家队最终选拔</h3>
+                  <p>从完成训练的成员中由玩家明确确认最终国家队名单；不硬编码 4 人名额。</p>
+                  <div class="check-list"><label v-for="member in selectedNationalTeamCycle.trainingParticipants" :key="member.participantId" class="check-row"><input v-model="finalNationalTeamSelection" type="checkbox" :value="member.participantId" /><span>{{ member.name }}</span><small>已完成训练</small></label></div>
+                  <div class="plan-footer"><span>最终名单 {{ finalNationalTeamSelection.length }} 人</span><button class="button button-primary" :disabled="!finalNationalTeamSelection.length" @click="saveFinalNationalTeam">确认国家队</button></div>
+                </div>
+                <div v-else-if="selectedNationalTeamCycle.cycle.nationalTeam.selectedAt" class="national-team-stage">
+                  <h3>最终国家队 · {{ selectedNationalTeamCycle.nationalTeam.length }} 人</h3>
+                  <p>{{ selectedNationalTeamCycle.nationalTeam.map((member) => member.name).join('、') }}</p>
+                </div>
+
+                <div v-if="selectedNationalTeamCycle.cycle.nationalTeam.selectedAt && selectedNationalTeamCycle.cycle.ioi.status === 'not-scheduled'" class="national-team-stage">
+                  <h3>06 · IOI 派队安排</h3>
+                  <p>IOI 比赛月份在赛季次年 6—8 月窗口中选择，派队成员固定为最终国家队名单。</p>
+                  <div class="form-field"><label for="ioi-month">IOI 举办月份</label><select id="ioi-month" v-model.number="selectedIoiMonth"><option :value="6">6 月</option><option :value="7">7 月</option><option :value="8">8 月</option></select></div>
+                  <div class="plan-footer"><span>计划时间：{{ formatMonth({ year: selectedNationalTeamCycle.cycle.seasonStartYear + 1, month: selectedIoiMonth }) }}</span><button class="button button-primary" @click="scheduleIoi">确认 IOI 派队</button></div>
+                </div>
+                <div v-if="selectedNationalTeamCycle.cycle.ioi.status === 'planned'" class="national-team-stage">
+                  <h3>07 · IOI 结果归档 · {{ formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt!) }}</h3>
+                  <p>在计划比赛月份逐名录入外部确认的奖项结果。此处不推导分数、奖牌概率或未录入成绩。</p>
+                  <div v-if="game.time.year === selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year && game.time.month === selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month" class="participant-result-list">
+                    <div v-for="member in selectedNationalTeamCycle.nationalTeam" :key="member.participantId" class="participant-result-row"><strong>{{ member.name }}</strong><select v-model="ioiAwardDraft[member.participantId]"><option value="gold">金牌</option><option value="silver">银牌</option><option value="bronze">铜牌</option><option value="honorable-mention">荣誉奖</option><option value="no-award">未获奖</option></select></div>
+                  </div>
+                  <div v-else class="eligibility-explanation"><strong>计划时间：{{ formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt!) }}</strong><span>请在模拟时间推进至该月份后录入结果。当前：{{ formatMonth(game.time) }}</span></div>
+                  <div class="plan-footer"><span>派队人数 {{ selectedNationalTeamCycle.nationalTeam.length }} 人</span><div><button class="button button-secondary" :disabled="game.time.year !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year || game.time.month !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month" @click="markIoiNotHeld">未能参赛</button> <button class="button button-primary" :disabled="game.time.year !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year || game.time.month !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month" @click="recordIoiResults">归档 IOI 结果</button></div></div>
+                </div>
+                <div v-if="selectedNationalTeamCycle.cycle.ioi.status === 'completed'" class="national-team-stage">
+                  <h3>IOI 结果 · 已归档</h3>
+                  <div class="participant-result-list"><div v-for="result in selectedNationalTeamCycle.ioiResults" :key="result.participantId" class="participant-result-row"><strong>{{ result.name }}</strong><span>{{ nationalTeamAwardLabel(result.award as NationalTeamIoiAward) }}</span></div></div>
+                </div>
+                <div v-else-if="selectedNationalTeamCycle.cycle.ioi.status === 'not-held'" class="national-team-stage"><h3>IOI · 未能参赛</h3><p>本周期已归档，不能重复修改。</p></div>
+              </template>
+              <div v-else class="empty-state">尚无国家队培养周期。先选择一场已完成的 NOI 正式赛建立来源周期。</div>
+            </article>
+            <p class="calendar-footnote">本阶段不自动排名或选出“约 50 人 / 通常 4 人”，也不建立未经确认的分数线、积分或选拔权重。IOI 奖项仅记录实际输入事实；赛事质量、训练质量对 IOI 表现的影响模型留待后续设计。</p>
           </section>
 
           <section v-else-if="section === 'participants'" class="view">
