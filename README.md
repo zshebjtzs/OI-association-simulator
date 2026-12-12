@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-- **阶段：** 首条可玩 Vertical Slice 接入中
+- **阶段：** Web Vertical Slice 已接通；当前完善开局体验与教程
 - **前端：** Vue 3 + TypeScript + Vite
 - **桌面端：** Tauri 2（Windows 优先）
 - **运行原则：** 离线优先；Web 与桌面端共享前端和游戏核心
