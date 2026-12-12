@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../domain/new-game';
 import { nextUint32 } from '../domain/shared/rng';
 import { MemorySaveRepository } from './memory-save-repository';
+import { completeOnboardingStep, dismissOnboarding, startOnboarding } from '../domain/tutorial/commands';
 import {
   createSaveFile,
   deserializeSaveFile,
@@ -34,6 +35,32 @@ describe('versioned save file', () => {
 
     const loaded = deserializeSaveFile(serialized.value);
     expect(loaded).toEqual({ ok: true, value: save.value });
+  });
+
+  it('round-trips onboarding progress and dismissal with the current save', () => {
+    const state = createState();
+    const inProgress = {
+      ...state,
+      tutorial: completeOnboardingStep(startOnboarding(state.tutorial), 'workspace-overview'),
+    };
+    const inProgressSave = createSaveFile(inProgress, '2026-12-12T01:00:00.000Z');
+    expect(inProgressSave.ok).toBe(true);
+    if (!inProgressSave.ok) return;
+    const serialized = serializeSaveFile(inProgressSave.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    const restored = deserializeSaveFile(serialized.value);
+    expect(restored).toMatchObject({
+      ok: true,
+      value: { gameState: { tutorial: { onboardingStatus: 'in-progress', completedStepIds: ['workspace-overview'] } } },
+    });
+
+    const dismissed = { ...state, tutorial: dismissOnboarding(startOnboarding(state.tutorial)) };
+    const dismissedSave = createSaveFile(dismissed, '2026-12-12T01:00:00.000Z');
+    expect(dismissedSave).toMatchObject({
+      ok: true,
+      value: { gameState: { tutorial: { onboardingStatus: 'dismissed', completedStepIds: [] } } },
+    });
   });
 
   it('rejects malformed JSON and unsupported schema versions', () => {
