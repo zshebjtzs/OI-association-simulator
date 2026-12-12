@@ -80,7 +80,7 @@ export const executeContestCommand = (
   const requiresDemandRules = definition.id.startsWith('csp-') || definition.id.startsWith('provincial-selection-');
   if ((requiresDemandRules && (!hasDemandRules || !isValidContestDemandRules(input.instance.demandRules))) ||
       (!requiresDemandRules && hasDemandRules)) {
-    return err({ code: 'invalid-command', message: 'CSP contest instances require an explicit valid demand forecast; other contest definitions do not accept overrides.' });
+    return err({ code: 'invalid-command', message: 'CSP and provincial-selection instances require an explicit valid demand forecast; other contest definitions do not accept overrides.' });
   }
   return createContestInstance(state, definition, input.instance as unknown as ContestInstanceInput, input.occurredAt);
 };
