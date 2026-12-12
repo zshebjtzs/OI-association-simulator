@@ -768,6 +768,7 @@ describe('contest lifecycle', () => {
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: executed.organization.personnel },
@@ -1131,6 +1132,7 @@ describe('contest lifecycle', () => {
     const { tutorial, participants, nationalTeam, ...scheduledWithoutTutorial } = scheduled;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacySave = {
       schemaVersion: 12,
       savedAt: '2026-12-06T01:04:00.000Z',
@@ -1167,6 +1169,7 @@ describe('contest lifecycle', () => {
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = stateWithoutResources.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -1224,6 +1227,7 @@ describe('contest lifecycle', () => {
     const { tutorial, participants, nationalTeam, ...executedWithoutTutorial } = executed;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyState = {
       ...executedWithoutTutorial,
       organization: legacyOrganization,
