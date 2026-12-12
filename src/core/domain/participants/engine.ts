@@ -92,11 +92,12 @@ export const registerParticipant = (
       !SCHOOL_STAGES.includes(input.schoolStage) || !isIsoTimestamp(occurredAt)) {
     return err({ code: 'invalid-input', message: 'A participant requires a non-empty ID, name, valid school stage, and ISO timestamp.' });
   }
-  if (state.participants.participants.some((item) => item.id === input.id)) {
-    return err({ code: 'duplicate-participant', message: `Participant "${input.id}" already exists.` });
+  const participantId = input.id.trim();
+  if (state.participants.participants.some((item) => item.id === participantId)) {
+    return err({ code: 'duplicate-participant', message: `Participant "${participantId}" already exists.` });
   }
   const participant = {
-    id: input.id.trim(),
+    id: participantId,
     name: input.name.trim(),
     schoolStage: input.schoolStage,
     registeredAt: occurredAt,
@@ -140,6 +141,9 @@ export const recordCompetitionResult = (
   const eventTime = stageMonth(input.competitionStage, seasonStartYear);
   if (!isValidGameTime(eventTime) || state.time.year * 12 + state.time.month < eventTime.year * 12 + eventTime.month) {
     return err({ code: 'competition-not-reached', message: 'The scheduled competition month has not been reached.' });
+  }
+  if (state.participants.results.some((item) => item.id === input.id.trim())) {
+    return err({ code: 'duplicate-result', message: `Result ID "${input.id.trim()}" already exists.` });
   }
   if (state.participants.results.some((item) =>
     item.participantId === participant.id &&
