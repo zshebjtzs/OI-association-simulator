@@ -221,7 +221,7 @@ function toggleSite(siteIdValue: string): void {
     <article class="panel">
       <div class="panel-heading"><div><span class="eyebrow">PROVINCIAL NETWORK</span><h2>省级组织与考点档案</h2></div><span class="index">{{ game.resources.regional.provinces.length }} 个省级单位</span></div>
       <div v-if="game.resources.regional.provinces.length" class="province-list">
-        <section v-for="province in game.resources.regional.provinces" :key="province.id" class="province">
+        <section v-for="province in networkOverview.provinces" :key="province.id" class="province">
           <div class="province-head"><div><strong>{{ province.name }}</strong><small>{{ province.id }} · 省特派员：{{ province.commissionerName }}</small><small>已承办 {{ province.experience.hostedContests }} 场 · 完成 {{ province.experience.successfulContests }} 场 · 降级 {{ province.experience.degradedContests }} 场 · 多考点协调 {{ province.experience.multiSiteCoordination }} 次 · 有人员排班 {{ province.experience.staffedContests }} 场</small></div><span :class="['status', province.status]">{{ province.status === 'active' ? '运行中' : '已停用' }}</span></div>
           <div class="province-edit">
             <label>省级组织名称<input v-model="getProvinceDraft(province).name" /></label>
