@@ -6,7 +6,6 @@ import { executePersonnelCommand } from '../../application/commands/personnel-co
 import { executeContestFinancialSettlementCommand } from '../../application/commands/contest-finance-command';
 import { executeResourceCommand } from '../../application/commands/resource-command';
 import { executeRegionalCommand } from '../../application/commands/regional-command';
-import { executeRegionalCommand } from '../../application/commands/regional-command';
 import { createNewGame } from '../new-game';
 import type { GameState } from '../game-state';
 import { advanceMonth } from '../time/engine';
