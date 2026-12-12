@@ -1,5 +1,4 @@
 import type { GameState } from '../../domain/game-state';
-import { getSeasonIdentity } from '../../domain/time/types';
 import { isBlockingEventPending } from '../../domain/event/engine';
 
 export type PlayerGuidanceSection = 'overview' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
