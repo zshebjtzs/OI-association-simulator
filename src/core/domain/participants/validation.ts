@@ -83,7 +83,7 @@ const isResult = (value: unknown): value is CompetitionResultRecord =>
   isValidIdentityForStage(value) &&
   hasExactKeys(value, [
     'id', 'participantId', 'seasonStartYear', 'competitionStage', 'schoolStageAtTime',
-    'participationType', 'outcome', 'registrationId', 'recordedAt',
+    'participationType', 'outcome', 'registrationId', 'contestInstanceId', 'recordedAt',
   ]) &&
   typeof value.id === 'string' && value.id.trim().length > 0 &&
   typeof value.participantId === 'string' && value.participantId.trim().length > 0 &&
@@ -94,6 +94,7 @@ const isResult = (value: unknown): value is CompetitionResultRecord =>
   (value.participationType === 'formal' || value.participationType === 'experience') &&
   isResultOutcomeValid(value) &&
   (value.registrationId === null || (typeof value.registrationId === 'string' && value.registrationId.trim().length > 0)) &&
+  (value.contestInstanceId === null || (typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0)) &&
   isIsoTimestamp(value.recordedAt);
 
 const isRegistration = (value: unknown): value is ParticipantContestRegistration =>
