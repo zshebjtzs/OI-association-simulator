@@ -3,7 +3,7 @@ import { createStarterGame } from '../../application/scenarios/starter-game';
 import { registerParticipant, recordCompetitionResult } from './engine';
 import { getParticipantEligibility } from './eligibility';
 
-const createState = (year = 2027, month = 9) => {
+const createState = (year = 2028, month = 8) => {
   const result = createStarterGame({
     id: 'participant-eligibility-test',
     createdAt: '2026-12-12T00:00:00.000Z',
