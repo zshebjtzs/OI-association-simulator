@@ -7,8 +7,11 @@ const emit = defineEmits<{
   navigate: [section: HelpSection];
 }>();
 
+const firstHelpTopic = HELP_TOPICS[0];
+if (!firstHelpTopic) throw new Error('Help topic catalog must not be empty.');
+
 const activeTopicId = ref<HelpTopicId>('getting-started');
-const activeTopic = computed(() => HELP_TOPICS.find((topic) => topic.id === activeTopicId.value) ?? HELP_TOPICS[0]);
+const activeTopic = computed(() => HELP_TOPICS.find((topic) => topic.id === activeTopicId.value) ?? firstHelpTopic);
 
 function navigateToTopicSection(): void {
   const section = activeTopic.value.section;
