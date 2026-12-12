@@ -4,6 +4,7 @@ import { createStarterGame, STARTER_PROBLEM_SETTING_RULES } from './starter-game
 import { executeProblemSettingCommand } from '../commands/problem-setting-command';
 import { executeContestCommand } from '../commands/contest-command';
 import { executeResourceCommand } from '../commands/resource-command';
+import { executeRegionalCommand } from '../commands/regional-command';
 import { executeContestFinancialSettlementCommand } from '../commands/contest-finance-command';
 import { advanceMonth } from '../../domain/time/engine';
 import { createProblemSettingTaskExecutor } from '../tasks/problem-setting-task';
@@ -91,6 +92,28 @@ describe('starter association scenario', () => {
     if (!contest.ok) return;
 
     let state = contest.value;
+    const province = executeRegionalCommand(state, {
+      type: 'regional.create-province', id: 'starter-province', name: '示范省',
+      commissionerName: '示范省特派员', occurredAt: timestamp,
+    });
+    expect(province.ok).toBe(true);
+    if (!province.ok) return;
+    const site = executeRegionalCommand(province.value, {
+      type: 'regional.create-site', id: 'starter-site', provinceId: 'starter-province',
+      cityId: 'starter-city', cityName: '示范市', hostSchoolName: '示范承办学校',
+      supportedStages: ['noip'], operationalCapacity: 1200, networkReliability: 100,
+      equipmentReliability: 100, occurredAt: timestamp,
+    });
+    expect(site.ok).toBe(true);
+    if (!site.ok) return;
+    const assignment = executeRegionalCommand(site.value, {
+      type: 'regional.assign-site', assignmentId: 'starter-site-assignment',
+      contestInstanceId: contestId, examSiteId: 'starter-site', allocatedCapacity: 1200,
+      role: 'primary', occurredAt: timestamp,
+    });
+    expect(assignment.ok).toBe(true);
+    if (!assignment.ok) return;
+    state = assignment.value;
     for (const requirement of noipContestDefinition.resourceRequirements) {
       const pool = state.resources.pools.find((item) => item.kind === requirement.kind);
       expect(pool).toBeDefined();
