@@ -27,6 +27,7 @@ const allocatedCapacity = ref(100);
 const expectedParticipants = ref(80);
 const assignmentRole = ref<'primary' | 'additional'>('primary');
 const provinceDrafts = ref<Record<string, { name: string; commissionerName: string }>>({});
+const operationDrafts = ref<Record<string, { condition: 'unassessed' | 'ready' | 'restricted' | 'suspended'; availableCapacity: number; staffingReadiness: 'unknown' | 'adequate' | 'shortfall'; note: string }>>({});
 const feedback = ref('');
 const error = ref(false);
 
@@ -51,10 +52,14 @@ const availableSites = computed(() => {
   const requiredProvinceId = definitionId.startsWith('provincial-selection-')
     ? definitionId.slice('provincial-selection-'.length)
     : null;
-  return props.game.resources.regional.examSites.filter((site) =>
-    site.status === 'active' && site.supportedStages.includes(stage) &&
-    (requiredProvinceId === null || site.provinceId === requiredProvinceId),
-  );
+  return props.game.resources.regional.examSites.filter((site) => {
+    const operations = props.game.resources.regional.siteOperations.find((item) => item.siteId === site.id);
+    const partnership = props.game.resources.regional.partnerships.find((item) => item.siteId === site.id);
+    return site.status === 'active' && site.supportedStages.includes(stage) &&
+      operations?.condition !== 'suspended' && operations?.staffingReadiness !== 'shortfall' &&
+      partnership?.status !== 'paused' &&
+      (requiredProvinceId === null || site.provinceId === requiredProvinceId);
+  });
 });
 watch(availableSites, (items) => { if (!items.some((item) => item.id === selectedSiteId.value)) selectedSiteId.value = items[0]?.id ?? ''; }, { immediate: true });
 const networkOverview = computed(() => getRegionalNetworkOverview(props.game));
@@ -133,6 +138,40 @@ function removeAssignment(contestInstanceId: string, examSiteId: string): void {
     type: 'regional.remove-site-assignment', contestInstanceId, examSiteId,
     occurredAt: new Date().toISOString(),
   }, '赛事考点分配已移除。');
+}
+
+
+function getOperationDraft(site: { id: string; operationalCapacity: number }) {
+  if (!operationDrafts.value[site.id]) {
+    const current = props.game.resources.regional.siteOperations.find((item) => item.siteId === site.id);
+    operationDrafts.value[site.id] = {
+      condition: current?.condition ?? 'unassessed',
+      availableCapacity: current?.availableCapacity ?? site.operationalCapacity,
+      staffingReadiness: current?.staffingReadiness ?? 'unknown',
+      note: current?.note ?? '',
+    };
+  }
+  return operationDrafts.value[site.id]!;
+}
+
+function saveSiteOperations(siteIdValue: string): void {
+  const draft = operationDrafts.value[siteIdValue];
+  if (!draft) return;
+  commitCommand({
+    type: 'regional.update-site-operations', siteId: siteIdValue, condition: draft.condition,
+    availableCapacity: draft.availableCapacity, staffingReadiness: draft.staffingReadiness,
+    note: draft.note, occurredAt: new Date().toISOString(),
+  }, '考点运营状态已更新，变更已写入运营记录。');
+}
+
+function togglePartnership(siteIdValue: string): void {
+  const current = props.game.resources.regional.partnerships.find((item) => item.siteId === siteIdValue);
+  const status = current?.status === 'active' ? 'paused' : 'active';
+  const note = !current ? '建立正式合作关系。' : status === 'paused' ? '暂停正式合作关系。' : '恢复正式合作关系。';
+  commitCommand({
+    type: 'regional.update-site-partnership', siteId: siteIdValue, status, note,
+    occurredAt: new Date().toISOString(),
+  }, !current ? '已建立正式合作关系。' : status === 'paused' ? '合作关系已暂停。' : '合作关系已恢复。');
 }
 
 function toggleSite(siteIdValue: string): void {
