@@ -141,11 +141,11 @@ export const hasConsistentNationalTeamState = (state: GameState): boolean =>
       if (!participant || !registration || !result ||
           participant.schoolStage !== 'senior-high' ||
           registration.participantId !== participant.id || registration.contestInstanceId !== noi.id ||
-          registration.competitionStage !== 'noi' || registration.seasonStartYear !== cycle.seasonStartYear ||
+          registration.competitionStage !== 'noi' || registration.seasonStartYear !== noi.seasonStartYear ||
           registration.participationType !== 'formal' || registration.schoolStageAtRegistration !== 'senior-high' ||
           result.participantId !== participant.id || result.registrationId !== registration.id ||
           result.contestInstanceId !== noi.id || result.competitionStage !== 'noi' ||
-          result.seasonStartYear !== cycle.seasonStartYear || result.schoolStageAtTime !== 'senior-high' ||
+          result.seasonStartYear !== noi.seasonStartYear || result.schoolStageAtTime !== 'senior-high' ||
           result.participationType !== 'formal' || result.outcome !== 'participated') return false;
     }
 
