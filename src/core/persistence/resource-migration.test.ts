@@ -14,10 +14,11 @@ describe('resource ledger save migration', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const { resources, tutorial, participants, ...withoutResources } = created.value;
+    const { resources, tutorial, participants, nationalTeam, ...withoutResources } = created.value;
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = withoutResources.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -54,7 +55,7 @@ describe('resource ledger save migration', () => {
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
     void personnelContestRoleProfiles;
-    const { tutorial, participants, ...createdWithoutTutorial } = created.value;
+    const { tutorial, participants, nationalTeam, ...createdWithoutTutorial } = created.value;
     void tutorial;
     void participants;
     const legacyGameState = { ...createdWithoutTutorial, organization: legacyOrganization, resources: legacyResources };
