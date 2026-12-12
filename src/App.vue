@@ -910,7 +910,7 @@ onMounted(async () => {
                 </div>
               </article>
             </div>
-            <p class="calendar-footnote">说明：CSP-J/S、WC、国家队体系、省选、NOI 和 IOI 当前作为赛历参考展示，不代表其选手资格、考点组织或完整赛事模拟已经实现。</p>
+            <p class="calendar-footnote">说明：CSP-J/S 已接入选手资格与分组报名台账，但仍作为赛历参考展示，尚未接入考点组织和完整赛事经营模拟；WC、国家队体系、省选、NOI 和 IOI 也仍为赛历参考。</p>
           </section>
 
           <section v-else-if="section === 'participants'" class="view">
