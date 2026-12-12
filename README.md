@@ -6,17 +6,17 @@
 
 ## 当前状态
 
-- **阶段：** M3.13 已完成；M3.14 NOI 正式赛与 NOI 夏令营体验赛实例化正在开发
+- **阶段：** M3.14 NOI 正式赛与 NOI 夏令营体验赛实例化已完成；下一阶段为 M3.15 国家队选拔与 IOI 体系
 - **前端：** Vue 3 + TypeScript + Vite
 - **桌面端：** Tauri 2（Windows 优先）
 - **运行原则：** 离线优先；Web 与桌面端共享前端和游戏核心
-- **当前可玩流程：** 新生协会开局 → CSP-J/S、NOIP 与分省省选 → NOI 正式赛 / 夏令营体验赛 → 验题与修正 → 人员排班、资源与考点分配 → 月度推进 → 赛事执行 → 赛后结果与资格更新 → 财务结算
+- **当前可玩流程：** 新生协会开局 → CSP-J/S、NOIP 与分省省选 → NOI 正式赛 / 夏令营体验赛 → 国家队选拔与 IOI 体系（后续阶段）→ 验题与修正 → 人员排班、资源与考点分配 → 月度推进 → 赛事执行 → 赛后结果与资格更新 → 财务结算
 - **存档：** SaveFile v28；Web 端使用 LocalStorage 自动保存、手动保存和读取
 - **开局引导：** 可跳过背景介绍；新游戏提供可中止的首次经营引导，进度按存档保存
 - **帮助中心：** 工作台提供常驻入口，可回看开局、经营模块、事件、时间推进与赛事复盘说明
-- **赛季日历：** 展示核心 OI 赛历与下一赛季预览；CSP-J/S、NOIP、省选已接入赛事经营实例；M3.14 正在接入 NOI 正式赛与夏令营体验赛的独立日历节点
-- **省级组织与考点：** 可建立省级组织与省特派员档案，登记地市承办考点，并按 CSP 初赛、CSP 复赛、NOIP、省选、NOI 正式赛和夏令营体验赛的组织规则分配赛事机位；省选实例只能使用所属省份的考点；网络/设备可靠性暂作档案记录，不直接转化为事故概率。
-- **选手与资格：** 维护选手学段、省份归属与赛事结果；CSP-J/S 分阶段报名，NOIP、省选、NOI 正式赛与夏令营体验赛实例报名分别管理；正式/体验身份和资格证据在报名时冻结
+- **赛季日历：** 展示核心 OI 赛历与下一赛季预览；CSP-J/S、NOIP、省选已接入赛事经营实例；NOI 正式赛与夏令营体验赛已分别接入独立实例和日历节点；两者共用命题项目，但独立管理报名、排班、考点、执行与报告
+- **省级组织与考点：** 可建立省级组织与省特派员档案，登记地市承办考点，并按 CSP 初赛、CSP 复赛、NOIP、省选、NOI 正式赛和夏令营体验赛的组织规则分配赛事机位；两场国家赛事分别维护考点方案；省选实例只能使用所属省份的考点；网络/设备可靠性暂作档案记录，不直接转化为事故概率。
+- **选手与资格：** 维护选手学段、省份归属与赛事结果；CSP-J/S 分阶段报名，NOIP、省选、NOI 正式赛与夏令营体验赛实例报名分别管理；正式 NOI 承接省选正式资格，夏令营承接省选体验强表现；报名冻结身份和资格证据
 - **质量保障：** TypeScript strict、ESLint、Prettier、Vitest、GitHub Actions
 
 当前首发场景中的资金、人员属性、容量与命题规则属于原型参数，仍需通过实际游玩测试校准。赛事收入目前由玩家录入实际结果，不会根据报名规模或赛事级别虚构收入。
@@ -84,3 +84,15 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 - [首条完整 Vertical Slice 验收 Issue #31](https://github.com/zshebjtzs/OI-association-simulator/issues/31)
 - [MVP 核心范围 Issue #15](https://github.com/zshebjtzs/OI-association-simulator/issues/15)
 - [UI 信息架构 Issue #16](https://github.com/zshebjtzs/OI-association-simulator/issues/16)
+
+
+## M3.14 交付记录（2026-12-12）
+
+- [PR #87](https://github.com/zshebjtzs/OI-association-simulator/pull/87) 已 squash merge，提交 `60e72a6be6b8f3d9f5b4800daf1e809e273dda1f`。
+- NOI 正式赛与 NOI 夏令营体验赛分别建立赛事实例，固定在赛季次年 7 月；两场赛事共用同一 NOI 命题项目，需求预测、报名、人员排班、考点方案、执行状态和赛后报告独立。
+- 正式 NOI 仅接受同赛季省选正式资格的高中生；夏令营仅接受同赛季省选体验强表现的初中生。夏令营结果仅记录参赛，不生成正式 NOI 或国家队资格。
+- 两场赛事通过共享命题项目复用共同资源预留；预留在两场赛事都完成执行后统一履约。人员排班和考点仍独立核算。
+- 复用现有报名台账与结果结构，无新增持久化字段；SaveFile 维持 v28。
+- PR CI Run [#48983698026](https://github.com/zshebjtzs/OI-association-simulator/actions/runs/48983698026)：35/35 Vitest 测试文件、219/219 测试通过，TypeScript、ESLint 和 Pages Build 全部通过。
+- 合并后 main CI Run [#48984021424](https://github.com/zshebjtzs/OI-association-simulator/actions/runs/48984021424)：success；GitHub Pages Deploy Run [#48984021569](https://github.com/zshebjtzs/OI-association-simulator/actions/runs/48984021569)：success。
+- Tauri 桌面专项验收继续暂缓。
