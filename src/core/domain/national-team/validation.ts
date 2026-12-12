@@ -127,7 +127,7 @@ export const hasConsistentNationalTeamState = (state: GameState): boolean =>
   state.nationalTeam.cycles.every((cycle) => {
     const noi = state.contests.instances.find((item) => item.id === cycle.noiContestInstanceId);
     const report = state.contests.reports.find((item) => item.id === cycle.noiReportId);
-    if (!noi || !report || noi.definitionId !== 'noi' || noi.seasonStartYear !== cycle.seasonStartYear ||
+    if (!noi || !report || noi.definitionId !== 'noi' || noi.seasonStartYear !== cycle.seasonStartYear - 1 ||
         noi.status !== 'completed' && noi.status !== 'degraded' ||
         noi.resultReportId !== report.id || report.contestInstanceId !== noi.id ||
         Date.parse(cycle.trainingTeam.selectedAt ?? report.generatedAt) < Date.parse(report.generatedAt)) return false;
