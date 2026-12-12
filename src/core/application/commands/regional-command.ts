@@ -33,10 +33,10 @@ export const executeRegionalCommand = (state: GameState, input: unknown): Result
       (input.status === 'active' || input.status === 'suspended') && typeof input.occurredAt === 'string') {
     return updateExamSite(state, { siteId: input.siteId, hostSchoolName: input.hostSchoolName, operationalCapacity: input.operationalCapacity, networkReliability: input.networkReliability, equipmentReliability: input.equipmentReliability, status: input.status }, input.occurredAt);
   }
-  if (input.type === 'regional.assign-site' && hasKeys(input, ['type', 'assignmentId', 'contestInstanceId', 'examSiteId', 'allocatedCapacity', 'role', 'occurredAt']) &&
+  if (input.type === 'regional.assign-site' && hasKeys(input, ['type', 'assignmentId', 'contestInstanceId', 'examSiteId', 'expectedParticipants', 'allocatedCapacity', 'role', 'occurredAt']) &&
       typeof input.assignmentId === 'string' && typeof input.contestInstanceId === 'string' && typeof input.examSiteId === 'string' &&
-      typeof input.allocatedCapacity === 'number' && (input.role === 'primary' || input.role === 'additional') && typeof input.occurredAt === 'string') {
-    return assignExamSiteToContest(state, { assignmentId: input.assignmentId, contestInstanceId: input.contestInstanceId, examSiteId: input.examSiteId, allocatedCapacity: input.allocatedCapacity, role: input.role as ExamSiteRole }, input.occurredAt);
+      typeof input.expectedParticipants === 'number' && typeof input.allocatedCapacity === 'number' && (input.role === 'primary' || input.role === 'additional') && typeof input.occurredAt === 'string') {
+    return assignExamSiteToContest(state, { assignmentId: input.assignmentId, contestInstanceId: input.contestInstanceId, examSiteId: input.examSiteId, expectedParticipants: input.expectedParticipants, allocatedCapacity: input.allocatedCapacity, role: input.role as ExamSiteRole }, input.occurredAt);
   }
   if (input.type === 'regional.remove-site-assignment' && hasKeys(input, ['type', 'contestInstanceId', 'examSiteId', 'occurredAt']) &&
       typeof input.contestInstanceId === 'string' && typeof input.examSiteId === 'string' && typeof input.occurredAt === 'string') {
