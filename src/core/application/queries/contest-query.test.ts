@@ -86,7 +86,7 @@ const prepareContest = (reserveResources: boolean): GameState => {
   const assignedSite = executeRegionalCommand(site.value, {
     type: 'regional.assign-site', assignmentId: 'feedback-assignment',
     contestInstanceId: 'feedback-contest', examSiteId: 'feedback-site',
-    allocatedCapacity: 1200, role: 'primary', occurredAt: '2026-12-07T00:04:00.000Z',
+    expectedParticipants: 1000, allocatedCapacity: 1200, role: 'primary', occurredAt: '2026-12-07T00:04:00.000Z',
   });
   if (!assignedSite.ok) throw new Error(assignedSite.error.message);
   state = assignedSite.value;
