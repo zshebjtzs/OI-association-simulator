@@ -8,7 +8,7 @@ import { createProblemSettingTaskExecutor } from '../../application/tasks/proble
 import { createProblemSettingProject, startProblemSettingProject, verifyProblemSettingProject } from '../competition/problem-setting/engine';
 import { advanceMonth } from '../time/engine';
 import { executeContestInstance } from './engine';
-import { noiContestDefinition, noiSummerCampContestDefinition } from '../../../data/competitions/noi';
+import { noiContestDefinition } from '../../../data/competitions/noi';
 
 describe('paired NOI resource reservations', () => {
   it('keeps shared reservations available until both independent events resolve', () => {
@@ -30,7 +30,10 @@ describe('paired NOI resource reservations', () => {
       teamMemberIds: ['personnel-coordinator'],
       leaderId: 'personnel-coordinator',
       durationMonths: 1,
-      rules: STARTER_PROBLEM_SETTING_RULES,
+      rules: {
+        ...STARTER_PROBLEM_SETTING_RULES,
+        defects: { ...STARTER_PROBLEM_SETTING_RULES.defects, probability: { data: 0, statement: 0, difficulty: 0, quality: 0 } },
+      },
     }, '2026-12-12T00:01:00.000Z');
     expect(project.ok).toBe(true);
     if (!project.ok) return;
