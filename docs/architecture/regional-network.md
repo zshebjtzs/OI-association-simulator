@@ -6,7 +6,7 @@ The regional network is stored separately from the generic resource-pool ledger.
 
 - **Provincial organization:** province ID/name, commissioner name and appointment timestamp, active status.
 - **Exam site:** province, city ID/name, host school, supported contest stages, declared workstation capacity, network/equipment reliability records, active/suspended status.
-- **Contest assignment:** contest instance, site, province and commissioner snapshot, city and host-school snapshot, supported stage, allocated capacity, site-capacity/reliability snapshots, primary/additional role and assignment timestamp.
+- **Contest assignment:** contest instance, site, province and commissioner snapshot, city and host-school snapshot, supported stage, expected participants allocated to that region, allocated workstation capacity, site-capacity/reliability snapshots, primary/additional role and assignment timestamp.
 
 A provincial commissioner and a host school are deliberately separate entities. Replacing a host school does not remove the provincial organization.
 
@@ -22,7 +22,8 @@ Every participating province must have exactly one primary site. The player choo
 
 ## Capacity and execution
 
-- Each assignment has a positive integer capacity not exceeding the site's declared workstation capacity.
+- Each assignment has a non-negative integer regional participant forecast and a positive integer capacity not exceeding the site's declared workstation capacity. The forecasted participant count cannot exceed the site's allocated capacity.
+- Across all sites assigned to a contest, regional participant forecasts must sum to the contest's frozen expected participant count. This records the player's geography/scale distribution; actual participant count remains governed by the existing global demand model.
 - Assignments across contests are checked against the same site's capacity in the same scheduled month.
 - A planned assignment freezes the site/province details used for that contest. Those records cannot be edited while a planned contest depends on them.
 - The total allocated capacity must cover the contest's frozen maximum demand (expectedParticipants + maxDeviation) before normal execution.
