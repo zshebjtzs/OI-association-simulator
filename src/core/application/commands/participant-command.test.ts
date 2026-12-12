@@ -33,7 +33,7 @@ describe('participant application commands', () => {
       id: 'participant-1',
       name: '选手一',
       schoolStage: 'junior-high',
-      occurredAt: '2027-09-01T00:00:00.000Z',
+      occurredAt: '2027-07-01T00:00:00.000Z',
       unexpected: true,
     })).toMatchObject({ ok: false, error: { code: 'invalid-command' } });
   });
@@ -41,7 +41,7 @@ describe('participant application commands', () => {
   it('rejects duplicate participant IDs after normalization', () => {
     const first = executeParticipantCommand(createState(), {
       type: 'participant.register', id: 'p1', name: '选手一',
-      schoolStage: 'junior-high', occurredAt: '2027-09-01T00:00:00.000Z',
+      schoolStage: 'junior-high', occurredAt: '2027-07-01T00:00:00.000Z',
     });
     expect(first.ok).toBe(true);
     if (!first.ok) return;
@@ -54,7 +54,7 @@ describe('participant application commands', () => {
   it('records adjudicated results and rejects unknown commands', () => {
     const registered = executeParticipantCommand(createState(), {
       type: 'participant.register', id: 'p1', name: '选手一',
-      schoolStage: 'senior-high', occurredAt: '2027-09-01T00:00:00.000Z',
+      schoolStage: 'senior-high', occurredAt: '2027-07-01T00:00:00.000Z',
     });
     expect(registered.ok).toBe(true);
     if (!registered.ok) return;
