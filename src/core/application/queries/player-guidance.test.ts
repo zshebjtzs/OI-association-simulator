@@ -61,7 +61,7 @@ describe('getCurrentPlayerGuidance', () => {
 
   it('guides a working project toward its scheduled monthly task', () => {
     const state = createState();
-    const result = getCurrentPlayerGuidance({
+    const settledState = {
       ...state,
       competition: {
         problemSettingProjects: [{
@@ -204,8 +204,8 @@ describe('getCurrentPlayerGuidance', () => {
           notes: [],
         }],
       },
-    } as GameState);
-    const result = getCurrentPlayerGuidance(state);
+    } as GameState;
+    const result = getCurrentPlayerGuidance(settledState);
     expect(result.code).toBe('review-contest-report');
     expect(result.section).toBe('archive');
   });
