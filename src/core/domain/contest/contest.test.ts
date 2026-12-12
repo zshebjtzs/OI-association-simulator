@@ -20,7 +20,7 @@ import { calculateContestResourceUsage, executeContestInstance } from './engine'
 import { isValidContestDefinition, isValidContestState } from './validation';
 import { isValidResourceState } from '../resources/validation';
 import { calculateCashBalance } from '../finance/ledger';
-import { registerParticipant, recordCompetitionResult, registerParticipantForContest } from '../participants/engine';
+import { registerParticipant, recordCompetitionResult, registerParticipantForContest, registerParticipantForStage } from '../participants/engine';
 import { getContestRegistrationOverview } from '../../application/queries/participant-query';
 
 const rules: ProblemSettingRules = {
@@ -1309,27 +1309,39 @@ describe('contest lifecycle', () => {
 
 
   it('registers formal and experience participants against a real NOIP instance with frozen eligibility evidence', () => {
-    let state = advance(createContest(startProblemSetting(createProblemSetting(createState())), false), 3);
+    let state = createContest(startProblemSetting(createProblemSetting(createState())), false);
     const addParticipant = (id: string, name: string, schoolStage: 'junior-high' | 'senior-high'): void => {
-      const registered = registerParticipant(state, { id, name, schoolStage }, '2027-10-01T01:00:00.000Z');
+      const registered = registerParticipant(state, { id, name, schoolStage }, '2027-09-01T01:00:00.000Z');
       if (!registered.ok) throw new Error(registered.error.message);
       state = registered.value;
-      const preliminary = recordCompetitionResult(state, {
+      const stageRegistration = registerParticipantForStage(state, {
+        id: `${id}-csp-s-pre-registration`, participantId: id, competitionStage: 'csp-s-preliminary',
+      }, '2027-09-01T01:01:00.000Z');
+      if (!stageRegistration.ok) throw new Error(stageRegistration.error.message);
+      const preliminary = recordCompetitionResult(stageRegistration.value, {
         id: `${id}-csp-s-pre`, participantId: id,
         competitionStage: 'csp-s-preliminary', outcome: 'formal-qualification',
-      }, '2027-10-01T01:01:00.000Z');
+      }, '2027-09-01T01:02:00.000Z');
       if (!preliminary.ok) throw new Error(preliminary.error.message);
       state = preliminary.value;
-      const semifinal = recordCompetitionResult(state, {
-        id: `${id}-csp-s-final`, participantId: id,
-        competitionStage: 'csp-s-semifinal',
-        outcome: schoolStage === 'junior-high' ? 'first-prize' : 'formal-qualification',
-      }, '2027-10-01T01:02:00.000Z');
-      if (!semifinal.ok) throw new Error(semifinal.error.message);
-      state = semifinal.value;
     };
     addParticipant('senior-1', '高中选手', 'senior-high');
     addParticipant('junior-1', '初中体验选手', 'junior-high');
+
+    state = { ...state, time: { year: 2027, month: 10 } };
+    for (const [id, schoolStage] of [['senior-1', 'senior-high'], ['junior-1', 'junior-high']] as const) {
+      const stageRegistration = registerParticipantForStage(state, {
+        id: `${id}-csp-s-final-registration`, participantId: id, competitionStage: 'csp-s-semifinal',
+      }, '2027-10-01T01:00:00.000Z');
+      if (!stageRegistration.ok) throw new Error(stageRegistration.error.message);
+      const semifinal = recordCompetitionResult(stageRegistration.value, {
+        id: `${id}-csp-s-final`, participantId: id,
+        competitionStage: 'csp-s-semifinal',
+        outcome: schoolStage === 'junior-high' ? 'first-prize' : 'formal-qualification',
+      }, '2027-10-01T01:01:00.000Z');
+      if (!semifinal.ok) throw new Error(semifinal.error.message);
+      state = semifinal.value;
+    }
 
     const formal = registerParticipantForContest(state, {
       id: 'registration-formal', participantId: 'senior-1', contestInstanceId: 'noip-2027',
