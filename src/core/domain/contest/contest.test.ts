@@ -20,7 +20,7 @@ import { calculateContestResourceUsage, executeContestInstance } from './engine'
 import { isValidContestDefinition, isValidContestState } from './validation';
 import { isValidResourceState } from '../resources/validation';
 import { calculateCashBalance } from '../finance/ledger';
-import { registerParticipant, recordCompetitionResult, registerParticipantForContest, registerParticipantForStage } from '../participants/engine';
+import { registerParticipant, registerParticipantForContest } from '../participants/engine';
 import { getContestRegistrationOverview } from '../../application/queries/participant-query';
 
 const rules: ProblemSettingRules = {
