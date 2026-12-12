@@ -329,6 +329,9 @@ export const recordCompetitionResult = (
   if (stageRegistration && Date.parse(occurredAt) < Date.parse(stageRegistration.registeredAt)) {
     return err({ code: 'invalid-result', message: 'A competition result cannot predate the participant stage registration.' });
   }
+  if (provincialRegistration && Date.parse(occurredAt) < Date.parse(provincialRegistration.registeredAt)) {
+    return err({ code: 'invalid-result', message: '省选结果不能早于对应报名时间。' });
+  }
   return ok({
     ...state,
     meta: { ...state.meta, updatedAt: occurredAt },
