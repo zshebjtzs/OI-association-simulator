@@ -79,6 +79,7 @@ export const createInitialParticipantState = (): ParticipantState => ({
   participants: [],
   results: [],
   registrations: [],
+  stageRegistrations: [],
 });
 
 export const getParticipantSeason = (time: GameTime): number =>
