@@ -1300,6 +1300,7 @@ describe('contest lifecycle', () => {
     void personnelContestRoleProfiles;
     const { maintenanceAssessments, regional, ...legacyResources } = scheduled.resources;
     void maintenanceAssessments;
+    void regional;
     const legacyInstances = scheduled.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
