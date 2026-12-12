@@ -150,7 +150,7 @@ describe('getSeasonCalendar', () => {
       winterCamp: { scheduledAt: { year: 2029, month: 1 }, status: 'completed' as const, attendance: [], recordedAt: '2029-01-05T00:00:00.000Z' },
       training: { participantIds: [], completedAt: null },
       nationalTeam: { participantIds: [], selectedAt: null },
-      ioi: { scheduledAt: { year: 2029, month: 7 }, status: 'planned' as const, results: [], recordedAt: null },
+      ioi: { scheduledAt: { year: 2029, month: 7 }, participantIds: [], status: 'planned' as const, results: [], recordedAt: null },
     };
     const result = getSeasonCalendar({
       ...state,
