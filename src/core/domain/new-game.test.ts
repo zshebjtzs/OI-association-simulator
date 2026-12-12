@@ -26,7 +26,7 @@ describe('createNewGame', () => {
     expect(result.value.competition.problemSettingProjects).toEqual([]);
     expect(result.value.contests).toEqual({ instances: [], reports: [] });
     expect(result.value.tutorial).toEqual({ onboardingStatus: 'not-started', completedStepIds: [] });
-    expect(result.value.participants).toEqual({ participants: [], results: [] });
+    expect(result.value.participants).toEqual({ participants: [], results: [], registrations: [] });
   });
 
   it('accepts scenario-provided personnel and rejects malformed initial rosters', () => {
