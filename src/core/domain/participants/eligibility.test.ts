@@ -335,10 +335,16 @@ describe('participant eligibility', () => {
       competitionStage: 'provincial-selection', outcome: 'formal-qualification',
       contestInstanceId: prepared.contestInstanceId,
     }, '2028-03-02T00:01:00.000Z');
-    expect(result).toMatchObject({
-      ok: true,
-      value: { participants: { results: [{ registrationId: 'valid-provincial-registration', contestInstanceId: prepared.contestInstanceId }] } },
-    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.participants.results).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: 'provincial-result',
+          registrationId: 'valid-provincial-registration',
+          contestInstanceId: prepared.contestInstanceId,
+        }),
+      ]));
+    }
   });
 
 });
