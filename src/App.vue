@@ -59,6 +59,9 @@ const personnelCapacityDraft = reactive<Record<string, number>>({});
 const maintenanceDraft = reactive<Record<string, number>>({});
 const participantName = ref('');
 const participantSchoolStage = ref<'junior-high' | 'senior-high'>('junior-high');
+const participantProvinceId = ref('');
+const selectedParticipantProvinceId = ref<string | null>(null);
+const selectedProvincialRegistrationContestId = ref('');
 const selectedParticipantId = ref('');
 const selectedCompetitionStage = ref<CompetitionStage>('csp-s-preliminary');
 const selectedResultOutcome = ref<CompetitionResultOutcome>('formal-qualification');
@@ -192,6 +195,17 @@ const openNoipContests = computed(() => noipContests.value.filter((contest) =>
   contest.status === 'planned' && game.value &&
   game.value.time.year * 12 + game.value.time.month < contest.scheduledAt.year * 12 + contest.scheduledAt.month,
 ));
+const provincialSelectionContests = computed(() => game.value?.contests.instances.filter((contest) =>
+  contest.definitionId.startsWith('provincial-selection-'),
+).sort((a, b) => a.scheduledAt.year - b.scheduledAt.year || a.definitionId.localeCompare(b.definitionId)) ?? []);
+const openProvincialSelectionContests = computed(() => provincialSelectionContests.value.filter((contest) =>
+  contest.status === 'planned' && game.value &&
+  game.value.time.year * 12 + game.value.time.month < contest.scheduledAt.year * 12 + contest.scheduledAt.month,
+));
+const selectedProvincialRegistrationContest = computed(() =>
+  provincialSelectionContests.value.find((contest) => contest.id === selectedProvincialRegistrationContestId.value) ??
+  openProvincialSelectionContests.value[0] ?? null);
+
 const selectedNoipContest = computed(() => noipContests.value.find((contest) => contest.id === selectedNoipContestId.value) ?? openNoipContests.value[0] ?? noipContests.value[0] ?? null);
 const canRegisterForSelectedNoip = computed(() => Boolean(selectedNoipContest.value && openNoipContests.value.some((contest) => contest.id === selectedNoipContest.value?.id)));
 const selectedNoipEligibility = computed(() => game.value && selectedParticipant.value && selectedNoipContest.value
@@ -312,14 +326,36 @@ const selectedCspResultContest = computed(() => game.value
   ) ?? null
   : null);
 const selectedParticipant = computed(() => game.value?.participants.participants.find((item) => item.id === selectedParticipantId.value) ?? null);
+const selectedProvincialRegistration = computed(() => game.value && selectedParticipant.value && selectedProvincialRegistrationContest.value
+  ? game.value.participants.provincialRegistrations.find((item) => item.participantId === selectedParticipant.value?.id && item.contestInstanceId === selectedProvincialRegistrationContest.value?.id) ?? null
+  : null);
+const selectedProvincialEligibility = computed(() => game.value && selectedParticipant.value && selectedProvincialRegistrationContest.value
+  ? getParticipantEligibility(game.value, selectedParticipant.value.id, 'provincial-selection', selectedProvincialRegistrationContest.value.seasonStartYear)
+  : null);
+const canRegisterForProvincialSelection = computed(() => Boolean(
+  game.value && selectedParticipant.value && selectedProvincialRegistrationContest.value?.status === 'planned' &&
+  game.value.time.year * 12 + game.value.time.month < selectedProvincialRegistrationContest.value.scheduledAt.year * 12 + selectedProvincialRegistrationContest.value.scheduledAt.month &&
+  selectedProvincialEligibility.value && selectedProvincialEligibility.value.status !== 'ineligible' &&
+  selectedProvincialEligibility.value.evidenceResultId && !selectedProvincialRegistration.value &&
+  selectedParticipant.value.provinceId === selectedProvincialRegistrationContest.value.definitionId.slice('provincial-selection-'.length),
+));
+const selectedProvincialResultRegistration = computed(() => game.value && selectedParticipant.value && selectedCompetitionStage.value === 'provincial-selection'
+  ? game.value.participants.provincialRegistrations.find((item) => item.participantId === selectedParticipant.value?.id) ?? null
+  : null);
+const selectedResultSeasonStartYear = computed(() => selectedCompetitionStage.value === 'provincial-selection'
+  ? selectedProvincialResultRegistration.value?.seasonStartYear ?? currentSeasonStartYear.value
+  : currentSeasonStartYear.value);
+const selectedProvincialResultContest = computed(() => game.value && selectedProvincialResultRegistration.value
+  ? game.value.contests.instances.find((item) => item.id === selectedProvincialResultRegistration.value?.contestInstanceId) ?? null
+  : null);
 const selectedParticipantEligibility = computed(() => game.value && selectedParticipant.value
-  ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCompetitionStage.value)
+  ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCompetitionStage.value, selectedResultSeasonStartYear.value)
   : null);
 const selectedCspResultRegistration = computed(() => game.value && selectedParticipant.value &&
   selectedCompetitionStage.value.startsWith('csp-')
   ? game.value.participants.stageRegistrations.find((item) =>
     item.participantId === selectedParticipant.value?.id &&
-    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.seasonStartYear === selectedResultSeasonStartYear.value &&
     item.competitionStage === selectedCompetitionStage.value,
   ) ?? null
   : null);
@@ -330,6 +366,9 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
   if (selectedCompetitionStage.value.startsWith('csp-') && (!selectedCspResultRegistration.value ||
       !selectedCspResultContest.value || (selectedCspResultContest.value.status !== 'completed' && selectedCspResultContest.value.status !== 'degraded') ||
       !selectedCspResultContest.value.resultReportId)) return [];
+  if (selectedCompetitionStage.value === 'provincial-selection' && (!selectedProvincialResultRegistration.value ||
+      !selectedProvincialResultContest.value || (selectedProvincialResultContest.value.status !== 'completed' && selectedProvincialResultContest.value.status !== 'degraded') ||
+      !selectedProvincialResultContest.value.resultReportId)) return [];
   if (game.value?.participants.results.some((item) =>
     item.participantId === participant.id &&
     item.seasonStartYear === currentSeasonStartYear.value &&
@@ -924,7 +963,7 @@ function registerCompetitionParticipant(): void {
   const id = `participant-${crypto.randomUUID()}`;
   const result = executeParticipantCommand(game.value, {
     type: 'participant.register', id, name: participantName.value,
-    schoolStage: participantSchoolStage.value, occurredAt: now(),
+    schoolStage: participantSchoolStage.value, provinceId: participantProvinceId.value || null, occurredAt: now(),
   });
   if (applyResult(result, '选手档案已建立。')) {
     participantName.value = '';
@@ -941,6 +980,25 @@ function registerParticipantForCspStage(): void {
     occurredAt: now(),
   });
   applyResult(result, `${eligibilityTargetLabel(selectedCspRegistrationStage.value)}报名已登记，学段与资格证据已冻结。`);
+}
+function saveSelectedParticipantProvince(): void {
+  if (!game.value || !selectedParticipant.value) return;
+  const result = executeParticipantCommand(game.value, {
+    type: 'participant.set-province', participantId: selectedParticipant.value.id,
+    provinceId: selectedParticipantProvinceId.value, occurredAt: now(),
+  });
+  applyResult(result, '选手省份归属已更新；已登记的历史报名快照保持不变。');
+}
+function registerParticipantForProvincialSelection(): void {
+  if (!game.value || !selectedParticipant.value || !selectedProvincialRegistrationContest.value || !canRegisterForProvincialSelection.value) return;
+  const result = executeParticipantCommand(game.value, {
+    type: 'participant.register-for-provincial-selection',
+    id: `provincial-selection-registration-${crypto.randomUUID()}`,
+    participantId: selectedParticipant.value.id,
+    contestInstanceId: selectedProvincialRegistrationContest.value.id,
+    occurredAt: now(),
+  });
+  applyResult(result, '省选报名已登记，省份、正式/体验身份与资格证据已冻结。');
 }
 function registerParticipantForNoip(): void {
   if (!game.value || !selectedParticipant.value || !selectedNoipContest.value ||
@@ -965,7 +1023,9 @@ function recordParticipantCompetitionResult(): void {
     outcome: selectedResultOutcome.value,
     ...(selectedCompetitionStage.value.startsWith('csp-') && selectedCspResultContest.value
       ? { contestInstanceId: selectedCspResultContest.value.id }
-      : {}),
+      : selectedCompetitionStage.value === 'provincial-selection' && selectedProvincialResultContest.value
+        ? { contestInstanceId: selectedProvincialResultContest.value.id }
+        : {}),
     occurredAt: now(),
   });
   applyResult(result, '赛事结果已记录，相关资格已重新计算。');
@@ -1244,13 +1304,17 @@ onMounted(async () => {
                 <div class="panel-heading"><div><span class="eyebrow">NEW PARTICIPANT</span><h2>建立选手档案</h2></div><span class="panel-index">01</span></div>
                 <div class="form-field"><label for="participant-name">选手姓名</label><input id="participant-name" v-model="participantName" type="text" maxlength="40" placeholder="输入选手姓名" /></div>
                 <div class="form-field"><label for="participant-stage">当前学段</label><select id="participant-stage" v-model="participantSchoolStage"><option value="junior-high">初中</option><option value="senior-high">高中</option></select></div>
+                <div class="form-field"><label for="participant-province">所属省级组织</label><select id="participant-province" v-model="participantProvinceId"><option value="">暂不指定</option><option v-for="province in activeProvinces" :key="province.id" :value="province.id">{{ province.name }}</option></select></div>
                 <div class="plan-footer"><span>档案仅记录身份与学段，不模拟选手能力。</span><button class="button button-primary" :disabled="!participantName.trim()" @click="registerCompetitionParticipant">建立档案 <span>→</span></button></div>
               </article>
               <article class="panel">
                 <div class="panel-heading"><div><span class="eyebrow">RESULT REGISTRATION</span><h2>记录赛事结果</h2></div><span class="panel-index">02</span></div>
                 <div class="form-field"><label for="result-participant">选手</label><select id="result-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
+                <div class="form-field"><label for="result-participant-province">选手省份归属</label><select id="result-participant-province" v-model="selectedParticipantProvinceId"><option :value="null">暂不指定</option><option v-for="province in activeProvinces" :key="province.id" :value="province.id">{{ province.name }}</option></select><button class="button button-secondary" :disabled="!selectedParticipant || selectedParticipantProvinceId === selectedParticipant.provinceId" @click="saveSelectedParticipantProvince">保存省份归属</button></div>
                 <div class="form-field"><label for="result-stage">赛事节点</label><select id="result-stage" v-model="selectedCompetitionStage"><option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option><option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option><option value="noip">NOIP</option><option value="provincial-selection">省选</option></select></div>
                 <div v-if="selectedParticipantEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedParticipantEligibility.status) }}</strong><span>{{ selectedParticipantEligibility.reason }}</span></div>
+                <div v-if="selectedCompetitionStage === 'provincial-selection' && !selectedProvincialResultRegistration" class="eligibility-explanation"><strong>尚未报名</strong><span>请先在省选分省报名台账中完成对应省份的报名。</span></div>
+                <div v-else-if="selectedCompetitionStage === 'provincial-selection' && (!selectedProvincialResultContest || (selectedProvincialResultContest.status !== 'completed' && selectedProvincialResultContest.status !== 'degraded') || !selectedProvincialResultContest.resultReportId)" class="eligibility-explanation"><strong>省选尚未完成</strong><span>对应省选实例必须完成执行并生成赛后报告后，才能录入结果。</span></div>
                 <div v-if="selectedCompetitionStage.startsWith('csp-') && !selectedCspResultRegistration" class="eligibility-explanation"><strong>尚未报名</strong><span>请先在上方 CSP-J/S 分组报名中完成对应组别和轮次的报名。</span></div>
                 <div v-else-if="selectedCompetitionStage.startsWith('csp-') && game.participants.results.some((item) => item.participantId === selectedParticipant?.id && item.seasonStartYear === currentSeasonStartYear && item.competitionStage === selectedCompetitionStage)" class="eligibility-explanation"><strong>结果已录入</strong><span>该选手本赛季该组别和轮次已有结果，不能重复录入。</span></div>
                 <div v-else-if="selectedCompetitionStage.startsWith('csp-') && (!selectedCspResultContest || (selectedCspResultContest.status !== 'completed' && selectedCspResultContest.status !== 'degraded') || !selectedCspResultContest.resultReportId)" class="eligibility-explanation"><strong>赛事尚未完成</strong><span>对应 CSP-J/S 经营实例必须完成执行并生成赛后报告，之后才能录入参赛结果。</span></div>
@@ -1311,6 +1375,27 @@ onMounted(async () => {
                   <small>报名时间：{{ registration.registeredAt }}</small>
                 </div>
                 <div v-if="selectedNoipContest && !noipRegistrationRoster.length" class="empty-state">该 NOIP 实例尚无追踪报名记录。</div>
+              </div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">PROVINCIAL SELECTION REGISTRATION</span><h2>省选分省报名</h2></div><span class="panel-index">{{ game.participants.provincialRegistrations.length }} 人次</span></div>
+              <div v-if="provincialSelectionContests.length" class="dashboard-grid participant-workspace-grid">
+                <div class="form-field"><label for="provincial-registration-instance">省选赛事实例</label><select id="provincial-registration-instance" v-model="selectedProvincialRegistrationContestId"><option v-for="contest in provincialSelectionContests" :key="contest.id" :value="contest.id">{{ contest.definitionSnapshot.name }} · {{ contest.seasonId }}</option></select></div>
+                <div class="form-field"><label for="provincial-registration-participant">选手</label><select id="provincial-registration-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
+                <div v-if="selectedProvincialEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedProvincialEligibility.status) }}</strong><span>{{ selectedProvincialEligibility.reason }}</span></div>
+                <div v-if="selectedParticipant && selectedProvincialRegistrationContest" class="eligibility-explanation"><strong>选手省份：{{ activeProvinces.find((item) => item.id === selectedParticipant.provinceId)?.name ?? '未指定 / 已停用' }}</strong><span>目标省份：{{ selectedProvincialRegistrationContest.definitionSnapshot.name }}。选手必须归属该实例对应的省级组织。</span></div>
+                <div class="plan-footer"><span>正式选手须有 NOIP 正式晋级记录；初中生体验选手须有 NOIP 体验强表现记录。</span><button class="button button-primary" :disabled="!canRegisterForProvincialSelection" @click="registerParticipantForProvincialSelection">确认省选报名</button></div>
+              </div>
+              <div v-else class="empty-state">尚无省选筹备实例。请先在赛事管理中按省份创建省选。</div>
+              <div class="participant-result-list">
+                <div v-for="registration in game.participants.provincialRegistrations" :key="registration.id" class="participant-result-row">
+                  <strong>{{ game.participants.participants.find((person) => person.id === registration.participantId)?.name ?? registration.participantId }}</strong>
+                  <span>{{ registration.provinceName }} · {{ registration.participationType === 'formal' ? '正式报名' : '体验报名' }}</span>
+                  <small>{{ registration.seasonStartYear }}—{{ registration.seasonStartYear + 1 }} · 资格依据 {{ registration.eligibilityEvidenceResultId }}</small>
+                  <small>实例：{{ registration.contestInstanceId }}</small>
+                </div>
+                <div v-if="!game.participants.provincialRegistrations.length" class="empty-state">尚无省选报名记录。</div>
               </div>
             </article>
             <article class="panel">
