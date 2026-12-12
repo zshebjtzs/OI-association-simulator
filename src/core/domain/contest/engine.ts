@@ -235,7 +235,7 @@ export const createContestInstance = (
   if (!project) {
     return err({ code: 'problem-setting-not-found', message: 'The linked problem-setting project does not exist.' });
   }
-  if (project.competitionId !== definition.id) {
+  if (project.competitionId !== definition.id && !(definition.id === 'noi-summer-camp' && project.competitionId === 'noi')) {
     return err({ code: 'problem-setting-mismatch', message: 'The problem-setting project belongs to a different competition definition.' });
   }
 
@@ -441,7 +441,7 @@ export const executeContestInstance = (
   if (!project) {
     return err({ code: 'problem-setting-not-found', message: 'The linked problem-setting project no longer exists.' });
   }
-  if (project.competitionId !== definition.id) {
+  if (project.competitionId !== definition.id && !(definition.id === 'noi-summer-camp' && project.competitionId === 'noi')) {
     return err({ code: 'problem-setting-mismatch', message: 'The linked problem-setting project belongs to another competition.' });
   }
   if (project.status === 'ready' && project.result === null) {
