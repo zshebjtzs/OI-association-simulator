@@ -395,3 +395,21 @@ SaveFile v26 adds nullable `contestInstanceId` to participant results. v25 → v
 The season calendar now exposes the two shared CSP calendar entries as supported gameplay and lists the independent J/S instances under each entry. During January–August it also exposes the next September–August season as a separate preview, so preseason CSP/NOIP instances are visible without changing the active in-game season identity.
 
 Not included: provincial organizations/commissioners, city coverage, geographic center allocation, per-center capacity and equipment, real cutoffs/rankings/quota competition, automatic promotion sampling, and detailed regional cost models. The current CSP workflow uses abstract shared resource pools and player-entered total-demand forecasts; it does not claim to simulate the real provincial test-center network.
+
+
+## M3.12 — Provincial organization and exam-site network
+
+The resource domain now owns a separate regional network ledger. It is not a rename of the abstract equipment/venue resource pools.
+
+- Provincial organizations record province identity, an appointed provincial commissioner, and active/inactive status.
+- Long-lived exam-site records belong to one province and one city, identify the host school, supported competition stages, declared workstation capacity, network reliability, equipment reliability, and operational status.
+- Contest assignments freeze the province/commissioner, city, host school, supported stage, allocated capacity, declared capacity and reliability metadata at assignment time. This preserves the historical organization context even if the current site record is later maintained.
+- CSP-J/S preliminary instances can allocate multiple city sites; semifinal instances can allocate one or more provincial concentration sites; NOIP instances use one primary site per participating province and may add secondary sites.
+- A physical site can be shared by separate J/S instances, but each instance has its own capacity allocation. The same site cannot be overbooked across contests in the same scheduled month.
+- Assignment changes are allowed only while the contest is planned. Province/site metadata changes are blocked while planned assignments depend on the current snapshot.
+- Each site assignment records the expected participant volume allocated to its region; these regional forecasts must sum to the contest's frozen expected demand. The total site capacity must cover the maximum of the frozen demand range.
+- Before normal contest execution, the site plan must contain a primary site in each participating province and satisfy the regional distribution and capacity constraints. Failure follows the existing not-held path before participation or risk RNG is consumed.
+- Reports retain the allocated sites, their declared capacity and reliability metadata. Reliability values are not yet converted into incident probabilities or quality scores; those formulas require later calibration.
+- SaveFile v27 adds an empty regional network. v26 → v27 does not infer provinces, commissioners, schools or historical contest allocations.
+
+Real province/city/school datasets, GIS, automatic site optimization, real costs, quota/ranking rules, and commissioner progression remain outside this milestone.

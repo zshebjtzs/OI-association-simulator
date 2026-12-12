@@ -3,6 +3,7 @@ import type { GameState } from '../domain/game-state';
 import { createInitialFinanceState } from '../domain/finance/types';
 import { isValidFinanceState } from '../domain/finance/validation';
 import { isValidResourceState } from '../domain/resources/validation';
+import { createInitialRegionalNetworkState } from '../domain/resources/regional-types';
 import { getPersonnelCapacityForMonth } from '../domain/organization/personnel-capacity';
 import { isValidGameTime } from '../domain/shared/game-time';
 import type { GameTime } from '../domain/shared/game-time';
@@ -21,7 +22,7 @@ import { createLegacyTutorialState, isValidTutorialState } from '../domain/tutor
 import { createInitialParticipantState } from '../domain/participants/types';
 import { isValidParticipantState } from '../domain/participants/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 26;
+export const CURRENT_SAVE_SCHEMA_VERSION = 27;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -594,12 +595,20 @@ const hasNoPersistedEventHistory = (value: Record<string, unknown>): boolean => 
     events.processedTriggerKeys.length === 0;
 };
 
+const isValidLegacyGameState = (value: Record<string, unknown>): boolean => {
+  if (!isPlainRecord(value.resources) || Object.hasOwn(value.resources, 'regional')) return false;
+  return isValidGameState({
+    ...value,
+    resources: { ...value.resources, regional: createInitialRegionalNetworkState() },
+  });
+};
+
 const isValidGameStateV20 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   !Object.hasOwn(value, 'tutorial') &&
   !Object.hasOwn(value, 'participants') &&
   hasNoPersistedEventHistory(value) &&
-  isValidGameState({ ...value, events: createInitialEventState(), tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
+  isValidLegacyGameState({ ...value, events: createInitialEventState(), tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
 
 const isValidGameStateV19 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.resources) ||
@@ -1032,7 +1041,7 @@ const upgradeV20GameState = (value: Record<string, unknown>): Record<string, unk
 const isValidGameStateV21 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events']) &&
-  isValidGameState({ ...value, tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
+  isValidLegacyGameState({ ...value, tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
 
 const isValidSaveFileV21 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 21) &&
@@ -1049,7 +1058,7 @@ const isValidGameStateV22 = (value: unknown): boolean =>
     'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
     'competition', 'contests', 'rng', 'events', 'tutorial',
   ]) &&
-  isValidGameState({ ...value, participants: createInitialParticipantState() });
+  isValidLegacyGameState({ ...value, participants: createInitialParticipantState() });
 
 const isValidSaveFileV22 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 22) &&
@@ -1071,7 +1080,7 @@ const isValidGameStateV23 = (value: unknown): boolean =>
   !Object.hasOwn(value.participants, 'stageRegistrations') &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'registrationId')) &&
-  isValidGameState({
+  isValidLegacyGameState({
     ...value,
     participants: {
       ...value.participants,
@@ -1103,7 +1112,7 @@ const isValidGameStateV24 = (value: unknown): boolean =>
   hasExactKeys(value.participants, ['participants', 'results', 'registrations']) &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'registrationId')) &&
-  isValidGameState({
+  isValidLegacyGameState({
     ...value,
     participants: {
       ...value.participants,
@@ -1139,7 +1148,7 @@ const isValidGameStateV25 = (value: unknown): boolean =>
   hasExactKeys(value.participants, ['participants', 'results', 'registrations', 'stageRegistrations']) &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'contestInstanceId')) &&
-  isValidGameState({
+  isValidLegacyGameState({
     ...value,
     participants: {
       ...value.participants,
@@ -1162,6 +1171,31 @@ const upgradeV25GameState = (value: Record<string, unknown>): Record<string, unk
     },
   };
 };
+
+const isValidGameStateV26 = (value: unknown): boolean =>
+  isPlainRecord(value) &&
+  hasExactGameStateKeys(value, [
+    'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
+    'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
+  ]) &&
+  isPlainRecord(value.resources) &&
+  hasExactKeys(value.resources, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides', 'maintenanceAssessments']) &&
+  isValidGameState({
+    ...value,
+    resources: { ...value.resources, regional: createInitialRegionalNetworkState() },
+  });
+
+const isValidSaveFileV26 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 26) &&
+  isValidGameStateV26((value as { gameState: unknown }).gameState);
+
+const upgradeV26GameState = (value: Record<string, unknown>): Record<string, unknown> => ({
+  ...value,
+  resources: {
+    ...(value.resources as Record<string, unknown>),
+    regional: createInitialRegionalNetworkState(),
+  },
+});
 
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
@@ -1199,7 +1233,7 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v21 adds an empty event state without inventing historical notifications or decisions;
  * v22 adds per-save onboarding state and suppresses automatic onboarding for existing saves;
  * v23 adds an empty participant registry without inventing historical identities or results;
- * v24 adds the NOIP instance registration ledger; v25 adds CSP-J/S stage registration and provenance.
+ * v24 adds the NOIP instance registration ledger; v25 adds CSP-J/S stage registration and provenance; v26 adds an empty provincial organization and exam-site network without inferring historical sites or assignments.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -1457,6 +1491,11 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
   if (isPlainRecord(current) && current.schemaVersion === 25) {
     if (!isValidSaveFileV25(current)) return err({ code: 'invalid-save', message: 'Version 25 save data does not match its schema.' });
     current = { schemaVersion: 26, savedAt: current.savedAt, gameState: upgradeV25GameState(current.gameState as Record<string, unknown>) };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 26) {
+    if (!isValidSaveFileV26(current)) return err({ code: 'invalid-save', message: 'Version 26 save data does not match its schema.' });
+    current = { schemaVersion: 27, savedAt: current.savedAt, gameState: upgradeV26GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {

@@ -1,3 +1,4 @@
+import type { RegionalNetworkState } from './regional-types';
 export type ResourceKind = 'personnel' | 'equipment' | 'venue';
 export type ResourceReservationStatus = 'reserved' | 'released' | 'fulfilled';
 
@@ -56,6 +57,7 @@ export interface ResourcesState {
   readonly reservations: readonly ResourceReservation[];
   readonly capacityOverrides: readonly ResourceCapacityOverride[];
   readonly maintenanceAssessments: readonly ResourceMaintenanceAssessment[];
+  readonly regional: RegionalNetworkState;
 }
 
 export const createInitialResourcesState = (): ResourcesState => ({
@@ -64,4 +66,5 @@ export const createInitialResourcesState = (): ResourcesState => ({
   reservations: [],
   capacityOverrides: [],
   maintenanceAssessments: [],
+  regional: { provinces: [], examSites: [], contestAssignments: [] },
 });

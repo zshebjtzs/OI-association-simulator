@@ -3,6 +3,7 @@ import { createContestTaskExecutor } from '../../application/tasks/contest-task'
 import { createProblemSettingTaskExecutor } from '../../application/tasks/problem-setting-task';
 import { executeContestCommand } from './contest-command';
 import { executeResourceCommand } from './resource-command';
+import { executeRegionalCommand } from './regional-command';
 import { executeCooperationCommand } from './cooperation-command';
 import { executeCooperationOutcomeCommand } from './cooperation-outcome-command';
 import { executeFinanceCommand } from './finance-command';
@@ -43,6 +44,25 @@ const createOpportunityState = (): GameState => {
   });
   if (!scheduled.ok) throw new Error(scheduled.error.message);
   let prepared = scheduled.value;
+  const province = executeRegionalCommand(prepared, {
+    type: 'regional.create-province', id: 'cooperation-province', name: '合作测试省',
+    commissionerName: '合作测试特派员', occurredAt: '2026-12-06T01:03:00.000Z',
+  });
+  if (!province.ok) throw new Error(province.error.message);
+  const site = executeRegionalCommand(province.value, {
+    type: 'regional.create-site', id: 'cooperation-site', provinceId: 'cooperation-province',
+    cityId: 'cooperation-city', cityName: '合作测试市', hostSchoolName: '合作测试考点',
+    supportedStages: ['noip'], operationalCapacity: 1200, networkReliability: 100,
+    equipmentReliability: 100, occurredAt: '2026-12-06T01:03:00.000Z',
+  });
+  if (!site.ok) throw new Error(site.error.message);
+  const assignedSite = executeRegionalCommand(site.value, {
+    type: 'regional.assign-site', assignmentId: 'cooperation-assignment',
+    contestInstanceId: 'noip-2027', examSiteId: 'cooperation-site',
+    expectedParticipants: 1000, allocatedCapacity: 1200, role: 'primary', occurredAt: '2026-12-06T01:03:00.000Z',
+  });
+  if (!assignedSite.ok) throw new Error(assignedSite.error.message);
+  prepared = assignedSite.value;
   for (const requirement of noipContestDefinition.resourceRequirements) {
     const poolId = `noip-${requirement.kind}-pool`;
     const created = executeResourceCommand(prepared, {
@@ -205,7 +225,7 @@ describe('cooperation opportunity commands', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'available', decidedAt: null, resolvedAt: null,
     });
@@ -262,7 +282,7 @@ describe('cooperation opportunity commands', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'pursuing',
       decidedAt: '2026-12-06T01:07:00.000Z',

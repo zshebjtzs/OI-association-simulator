@@ -1,4 +1,4 @@
-export type HelpSection = 'overview' | 'calendar' | 'participants' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
+export type HelpSection = 'overview' | 'calendar' | 'participants' | 'contests' | 'regions' | 'people' | 'finance' | 'events' | 'archive';
 
 export interface HelpTopic {
   readonly id: string;
@@ -83,6 +83,26 @@ export const HELP_TOPICS = [
       '当前首发场景的初始容量与维护费率属于游戏参数，仍需通过实际游玩校准。'
     ],
     section: 'people'
+  },
+  {
+    id: 'regional-network',
+    category: '赛事组织',
+    title: '省级组织与考点网络',
+    kicker: 'PROVINCIAL EXAM NETWORK',
+    summary: '省级组织单位负责省内协调，考点承办学校提供具体场地与机位；二者是不同实体。',
+    paragraphs: [
+      '先建立省级组织并登记省特派员，再登记该省下属地市的长期合作考点。省级组织记录协调责任，考点记录承办学校、赛事阶段能力、申报机位容量和网络/设备可靠性档案。',
+      'CSP-J/S 初赛可以在多个地市设置考点；复赛允许在省内设置一个或多个集中考点；NOIP 按省组织，每个参与省份需要一个主考点，并可增加附加考点。',
+      '创建赛事后，在省级组织与考点工作区为赛事实例分配考点及机位。系统会检查考点承办范围、启用状态、主考点设置和同月容量竞争。玩家还需按省份/地市分配预计参赛人数，使地区人数之和与赛事总需求预测一致，并为需求波动上界预留机位容量。',
+      '网络与设备可靠性当前作为长期档案和赛后追溯事实保存，尚未直接换算为事故概率或质量分数。真实省市学校数据、地图选址和成本模型尚未接入。'
+    ],
+    bullets: [
+      '省特派员不等同于承办学校；更换承办学校不会删除省级组织。',
+      'J/S 两组可以共享同一物理考点档案，但各自赛事的机位分配独立。',
+      '同一考点同月不可被多个赛事超额承诺；地区预计人数必须完整分配；已执行赛事的考点分配作为历史快照保留。',
+      '如果考点容量不足或未完成分配，赛事将按未能举办路径记录，不抽取正常执行的赛事随机数。'
+    ],
+    section: 'regions'
   },
   {
     id: 'finance',

@@ -4,6 +4,7 @@ import { createContestTaskExecutor } from '../tasks/contest-task';
 import { createProblemSettingTaskExecutor } from '../tasks/problem-setting-task';
 import { executeContestCommand } from '../commands/contest-command';
 import { executeResourceCommand } from '../commands/resource-command';
+import { executeRegionalCommand } from '../commands/regional-command';
 import { executePersonnelCommand } from '../commands/personnel-command';
 import { createNewGame } from '../../domain/new-game';
 import type { GameState } from '../../domain/game-state';
@@ -70,6 +71,25 @@ const prepareContest = (reserveResources: boolean): GameState => {
   });
   if (!created.ok) throw new Error(created.error.message);
   state = created.value;
+  const province = executeRegionalCommand(state, {
+    type: 'regional.create-province', id: 'feedback-province', name: '反馈测试省',
+    commissionerName: '反馈测试特派员', occurredAt: '2026-12-07T00:04:00.000Z',
+  });
+  if (!province.ok) throw new Error(province.error.message);
+  const site = executeRegionalCommand(province.value, {
+    type: 'regional.create-site', id: 'feedback-site', provinceId: 'feedback-province',
+    cityId: 'feedback-city', cityName: '反馈测试市', hostSchoolName: '反馈测试考点',
+    supportedStages: ['noip'], operationalCapacity: 1200, networkReliability: 100,
+    equipmentReliability: 100, occurredAt: '2026-12-07T00:04:00.000Z',
+  });
+  if (!site.ok) throw new Error(site.error.message);
+  const assignedSite = executeRegionalCommand(site.value, {
+    type: 'regional.assign-site', assignmentId: 'feedback-assignment',
+    contestInstanceId: 'feedback-contest', examSiteId: 'feedback-site',
+    expectedParticipants: 1000, allocatedCapacity: 1200, role: 'primary', occurredAt: '2026-12-07T00:04:00.000Z',
+  });
+  if (!assignedSite.ok) throw new Error(assignedSite.error.message);
+  state = assignedSite.value;
 
   if (reserveResources) {
     for (const requirement of noipContestDefinition.resourceRequirements) {

@@ -1,7 +1,8 @@
 import type { GameState } from '../../domain/game-state';
 import { isBlockingEventPending } from '../../domain/event/engine';
+import { getContestSitePlan } from '../../domain/resources/regional-engine';
 
-export type PlayerGuidanceSection = 'overview' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
+export type PlayerGuidanceSection = 'overview' | 'contests' | 'regions' | 'people' | 'finance' | 'events' | 'archive';
 
 export interface PlayerGuidance {
   readonly code: string;
@@ -157,6 +158,17 @@ export const getCurrentPlayerGuidance = (state: GameState): PlayerGuidance => {
   }
 
   if (project?.status === 'ready' && contest?.status === 'planned') {
+    const sitePlan = getContestSitePlan(state, contest.id);
+    if (sitePlan && !sitePlan.sufficient) {
+      return guidance(
+        'allocate-provincial-exam-sites',
+        '配置省级考点网络',
+        `赛事计划需求上限为 ${sitePlan.requiredCapacity} 个机位，当前已分配 ${sitePlan.allocatedCapacity} 个。请为参与省份配置主考点并补足容量。`,
+        sitePlan.reasons.join('；'),
+        'regions',
+        '管理省级考点',
+      );
+    }
     const scheduled = `${contest.scheduledAt.year} 年 ${String(contest.scheduledAt.month).padStart(2, '0')} 月`;
     return guidance(
       'advance-contest-execution',
