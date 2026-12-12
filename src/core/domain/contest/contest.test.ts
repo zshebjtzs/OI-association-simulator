@@ -778,7 +778,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -822,8 +822,15 @@ describe('contest lifecycle', () => {
       competition: { problemSettingProjects: [...firstRun.competition.problemSettingProjects, nextProject] },
       contests: { ...firstRun.contests, instances: [...firstRun.contests.instances, nextInstance] },
     };
+    const nextAssignment = executeRegionalCommand(nextState, {
+      type: 'regional.assign-site', assignmentId: 'test-noip-2028-assignment',
+      contestInstanceId: nextInstance.id, examSiteId: 'test-noip-site',
+      allocatedCapacity: 1200, role: 'primary', occurredAt: '2028-10-01T00:00:00.000Z',
+    });
+    expect(nextAssignment.ok).toBe(true);
+    if (!nextAssignment.ok) return;
     const result = executeContestInstance(
-      nextState, nextInstance.id, noipContestDefinition, '2028-11-15T00:00:00.000Z',
+      nextAssignment.value, nextInstance.id, noipContestDefinition, '2028-11-15T00:00:00.000Z',
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
@@ -936,7 +943,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
@@ -1108,10 +1115,11 @@ describe('contest lifecycle', () => {
       void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
-    const { capacityOverrides, personnelSupplyMode, maintenanceAssessments, ...legacyResources } = scheduled.resources;
+    const { capacityOverrides, personnelSupplyMode, maintenanceAssessments, regional, ...legacyResources } = scheduled.resources;
     void capacityOverrides;
     void personnelSupplyMode;
     void maintenanceAssessments;
+    void regional;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = scheduled.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -1132,7 +1140,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.resourceRequirements).toEqual([]);
   });
 
@@ -1171,7 +1179,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]?.financialSettlementId).toBeNull();
   });
@@ -1205,8 +1213,9 @@ describe('contest lifecycle', () => {
     });
     const { personnelContestRoleProfiles, ...legacyOrganization } = executed.organization;
     void personnelContestRoleProfiles;
-    const { maintenanceAssessments, pools, ...legacyResources } = executed.resources;
+    const { maintenanceAssessments, pools, regional, ...legacyResources } = executed.resources;
     void maintenanceAssessments;
+    void regional;
     const legacyPools = pools.map(({ monthlyMaintenanceCostPerUnit, ...pool }) => { void monthlyMaintenanceCostPerUnit; return pool; });
     const { tutorial, participants, ...executedWithoutTutorial } = executed;
     void tutorial;
@@ -1289,7 +1298,7 @@ describe('contest lifecycle', () => {
     const scheduled = createContest(startProblemSetting(createProblemSetting(createState())), false);
     const { personnelContestRoleProfiles, ...legacyOrganization } = scheduled.organization;
     void personnelContestRoleProfiles;
-    const { maintenanceAssessments, ...legacyResources } = scheduled.resources;
+    const { maintenanceAssessments, regional, ...legacyResources } = scheduled.resources;
     void maintenanceAssessments;
     const legacyInstances = scheduled.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
@@ -1313,7 +1322,7 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.organization.personnelContestRoleProfiles).toEqual([
       { personnelId: 'setter-a', roles: [] },
     ]);
@@ -1334,6 +1343,7 @@ describe('contest lifecycle', () => {
     });
     const { maintenanceAssessments, pools, ...legacyResources } = executed.resources;
     void maintenanceAssessments;
+    void regional;
     const legacyPools = pools.map(({ monthlyMaintenanceCostPerUnit, ...pool }) => { void monthlyMaintenanceCostPerUnit; return pool; });
     const { tutorial, participants, ...executedWithoutTutorial } = executed;
     void tutorial;
@@ -1349,7 +1359,7 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.operatingCostRules).toEqual({
       fixedCost: 0,
       costPerParticipant: 0,
