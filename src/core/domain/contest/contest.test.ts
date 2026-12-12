@@ -771,6 +771,7 @@ describe('contest lifecycle', () => {
     void nationalTeam;
     void nationalTeam;
     void nationalTeam;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: executed.organization.personnel },
@@ -933,7 +934,7 @@ describe('contest lifecycle', () => {
       void definitionId;
       return legacyRecord;
     });
-    const { finance, resources, tutorial, participants, ...legacyGameState } = executed;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = executed;
     void finance;
     void resources;
     void tutorial;
