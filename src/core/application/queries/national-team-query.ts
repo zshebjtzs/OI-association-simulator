@@ -14,6 +14,7 @@ export interface NationalTeamCycleView {
   readonly winterCampAttendees: readonly NationalTeamMemberView[];
   readonly trainingParticipants: readonly NationalTeamMemberView[];
   readonly nationalTeam: readonly NationalTeamMemberView[];
+  readonly ioiDelegates: readonly NationalTeamMemberView[];
   readonly ioiResults: readonly (NationalTeamMemberView & { readonly award: string })[];
 }
 
@@ -58,6 +59,7 @@ export const getNationalTeamOverview = (state: GameState): readonly NationalTeam
       .flatMap((item) => { const view = memberView(state, item.participantId); return view ? [view] : []; });
     const trainingParticipants = cycle.training.participantIds.flatMap((id) => { const view = memberView(state, id); return view ? [view] : []; });
     const nationalTeam = cycle.nationalTeam.participantIds.flatMap((id) => { const view = memberView(state, id); return view ? [view] : []; });
+    const ioiDelegates = cycle.ioi.participantIds.flatMap((id) => { const view = memberView(state, id); return view ? [view] : []; });
     const ioiResults = cycle.ioi.results.flatMap((result) => {
       const view = memberView(state, result.participantId);
       return view ? [{ ...view, award: result.award }] : [];
@@ -69,6 +71,7 @@ export const getNationalTeamOverview = (state: GameState): readonly NationalTeam
       winterCampAttendees,
       trainingParticipants,
       nationalTeam,
+      ioiDelegates,
       ioiResults,
     };
   });
