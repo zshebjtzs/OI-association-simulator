@@ -1,6 +1,6 @@
 import type { GameState } from '../../domain/game-state';
 import { getParticipantEligibility, type ParticipantEligibility } from '../../domain/participants/eligibility';
-import { getParticipantSeason, type CspCompetitionStage, type EligibilityTarget } from '../../domain/participants/types';
+import { getCspSeasonStartYear, getParticipantSeason, type CspCompetitionStage, type EligibilityTarget } from '../../domain/participants/types';
 
 export interface ContestRegistrationOverview {
   readonly registrationId: string;
@@ -48,7 +48,7 @@ export const getParticipantOverview = (state: GameState): readonly ParticipantOv
     name: participant.name,
     schoolStage: participant.schoolStage,
     currentSeasonEligibility: TARGETS.map((target) =>
-      getParticipantEligibility(state, participant.id, target, seasonStartYear),
+      getParticipantEligibility(state, participant.id, target, target.startsWith('csp-')\n        ? getCspSeasonStartYear(state.time, target as CspCompetitionStage)\n        : seasonStartYear),
     ).filter((item): item is ParticipantEligibility => item !== null),
   }));
 };
