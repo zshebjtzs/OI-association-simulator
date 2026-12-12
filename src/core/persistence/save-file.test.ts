@@ -253,7 +253,7 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 24,
       savedAt: '2026-12-12T01:00:00.000Z',
-      gameState: (({ nationalTeam: _nationalTeam, ...legacyState }) => legacyState)(state),
+      gameState: (({ nationalTeam: _nationalTeam, ...legacyState }) => { void _nationalTeam; return legacyState; })(state),
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
@@ -304,6 +304,7 @@ describe('versioned save file', () => {
     const { tutorial, participants, nationalTeam, ...legacyState } = state;
     void tutorial;
     void participants;
+    void nationalTeam;
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 21,
       savedAt: '2026-12-12T01:00:00.000Z',
@@ -407,6 +408,7 @@ describe('versioned save file', () => {
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: state.organization.personnel },
@@ -434,6 +436,7 @@ describe('versioned save file', () => {
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: state.organization.personnel, experienceUnits: 0, experienceHistory: [] },
@@ -459,6 +462,7 @@ describe('versioned save file', () => {
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = withoutFinance.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -551,6 +555,7 @@ describe('versioned save file', () => {
     const { tutorial, participants, nationalTeam, ...stateWithoutTutorial } = state;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyState = { ...stateWithoutTutorial, organization: legacyOrganization, resources: legacyResources };
     const migrated = deserializeSaveFile(JSON.stringify({ schemaVersion: 16, savedAt: '2026-12-06T01:00:00.000Z', gameState: legacyState }));
     expect(migrated.ok).toBe(true);
@@ -564,6 +569,7 @@ describe('versioned save file', () => {
     const { tutorial, participants, nationalTeam, ...stateWithoutTutorial } = state;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyState = {
       ...stateWithoutTutorial,
       resources: {
