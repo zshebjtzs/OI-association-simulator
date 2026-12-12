@@ -541,7 +541,7 @@ export const executeContestInstance = (
     if (sitePlan && sitePlan.assignments.length > 0) {
       notes.push({
         kind: 'fact',
-        text: `本场赛事使用 ${sitePlan.assignments.length} 个省级考点，覆盖 ${new Set(sitePlan.assignments.map((item) => item.provinceId)).size} 个省份，分配机位 ${sitePlan.allocatedCapacity}/${sitePlan.requiredCapacity}。考点快照：${sitePlan.assignments.map((item) => `${item.provinceName}${item.cityName}${item.hostSchoolName}（${item.role === 'primary' ? '主考点' : '附加考点'}，${item.allocatedCapacity} 机位，网络可靠性档案 ${item.networkReliabilitySnapshot}/100，设备可靠性档案 ${item.equipmentReliabilitySnapshot}/100）`).join('；')}。`,
+        text: `本场赛事使用 ${sitePlan.assignments.length} 个省级考点，覆盖 ${new Set(sitePlan.assignments.map((item) => item.provinceId)).size} 个省份，地区预计参赛人数 ${sitePlan.expectedParticipants}/${sitePlan.requiredParticipants}，分配机位 ${sitePlan.allocatedCapacity}/${sitePlan.requiredCapacity}。考点快照：${sitePlan.assignments.map((item) => `${item.provinceName}${item.cityName}${item.hostSchoolName}（${item.role === 'primary' ? '主考点' : '附加考点'}，预计 ${item.expectedParticipants} 人，${item.allocatedCapacity} 机位，网络可靠性档案 ${item.networkReliabilitySnapshot}/100，设备可靠性档案 ${item.equipmentReliabilitySnapshot}/100）`).join('；')}。`,
       });
       notes.push({ kind: 'assessment', text: '网络与设备可靠性在本阶段作为考点档案留存，尚未直接换算为事故概率或赛事质量分数。' });
     }
