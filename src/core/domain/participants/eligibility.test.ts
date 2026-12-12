@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createStarterGame } from '../../application/scenarios/starter-game';
-import { registerParticipant, recordCompetitionResult } from './engine';
+import { registerParticipant, registerParticipantForStage, recordCompetitionResult } from './engine';
 import { getParticipantEligibility } from './eligibility';
 
-const createState = (year = 2028, month = 8) => {
+const createState = (year = 2027, month = 9) => {
   const result = createStarterGame({
     id: 'participant-eligibility-test',
     createdAt: '2026-12-12T00:00:00.000Z',
@@ -28,7 +28,22 @@ const record = (
   competitionStage: 'csp-j-preliminary' | 'csp-j-semifinal' | 'csp-s-preliminary' | 'csp-s-semifinal' | 'noip' | 'provincial-selection',
   outcome: 'formal-qualification' | 'first-prize' | 'strong-performance' | 'participated',
 ) => {
-  const result = recordCompetitionResult(state, { id, participantId, competitionStage, outcome }, '2028-08-01T00:00:00.000Z');
+  const seasonStartYear = state.time.month >= 9 ? state.time.year : state.time.year - 1;
+  const month = competitionStage.includes('preliminary') ? 9
+    : competitionStage.includes('semifinal') ? 10
+      : competitionStage === 'noip' ? 11 : 3;
+  const year = competitionStage === 'provincial-selection' ? seasonStartYear + 1 : seasonStartYear;
+  const eventState = { ...state, time: { year, month } };
+  const timestamp = `${year}-${String(month).padStart(2, '0')}-01T00:00:00.000Z`;
+  let ready = eventState;
+  if (competitionStage.startsWith('csp-')) {
+    const registration = registerParticipantForStage(ready, {
+      id: `${id}-registration`, participantId, competitionStage,
+    }, timestamp);
+    if (!registration.ok) throw new Error(registration.error.message);
+    ready = registration.value;
+  }
+  const result = recordCompetitionResult(ready, { id, participantId, competitionStage, outcome }, `${year}-${String(month).padStart(2, '0')}-01T00:01:00.000Z`);
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
 };
