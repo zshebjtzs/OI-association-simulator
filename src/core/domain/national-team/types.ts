@@ -43,6 +43,7 @@ export interface NationalTeamCycle {
   };
   readonly ioi: {
     readonly scheduledAt: GameTime | null;
+    readonly participantIds: readonly string[];
     readonly status: 'not-scheduled' | 'planned' | 'completed' | 'not-held';
     readonly results: readonly NationalTeamIoiResult[];
     readonly recordedAt: string | null;
