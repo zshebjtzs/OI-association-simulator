@@ -1309,7 +1309,7 @@ describe('contest lifecycle', () => {
 
 
   it('registers formal and experience participants against a real NOIP instance with frozen eligibility evidence', () => {
-    let state = createContest(startProblemSetting(createProblemSetting(createState()), 1), false);
+    let state = createContest(startProblemSetting(createProblemSetting(createState(), 1)), false);
     const addParticipant = (id: string, name: string, schoolStage: 'junior-high' | 'senior-high', semifinalOutcome: 'formal-qualification' | 'first-prize'): void => {
       const registered = registerParticipant(state, { id, name, schoolStage }, '2027-09-01T01:00:00.000Z');
       if (!registered.ok) throw new Error(registered.error.message);
@@ -1362,7 +1362,7 @@ describe('contest lifecycle', () => {
   });
 
   it('rejects ineligible, duplicate, and post-deadline NOIP registrations', () => {
-    let state = createContest(startProblemSetting(createProblemSetting(createState()), 1), false);
+    let state = createContest(startProblemSetting(createProblemSetting(createState(), 1)), false);
     const created = registerParticipant(state, {
       id: 'unqualified', name: '未晋级选手', schoolStage: 'senior-high',
     }, '2027-09-01T01:00:00.000Z');
