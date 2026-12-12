@@ -199,7 +199,7 @@ export const isValidContestDefinition = (value: unknown): value is ContestDefini
     !isNonEmptyString(value.id) ||
     !isNonEmptyString(value.name) ||
     !isNonEmptyString(value.calendarEntryId) ||
-    !isValidDemandRules(value.demandRules) ||
+    !isValidContestDemandRules(value.demandRules) ||
     !isValidOperatingCostRules(value.operatingCostRules) ||
     !isValidRiskRules(value.riskRules) ||
     !isValidExperienceRules(value.experienceRules) ||
