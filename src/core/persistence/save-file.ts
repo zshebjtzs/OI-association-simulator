@@ -834,7 +834,15 @@ const hasConsistentPersonnelStaffing = (gameState: GameState): boolean => {
   return true;
 };
 
-const hasConsistentParticipantRegistrations = (gameState: GameState): boolean =>\n  gameState.participants.registrations.every((registration) => {\n    const contest = gameState.contests.instances.find((item) => item.id === registration.contestInstanceId);\n    return contest !== undefined && contest.definitionId === 'noip' &&\n      contest.seasonStartYear === registration.seasonStartYear &&\n      Date.parse(registration.registeredAt) < Date.UTC(contest.scheduledAt.year, contest.scheduledAt.month - 1, 1);\n  });\n\nexport const isValidGameState = (value: unknown): value is GameState => {
+const hasConsistentParticipantRegistrations = (gameState: GameState): boolean =>
+  gameState.participants.registrations.every((registration) => {
+    const contest = gameState.contests.instances.find((item) => item.id === registration.contestInstanceId);
+    return contest !== undefined && contest.definitionId === 'noip' &&
+      contest.seasonStartYear === registration.seasonStartYear &&
+      Date.parse(registration.registeredAt) < Date.UTC(contest.scheduledAt.year, contest.scheduledAt.month - 1, 1);
+  });
+
+export const isValidGameState = (value: unknown): value is GameState => {
   if (
     !isPlainRecord(value) ||
     !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events', 'tutorial', 'participants']) ||
@@ -886,7 +894,8 @@ const hasConsistentParticipantRegistrations = (gameState: GameState): boolean =>
   return timelineMatchesGameTime &&
     eventDecisionConsistent &&
     hasConsistentProblemSettingTasks(gameState) &&
-    hasConsistentContestTasks(gameState) &&\n    hasConsistentParticipantRegistrations(gameState) &&
+    hasConsistentContestTasks(gameState) &&
+    hasConsistentParticipantRegistrations(gameState) &&
     hasConsistentOrganizationExperience(gameState) &&
     hasConsistentExternalInfluence(gameState) &&
     hasConsistentFinance(gameState) &&
