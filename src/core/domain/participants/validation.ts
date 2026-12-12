@@ -60,8 +60,23 @@ const isResultOutcomeValid = (value: Record<string, unknown>): boolean => {
   return outcome === 'participated';
 };
 
+const isValidIdentityForStage = (value: Record<string, unknown>): boolean => {
+  const stage = value.competitionStage;
+  const schoolStage = value.schoolStageAtTime;
+  const participationType = value.participationType;
+  if (stage === 'csp-j-preliminary' || stage === 'csp-j-semifinal') {
+    return schoolStage === 'junior-high' && participationType === 'formal';
+  }
+  if (stage === 'csp-s-preliminary' || stage === 'csp-s-semifinal') {
+    return participationType === 'formal';
+  }
+  return (schoolStage === 'junior-high' && participationType === 'experience') ||
+    (schoolStage === 'senior-high' && participationType === 'formal');
+};
+
 const isResult = (value: unknown): value is CompetitionResultRecord =>
   isRecord(value) &&
+  isValidIdentityForStage(value) &&
   hasExactKeys(value, [
     'id', 'participantId', 'seasonStartYear', 'competitionStage', 'schoolStageAtTime',
     'participationType', 'outcome', 'recordedAt',
