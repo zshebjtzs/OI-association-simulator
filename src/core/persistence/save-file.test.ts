@@ -21,6 +21,13 @@ const createState = () => {
   return result.value;
 };
 
+
+const withoutNationalTeam = <T extends { readonly nationalTeam: unknown }>(state: T) => {
+  const { nationalTeam, ...legacyState } = state;
+  void nationalTeam;
+  return legacyState;
+};
+
 const legacyResourcesOf = (state: ReturnType<typeof createState>) => {
   const { regional, ...resources } = state.resources;
   void regional;
@@ -172,7 +179,7 @@ describe('versioned save file', () => {
     const legacySave = {
       schemaVersion: 26,
       savedAt: '2026-12-12T11:00:00.000Z',
-      gameState: { ...state, resources: legacyResources, participants: legacyParticipants },
+      gameState: { ...withoutNationalTeam(state), resources: legacyResources, participants: legacyParticipants },
     };
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
@@ -212,7 +219,7 @@ describe('versioned save file', () => {
     const legacySave = {
       schemaVersion: 23,
       savedAt: '2026-12-12T01:00:00.000Z',
-      gameState: { ...state, resources: legacyResourcesOf(state), participants: legacyParticipants },
+      gameState: { ...withoutNationalTeam(state), resources: legacyResourcesOf(state), participants: legacyParticipants },
     };
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
@@ -228,7 +235,7 @@ describe('versioned save file', () => {
   it('migrates version twenty-four saves without inferring historical CSP registrations', () => {
     const base = createState();
     const state = {
-      ...base,
+      ...withoutNationalTeam(base),
       resources: legacyResourcesOf(base),
       participants: {
         participants: [{
