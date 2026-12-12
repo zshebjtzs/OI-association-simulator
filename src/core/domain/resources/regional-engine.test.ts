@@ -104,6 +104,26 @@ describe('provincial organization and exam site network', () => {
     expect(isValidRegionalNetworkState(assigned.value.resources.regional, assigned.value.contests)).toBe(true);
   });
 
+  it('requires the regional participant forecast to reconcile with the contest total', () => {
+    const state = withContests(contest('noip-2027'));
+    const partial = assign(state, 'noip-2027', 'site-a', 100, 'primary', 60);
+    expect(partial.ok).toBe(true);
+    if (!partial.ok) return;
+    expect(getContestSitePlan(partial.value, 'noip-2027')).toMatchObject({
+      sufficient: false,
+      expectedParticipants: 60,
+      requiredParticipants: 80,
+    });
+    const reconciled = assign(partial.value, 'noip-2027', 'site-a', 100, 'primary', 80);
+    expect(reconciled.ok).toBe(true);
+    if (!reconciled.ok) return;
+    expect(getContestSitePlan(reconciled.value, 'noip-2027')).toMatchObject({
+      sufficient: true,
+      expectedParticipants: 80,
+      requiredParticipants: 80,
+    });
+  });
+
   it('rejects unsupported stages, inactive provinces, and capacity over-allocation', () => {
     const state = withContests(contest('noip-2027'));
     const suspended = executeRegionalCommand(state, {
