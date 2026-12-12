@@ -59,7 +59,7 @@ const createOpportunityState = (): GameState => {
   const assignedSite = executeRegionalCommand(site.value, {
     type: 'regional.assign-site', assignmentId: 'cooperation-assignment',
     contestInstanceId: 'noip-2027', examSiteId: 'cooperation-site',
-    allocatedCapacity: 1200, role: 'primary', occurredAt: '2026-12-06T01:03:00.000Z',
+    expectedParticipants: 1000, allocatedCapacity: 1200, role: 'primary', occurredAt: '2026-12-06T01:03:00.000Z',
   });
   if (!assignedSite.ok) throw new Error(assignedSite.error.message);
   prepared = assignedSite.value;
