@@ -6,6 +6,7 @@ import { executePersonnelCommand } from '../../application/commands/personnel-co
 import { executeContestFinancialSettlementCommand } from '../../application/commands/contest-finance-command';
 import { executeResourceCommand } from '../../application/commands/resource-command';
 import { executeRegionalCommand } from '../../application/commands/regional-command';
+import { getContestSitePlan } from '../resources/regional-engine';
 import { createNewGame } from '../new-game';
 import type { GameState } from '../game-state';
 import { advanceMonth } from '../time/engine';
@@ -829,12 +830,14 @@ describe('contest lifecycle', () => {
     });
     expect(nextAssignment.ok).toBe(true);
     if (!nextAssignment.ok) return;
+    expect(getContestSitePlan(nextAssignment.value, nextInstance.id)).toMatchObject({ sufficient: true, allocatedCapacity: 1200, requiredCapacity: 1200 });
     const result = executeContestInstance(
       nextAssignment.value, nextInstance.id, noipContestDefinition, '2028-11-15T00:00:00.000Z',
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const assessment = result.value.contests.reports.at(-1)?.riskAssessment;
+    expect(result.value.contests.reports.at(-1)?.performance.status).toBe('completed');
     expect(assessment).toMatchObject({ applicableExperienceUnits: 16, experienceRiskMultiplier: 0.92 });
     expect(assessment?.evaluations[0]?.probability).toBeCloseTo(0.2 * 0.65 * 0.92);
 
