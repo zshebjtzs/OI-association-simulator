@@ -24,11 +24,15 @@ export interface SeasonCalendarEntry {
   readonly simulationInstances: readonly { readonly id: string; readonly definitionId: string; readonly label: string; readonly status: Exclude<ContestSimulationStatus, 'calendar-only' | 'not-created' | 'partial'> }[];
 }
 
-export interface SeasonCalendar {
+export interface SeasonCalendarPeriodView {
   readonly seasonId: string;
   readonly startYear: number;
   readonly endYear: number;
   readonly entries: readonly SeasonCalendarEntry[];
+}
+
+export interface SeasonCalendar extends SeasonCalendarPeriodView {
+  readonly nextSeason: SeasonCalendarPeriodView | null;
 }
 
 const monthIndex = (time: GameTime): number => time.year * 12 + time.month;
