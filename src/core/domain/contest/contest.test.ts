@@ -5,6 +5,7 @@ import { executeContestCommand } from '../../application/commands/contest-comman
 import { executePersonnelCommand } from '../../application/commands/personnel-command';
 import { executeContestFinancialSettlementCommand } from '../../application/commands/contest-finance-command';
 import { executeResourceCommand } from '../../application/commands/resource-command';
+import { executeRegionalCommand } from '../../application/commands/regional-command';
 import { createNewGame } from '../new-game';
 import type { GameState } from '../game-state';
 import { advanceMonth } from '../time/engine';
@@ -96,9 +97,41 @@ const createContest = (state: GameState, reserveResources = true): GameState => 
     occurredAt: '2026-12-06T01:03:00.000Z',
   });
   if (!result.ok) throw new Error(result.error.message);
-  if (!reserveResources) return result.value;
+  const province = executeRegionalCommand(result.value, {
+    type: 'regional.create-province',
+    id: 'test-province',
+    name: '测试省',
+    commissionerName: '测试省特派员',
+    occurredAt: '2026-12-06T01:03:00.000Z',
+  });
+  if (!province.ok) throw new Error(province.error.message);
+  const site = executeRegionalCommand(province.value, {
+    type: 'regional.create-site',
+    id: 'test-noip-site',
+    provinceId: 'test-province',
+    cityId: 'test-city',
+    cityName: '测试市',
+    hostSchoolName: '测试承办学校',
+    supportedStages: ['noip'],
+    operationalCapacity: 1200,
+    networkReliability: 100,
+    equipmentReliability: 100,
+    occurredAt: '2026-12-06T01:03:00.000Z',
+  });
+  if (!site.ok) throw new Error(site.error.message);
+  const assignment = executeRegionalCommand(site.value, {
+    type: 'regional.assign-site',
+    assignmentId: 'test-noip-assignment',
+    contestInstanceId: 'noip-2027',
+    examSiteId: 'test-noip-site',
+    allocatedCapacity: 1200,
+    role: 'primary',
+    occurredAt: '2026-12-06T01:03:00.000Z',
+  });
+  if (!assignment.ok) throw new Error(assignment.error.message);
+  if (!reserveResources) return assignment.value;
 
-  let next = result.value;
+  let next = assignment.value;
   for (const requirement of noipContestDefinition.resourceRequirements) {
     const poolId = `noip-${requirement.kind}-pool`;
     const created = executeResourceCommand(next, {
