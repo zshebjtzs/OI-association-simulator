@@ -1,4 +1,4 @@
-export type HelpSection = 'overview' | 'calendar' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
+export type HelpSection = 'overview' | 'calendar' | 'participants' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
 
 export interface HelpTopic {
   readonly id: string;
@@ -155,6 +155,25 @@ export const HELP_TOPICS = [
       '赛历参考条目不代表对应赛事的报名、选手资格、考点网络或经营结果已经模拟。'
     ],
     section: 'calendar'
+  },
+  {
+    id: 'participant-eligibility',
+    category: '竞赛体系',
+    title: '选手身份与参赛资格',
+    kicker: 'PARTICIPANT ELIGIBILITY',
+    summary: '通过学段、赛事节点和已确认结果判定正式参赛资格与体验资格。',
+    paragraphs: [
+      '选手档案只记录稳定身份、姓名和当前学段。初中阶段选手可以参加 CSP-J 与 CSP-S；高中阶段选手只能参加 CSP-S。',
+      'CSP-J 与 CSP-S 是两条独立路线。CSP-J 复赛后终止，不会连接 NOIP。高中阶段选手需要有 CSP-S 复赛正式晋级记录，才能取得 NOIP 正式资格。',
+      '初中阶段选手取得 CSP-S 复赛一等奖后，可以获得 NOIP 体验资格；NOIP 体验表现达到赛事组织认定标准后，可以获得省选体验资格；省选体验表现达到认定标准后，可以获得 NOI 夏令营体验资格。体验资格不会转化为正式资格。',
+      '当前系统记录赛事组织已经确认的晋级、一等奖和强表现事实，不自行计算分数线、排名或名额。省选、NOI、国家队和 IOI 的完整模拟仍未实现。'
+    ],
+    bullets: [
+      '每条赛事结果绑定选手、学段快照、赛季、赛事节点和正式/体验身份。',
+      '同一选手在同一赛季的同一赛事节点只能记录一次结果。',
+      '资格查询是只读推导，不自动报名、不创建赛事实例，也不消耗随机数。'
+    ],
+    section: 'participants'
   },
   {
     id: 'archive',
