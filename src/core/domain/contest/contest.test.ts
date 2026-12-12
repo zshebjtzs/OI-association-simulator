@@ -763,7 +763,7 @@ describe('contest lifecycle', () => {
       longTermImpacts: [],
       notes: report.notes,
     }));
-    const { finance, resources, tutorial, participants, ...legacyGameState } = executed;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = executed;
     void finance;
     void resources;
     void tutorial;
@@ -1128,7 +1128,7 @@ describe('contest lifecycle', () => {
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
     void personnelContestRoleProfiles;
-    const { tutorial, participants, ...scheduledWithoutTutorial } = scheduled;
+    const { tutorial, participants, nationalTeam, ...scheduledWithoutTutorial } = scheduled;
     void tutorial;
     void participants;
     const legacySave = {
@@ -1163,7 +1163,7 @@ describe('contest lifecycle', () => {
       void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
-    const { resources, tutorial, participants, ...stateWithoutResources } = executed;
+    const { resources, tutorial, participants, nationalTeam, ...stateWithoutResources } = executed;
     void resources;
     void tutorial;
     void participants;
@@ -1221,7 +1221,7 @@ describe('contest lifecycle', () => {
     void maintenanceAssessments;
     void regional;
     const legacyPools = pools.map(({ monthlyMaintenanceCostPerUnit, ...pool }) => { void monthlyMaintenanceCostPerUnit; return pool; });
-    const { tutorial, participants, ...executedWithoutTutorial } = executed;
+    const { tutorial, participants, nationalTeam, ...executedWithoutTutorial } = executed;
     void tutorial;
     void participants;
     const legacyState = {
