@@ -9,6 +9,7 @@ import { isValidContestDefinition, isValidContestDemandRules } from '../../domai
 import { noipContestDefinition } from '../../../data/competitions/noip';
 import { cspContestDefinitions } from '../../../data/competitions/csp';
 import { createProvincialSelectionContestDefinition } from '../../../data/competitions/provincial-selection';
+import { noiContestDefinition, noiSummerCampContestDefinition } from '../../../data/competitions/noi';
 
 export type ContestCommandError =
   | { readonly code: 'invalid-command'; readonly message: string }
@@ -67,7 +68,7 @@ export const executeContestCommand = (
       typeof input.instance.problemSettingProjectId !== 'string') {
     return err({ code: 'invalid-command', message: 'contest.create-instance requires a definition ID, instance details, and occurredAt.' });
   }
-  const staticDefinition = [noipContestDefinition, ...cspContestDefinitions].find((item) => item.id === input.definitionId);
+  const staticDefinition = [noipContestDefinition, noiContestDefinition, noiSummerCampContestDefinition, ...cspContestDefinitions].find((item) => item.id === input.definitionId);
   const provinceId = input.definitionId.startsWith('provincial-selection-')
     ? input.definitionId.slice('provincial-selection-'.length)
     : null;
@@ -77,10 +78,10 @@ export const executeContestCommand = (
     return err({ code: 'invalid-command', message: `Contest definition "${input.definitionId}" is not registered.` });
   }
   const hasDemandRules = Object.hasOwn(input.instance, 'demandRules');
-  const requiresDemandRules = definition.id.startsWith('csp-') || definition.id.startsWith('provincial-selection-');
+  const requiresDemandRules = definition.id.startsWith('csp-') || definition.id.startsWith('provincial-selection-') || definition.id === 'noi' || definition.id === 'noi-summer-camp';
   if ((requiresDemandRules && (!hasDemandRules || !isValidContestDemandRules(input.instance.demandRules))) ||
       (!requiresDemandRules && hasDemandRules)) {
-    return err({ code: 'invalid-command', message: 'CSP and provincial-selection instances require an explicit valid demand forecast; other contest definitions do not accept overrides.' });
+    return err({ code: 'invalid-command', message: 'CSP, provincial-selection, NOI and NOI summer-camp instances require an explicit valid demand forecast; other contest definitions do not accept overrides.' });
   }
   return createContestInstance(state, definition, input.instance as unknown as ContestInstanceInput, input.occurredAt);
 };
