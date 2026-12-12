@@ -28,6 +28,7 @@ describe('getSeasonCalendar', () => {
       'provincial-selection',
       'ioi',
       'noi',
+      'noi-summer-camp',
     ]);
     expect(result.entries.find((entry) => entry.id === 'ioi')?.timeLabel).toBe('2028.06–08');
   });
