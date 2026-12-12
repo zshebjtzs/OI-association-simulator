@@ -858,9 +858,10 @@ describe('contest lifecycle', () => {
       void definitionId;
       return legacyRecord;
     });
-    const { finance, resources, ...legacyGameState } = executed;
+    const { finance, resources, tutorial, ...legacyGameState } = executed;
     void finance;
     void resources;
+    void tutorial;
     const legacySave = {
       schemaVersion: 5,
       savedAt: '2026-12-06T01:08:00.000Z',
