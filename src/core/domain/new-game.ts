@@ -4,6 +4,7 @@ import { createInitialFinanceState } from './finance/types';
 import { createInitialResourcesState } from './resources/types';
 import { createInitialTimeEngineState } from './time/types';
 import { createInitialEventState } from './event/types';
+import { createInitialTutorialState } from './tutorial/types';
 import { createInitialOrganizationState, type PersonnelMember } from './organization/types';
 import { isValidOrganizationState } from './organization/validation';
 import { createInitialCompetitionState } from './competition/problem-setting/types';
@@ -88,5 +89,6 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
     contests: createInitialContestState(),
     rng,
     events: createInitialEventState(),
+    tutorial: createInitialTutorialState(),
   });
 };
