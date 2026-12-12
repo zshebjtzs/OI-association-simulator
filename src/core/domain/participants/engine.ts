@@ -34,6 +34,7 @@ export interface RegisterParticipantInput {
   readonly id: string;
   readonly name: string;
   readonly schoolStage: SchoolStage;
+  readonly provinceId?: string | null;
 }
 
 export interface RecordCompetitionResultInput {
@@ -103,7 +104,9 @@ export const registerParticipant = (
   }
   if (!input || typeof input.id !== 'string' || input.id.trim().length === 0 ||
       typeof input.name !== 'string' || input.name.trim().length === 0 ||
-      !SCHOOL_STAGES.includes(input.schoolStage) || !isIsoTimestamp(occurredAt)) {
+      !SCHOOL_STAGES.includes(input.schoolStage) ||
+      (input.provinceId !== undefined && input.provinceId !== null && (typeof input.provinceId !== 'string' || !state.resources.regional.provinces.some((item) => item.id === input.provinceId && item.status === 'active'))) ||
+      !isIsoTimestamp(occurredAt)) {
     return err({ code: 'invalid-input', message: 'A participant requires a non-empty ID, name, valid school stage, and ISO timestamp.' });
   }
   const participantId = input.id.trim();
@@ -114,6 +117,7 @@ export const registerParticipant = (
     id: participantId,
     name: input.name.trim(),
     schoolStage: input.schoolStage,
+    provinceId: input.provinceId ?? null,
     registeredAt: occurredAt,
   };
   return ok({
@@ -122,6 +126,38 @@ export const registerParticipant = (
     participants: {
       ...state.participants,
       participants: [...state.participants.participants, participant],
+    },
+  });
+};
+
+export interface SetParticipantProvinceInput {
+  readonly participantId: string;
+  readonly provinceId: string | null;
+}
+
+export const setParticipantProvince = (
+  state: GameState,
+  input: SetParticipantProvinceInput,
+  occurredAt: string,
+): Result<GameState, ParticipantError> => {
+  if (state.timeline.phase !== 'free') return err({ code: 'time-not-free', message: '选手省份只能在自由经营阶段维护。' });
+  if (!input || typeof input.participantId !== 'string' || input.participantId.trim().length === 0 ||
+      (input.provinceId !== null && (typeof input.provinceId !== 'string' || input.provinceId.trim().length === 0)) ||
+      !isIsoTimestamp(occurredAt)) return err({ code: 'invalid-input', message: '选手省份更新参数无效。' });
+  const participant = state.participants.participants.find((item) => item.id === input.participantId.trim());
+  if (!participant) return err({ code: 'participant-not-found', message: '选手档案不存在。' });
+  if (input.provinceId !== null && !state.resources.regional.provinces.some((item) => item.id === input.provinceId && item.status === 'active')) {
+    return err({ code: 'invalid-input', message: '目标省级组织不存在或已停用。' });
+  }
+  if (Date.parse(occurredAt) < Date.parse(participant.registeredAt)) return err({ code: 'invalid-input', message: '省份更新时间不能早于选手档案创建时间。' });
+  return ok({
+    ...state,
+    meta: { ...state.meta, updatedAt: occurredAt },
+    participants: {
+      ...state.participants,
+      participants: state.participants.participants.map((item) =>
+        item.id === participant.id ? { ...item, provinceId: input.provinceId } : item,
+      ),
     },
   });
 };
@@ -227,7 +263,10 @@ export const recordCompetitionResult = (
       item.id === input.contestInstanceId && item.definitionId === input.competitionStage,
     )
     : undefined;
-  const seasonStartYear = cspContest?.seasonStartYear ?? getSeasonIdentity(state.time).startYear;
+  const provincialContest = input.competitionStage === 'provincial-selection'
+    ? state.contests.instances.find((item) => item.id === input.contestInstanceId && item.definitionId.startsWith('provincial-selection-'))
+    : undefined;
+  const seasonStartYear = cspContest?.seasonStartYear ?? provincialContest?.seasonStartYear ?? getSeasonIdentity(state.time).startYear;
   const eligibility = getParticipantEligibility(state, participant.id, input.competitionStage, seasonStartYear);
   if (!eligibility || eligibility.status === 'ineligible') {
     return err({ code: 'not-eligible', message: eligibility?.reason ?? 'The participant is not eligible for this competition.' });
@@ -256,8 +295,16 @@ export const recordCompetitionResult = (
       item.competitionStage === input.competitionStage,
     )
     : undefined;
+  const provincialRegistration = input.competitionStage === 'provincial-selection'
+    ? state.participants.provincialRegistrations.find((item) =>
+      item.participantId === participant.id && item.contestInstanceId === provincialContest?.id && item.seasonStartYear === seasonStartYear,
+    )
+    : undefined;
   if (isCspStage(input.competitionStage) && !stageRegistration) {
     return err({ code: 'not-registered', message: 'A CSP-J/S result can only be recorded for a participant registered in the corresponding group and stage.' });
+  }
+  if (input.competitionStage === 'provincial-selection' && !provincialRegistration) {
+    return err({ code: 'not-registered', message: '省选结果必须对应已登记的省选报名。' });
   }
   if (isCspStage(input.competitionStage)) {
     if (typeof input.contestInstanceId !== 'string' || input.contestInstanceId.trim().length === 0 ||
@@ -267,8 +314,17 @@ export const recordCompetitionResult = (
         Date.parse(occurredAt) < Date.parse(state.contests.reports.find((report) => report.id === cspContest.resultReportId)?.generatedAt ?? '')) {
       return err({ code: 'competition-not-reached', message: 'A CSP result can only be recorded after its matching contest instance has completed and produced a report.' });
     }
+  } else if (input.competitionStage === 'provincial-selection') {
+    const report = provincialContest?.resultReportId
+      ? state.contests.reports.find((item) => item.id === provincialContest.resultReportId)
+      : undefined;
+    if (typeof input.contestInstanceId !== 'string' || !provincialContest ||
+        (provincialContest.status !== 'completed' && provincialContest.status !== 'degraded') ||
+        !report || Date.parse(occurredAt) < Date.parse(report.generatedAt)) {
+      return err({ code: 'competition-not-reached', message: '省选结果只能在对应省选实例完成并生成赛后报告后录入。' });
+    }
   } else if (input.contestInstanceId !== undefined) {
-    return err({ code: 'invalid-result', message: 'Only CSP-J/S result records accept a contest instance binding in this workflow.' });
+    return err({ code: 'invalid-result', message: 'Only contest-backed result records accept a contest instance binding in this workflow.' });
   }
   if (stageRegistration && Date.parse(occurredAt) < Date.parse(stageRegistration.registeredAt)) {
     return err({ code: 'invalid-result', message: 'A competition result cannot predate the participant stage registration.' });
@@ -286,10 +342,71 @@ export const recordCompetitionResult = (
         schoolStageAtTime: participant.schoolStage,
         participationType: eligibility.status,
         outcome: input.outcome,
-        registrationId: stageRegistration?.id ?? null,
-        contestInstanceId: cspContest?.id ?? null,
+        registrationId: stageRegistration?.id ?? provincialRegistration?.id ?? null,
+        contestInstanceId: cspContest?.id ?? provincialContest?.id ?? null,
         recordedAt: occurredAt,
       }],
+    },
+  });
+};
+
+
+export interface RegisterParticipantForProvincialSelectionInput {
+  readonly id: string;
+  readonly participantId: string;
+  readonly contestInstanceId: string;
+}
+
+export const registerParticipantForProvincialSelection = (
+  state: GameState,
+  input: RegisterParticipantForProvincialSelectionInput,
+  occurredAt: string,
+): Result<GameState, ParticipantError> => {
+  if (state.timeline.phase !== 'free') return err({ code: 'time-not-free', message: '省选报名只能在自由经营阶段办理。' });
+  if (!input || typeof input.id !== 'string' || input.id.trim().length === 0 ||
+      typeof input.participantId !== 'string' || input.participantId.trim().length === 0 ||
+      typeof input.contestInstanceId !== 'string' || input.contestInstanceId.trim().length === 0 ||
+      !isIsoTimestamp(occurredAt)) return err({ code: 'invalid-input', message: '省选报名参数无效。' });
+  const participant = state.participants.participants.find((item) => item.id === input.participantId.trim());
+  if (!participant) return err({ code: 'participant-not-found', message: '选手档案不存在。' });
+  const contest = state.contests.instances.find((item) => item.id === input.contestInstanceId.trim() && item.definitionId.startsWith('provincial-selection-'));
+  if (!contest) return err({ code: 'contest-not-found', message: '对应省份的省选实例不存在。' });
+  const provinceId = contest.definitionId.slice('provincial-selection-'.length);
+  const province = state.resources.regional.provinces.find((item) => item.id === provinceId && item.status === 'active');
+  if (!province) return err({ code: 'contest-not-found', message: '省选所属省级组织不存在或已停用。' });
+  if (participant.provinceId !== province.id) return err({ code: 'not-eligible', message: '选手所属省份与目标省选实例不一致。' });
+  if (contest.status !== 'planned' ||
+      state.time.year * 12 + state.time.month >= contest.scheduledAt.year * 12 + contest.scheduledAt.month ||
+      Date.parse(occurredAt) >= Date.UTC(contest.scheduledAt.year, contest.scheduledAt.month - 1, 1)) {
+    return err({ code: 'contest-not-open', message: '省选报名在赛事月份开始前截止，且只对筹备中的实例开放。' });
+  }
+  const eligibility = getParticipantEligibility(state, participant.id, 'provincial-selection', contest.seasonStartYear);
+  if (!eligibility || eligibility.status === 'ineligible' || !eligibility.evidenceResultId) {
+    return err({ code: 'not-eligible', message: eligibility?.reason ?? '选手不具备该赛季省选资格。' });
+  }
+  if (state.participants.provincialRegistrations.some((item) =>
+    item.id === input.id.trim() ||
+    (item.participantId === participant.id && item.seasonStartYear === contest.seasonStartYear)
+  )) return err({ code: 'duplicate-registration', message: '该选手本赛季已经登记省选，或报名 ID 已被使用。' });
+  const registration = {
+    id: input.id.trim(),
+    participantId: participant.id,
+    contestInstanceId: contest.id,
+    competitionStage: 'provincial-selection' as const,
+    seasonStartYear: contest.seasonStartYear,
+    provinceId: province.id,
+    provinceName: province.name,
+    schoolStageAtRegistration: participant.schoolStage,
+    participationType: eligibility.status,
+    eligibilityEvidenceResultId: eligibility.evidenceResultId,
+    registeredAt: occurredAt,
+  };
+  return ok({
+    ...state,
+    meta: { ...state.meta, updatedAt: occurredAt },
+    participants: {
+      ...state.participants,
+      provincialRegistrations: [...state.participants.provincialRegistrations, registration],
     },
   });
 };
