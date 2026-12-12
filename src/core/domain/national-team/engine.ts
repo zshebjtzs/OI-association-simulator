@@ -51,7 +51,7 @@ export const createNationalTeamCycle = (
     return err({ code: 'noi-not-ready', message: '必须先完成同赛季 NOI 正式赛并生成赛后报告。' });
   }
   const report = state.contests.reports.find((item) => item.id === noi.resultReportId);
-  if (!report || report.contestInstanceId !== noi.id) {
+  if (!report || report.contestInstanceId !== noi.id || Date.parse(occurredAt) < Date.parse(report.generatedAt)) {
     return err({ code: 'noi-not-ready', message: 'NOI 正式赛缺少匹配的赛后报告。' });
   }
   if (state.nationalTeam.cycles.some((item) => item.seasonStartYear === noi.seasonStartYear || item.id === input.id.trim())) {
@@ -89,7 +89,10 @@ export const setNationalTrainingTeam = (
   }
   const cycle = state.nationalTeam.cycles.find((item) => item.id === input.cycleId.trim());
   if (!cycle) return err({ code: 'cycle-not-found', message: '国家队培养周期不存在。' });
-  if (cycle.trainingTeam.selectedAt !== null || cycle.winterCamp.status !== 'not-recorded') {
+  if (cycle.trainingTeam.selectedAt !== null || cycle.winterCamp.status !== 'not-recorded' ||
+      state.time.year > cycle.winterCamp.scheduledAt.year ||
+      (state.time.year === cycle.winterCamp.scheduledAt.year && state.time.month > 1) ||
+      state.time.year < cycle.seasonStartYear + 1 && state.time.year < cycle.seasonStartYear) {
     return err({ code: 'duplicate-record', message: '国家集训队名单已确认，或冬令营已经开始记录。' });
   }
   const members = input.participantIds.map((participantId) => {
@@ -173,6 +176,7 @@ export const completeNationalTraining = (
   const cycle = state.nationalTeam.cycles.find((item) => item.id === input.cycleId.trim());
   if (!cycle) return err({ code: 'cycle-not-found', message: '国家队培养周期不存在。' });
   if (cycle.winterCamp.status !== 'completed' || cycle.training.completedAt !== null ||
+      state.time.year !== cycle.seasonStartYear + 1 || state.time.month < 2 || state.time.month > 8 ||
       Date.parse(occurredAt) < Date.parse(cycle.winterCamp.recordedAt ?? '')) {
     return err({ code: 'stage-not-ready', message: '训练阶段必须在冬令营完成后记录，且不能重复完成。' });
   }
@@ -199,6 +203,7 @@ export const selectNationalTeam = (
   const cycle = state.nationalTeam.cycles.find((item) => item.id === input.cycleId.trim());
   if (!cycle) return err({ code: 'cycle-not-found', message: '国家队培养周期不存在。' });
   if (cycle.training.completedAt === null || cycle.nationalTeam.selectedAt !== null ||
+      state.time.year !== cycle.seasonStartYear + 1 || state.time.month < 2 || state.time.month > 8 ||
       Date.parse(occurredAt) < Date.parse(cycle.training.completedAt)) {
     return err({ code: 'stage-not-ready', message: '国家队选拔必须在训练阶段完成后进行，且不能重复选拔。' });
   }
