@@ -229,6 +229,14 @@ export const createContestInstance = (
     return err({ code: 'duplicate-instance', message: 'A contest instance already exists for this ID or definition and season.' });
   }
 
+  if (definition.id === 'noi-summer-camp' && !state.contests.instances.some((instance) =>
+    instance.definitionId === 'noi' &&
+    instance.seasonStartYear === input.seasonStartYear &&
+    instance.problemSettingProjectId === input.problemSettingProjectId,
+  )) {
+    return err({ code: 'problem-setting-mismatch', message: 'The NOI summer camp must be paired with the same-season NOI instance and shared problem-setting project.' });
+  }
+
   const project = state.competition.problemSettingProjects.find(
     (item) => item.id === input.problemSettingProjectId.trim(),
   );
