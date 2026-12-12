@@ -24,6 +24,7 @@ const equipmentReliability = ref(90);
 const selectedContestId = ref('');
 const selectedSiteId = ref('');
 const allocatedCapacity = ref(100);
+const expectedParticipants = ref(80);
 const assignmentRole = ref<'primary' | 'additional'>('primary');
 const feedback = ref('');
 const error = ref(false);
@@ -36,6 +37,7 @@ const stages: readonly { value: RegionalContestStage; label: string }[] = [
 const plannedContests = computed(() => props.game.contests.instances.filter((item) => item.status === 'planned' && ['noip', 'csp-j-preliminary', 'csp-s-preliminary', 'csp-j-semifinal', 'csp-s-semifinal'].includes(item.definitionId)));
 const selectedContest = computed(() => plannedContests.value.find((item) => item.id === selectedContestId.value) ?? plannedContests.value[0] ?? null);
 watch(plannedContests, (items) => { if (!items.some((item) => item.id === selectedContestId.value)) selectedContestId.value = items[0]?.id ?? ''; }, { immediate: true });
+watch(selectedContest, (contest) => { expectedParticipants.value = contest?.definitionSnapshot.demandRules.expectedParticipants ?? 0; }, { immediate: true });
 const availableSites = computed(() => props.game.resources.regional.examSites.filter((site) => site.status === 'active' && site.supportedStages.includes(
   selectedContest.value?.definitionId === 'noip' ? 'noip' :
     selectedContest.value?.definitionId.endsWith('preliminary') ? 'csp-preliminary' : 'csp-semifinal',
@@ -82,7 +84,7 @@ function assignSite(): void {
   commitCommand({
     type: 'regional.assign-site', assignmentId: `site-assignment:${selectedContest.value.id}:${selectedSiteId.value}`,
     contestInstanceId: selectedContest.value.id, examSiteId: selectedSiteId.value,
-    allocatedCapacity: allocatedCapacity.value, role: assignmentRole.value,
+    expectedParticipants: expectedParticipants.value, allocatedCapacity: allocatedCapacity.value, role: assignmentRole.value,
     occurredAt: new Date().toISOString(),
   }, '考点已分配至赛事。');
 }
@@ -159,15 +161,16 @@ function toggleSite(siteIdValue: string): void {
       <div class="panel-heading"><div><span class="eyebrow">CONTEST SITE ALLOCATION</span><h2>赛事考点分配</h2></div><span class="index">{{ assignmentRows.length }} 条分配 · {{ networkOverview.unassignedPlannedContests.length }} 场待完善</span></div>
       <div v-if="plannedContests.length" class="allocation-form">
         <label>待筹备赛事<select v-model="selectedContestId"><option v-for="contest in plannedContests" :key="contest.id" :value="contest.id">{{ contest.definitionSnapshot.name }} · {{ contest.scheduledAt.year }} 年 {{ contest.scheduledAt.month }} 月</option></select></label>
-        <div v-if="selectedContest && plan" class="plan-status"><strong>需求容量：{{ plan.requiredCapacity }} 机位</strong><span>已分配：{{ plan.allocatedCapacity }} 机位</span><span>{{ plan.sufficient ? '容量与省级主考点规则已满足' : plan.reasons.join('；') }}</span></div>
-        <div class="two"><label>可用考点<select v-model="selectedSiteId"><option value="" disabled>选择考点</option><option v-for="site in availableSites" :key="site.id" :value="site.id">{{ game.resources.regional.provinces.find((item) => item.id === site.provinceId)?.name }} · {{ site.cityName }} · {{ site.hostSchoolName }}（{{ site.operationalCapacity }}）</option></select></label><label>分配机位<input v-model.number="allocatedCapacity" type="number" min="1" step="1" /></label></div>
+        <div v-if="selectedContest && plan" class="plan-status"><strong>地区预计人数：{{ plan.expectedParticipants }} / {{ plan.requiredParticipants }}</strong><span>机位容量：{{ plan.allocatedCapacity }} / {{ plan.requiredCapacity }}</span><span>{{ plan.sufficient ? '容量与省级主考点规则已满足' : plan.reasons.join('；') }}</span></div>
+        <div class="two"><label>可用考点<select v-model="selectedSiteId"><option value="" disabled>选择考点</option><option v-for="site in availableSites" :key="site.id" :value="site.id">{{ game.resources.regional.provinces.find((item) => item.id === site.provinceId)?.name }} · {{ site.cityName }} · {{ site.hostSchoolName }}（{{ site.operationalCapacity }}）</option></select></label><label>地区预计参赛人数<input v-model.number="expectedParticipants" type="number" min="0" step="1" /></label>
+        <label>分配机位<input v-model.number="allocatedCapacity" type="number" min="1" step="1" /></label></div>
         <label>考点角色<select v-model="assignmentRole"><option value="primary">主考点</option><option value="additional">附加考点</option></select></label>
-        <button class="primary" :disabled="!selectedContest || !selectedSiteId || allocatedCapacity <= 0" @click="assignSite">分配考点</button>
+        <button class="primary" :disabled="!selectedContest || !selectedSiteId || allocatedCapacity <= 0 || expectedParticipants < 0 || expectedParticipants > allocatedCapacity" @click="assignSite">分配考点</button>
       </div>
       <p v-else class="empty">当前没有待分配考点的 CSP-J/S 或 NOIP 筹备实例。</p>
       <div v-if="assignmentRows.length" class="assignment-list">
         <div v-for="assignment in assignmentRows" :key="assignment.id" class="assignment-row">
-          <div><strong>{{ assignment.contestName }}</strong><small>{{ assignment.provinceName }} · {{ assignment.cityName }} · {{ assignment.hostSchoolName }}</small><small>{{ assignment.role === 'primary' ? '主考点' : '附加考点' }} · {{ assignment.allocatedCapacity }} 机位</small></div>
+          <div><strong>{{ assignment.contestName }}</strong><small>{{ assignment.provinceName }} · {{ assignment.cityName }} · {{ assignment.hostSchoolName }}</small><small>{{ assignment.role === 'primary' ? '主考点' : '附加考点' }} · 预计 {{ assignment.expectedParticipants }} 人 · {{ assignment.allocatedCapacity }} 机位</small></div>
           <button v-if="game.contests.instances.find((item) => item.id === assignment.contestInstanceId)?.status === 'planned'" class="secondary" @click="removeAssignment(assignment.contestInstanceId, assignment.examSiteId)">移除分配</button>
           <span v-else class="status locked">历史快照</span>
         </div>
