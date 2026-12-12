@@ -769,6 +769,7 @@ describe('contest lifecycle', () => {
     void tutorial;
     void participants;
     void nationalTeam;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: executed.organization.personnel },
@@ -1316,7 +1317,7 @@ describe('contest lifecycle', () => {
       void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot };
     });
-    const { tutorial, participants, ...scheduledWithoutTutorial } = scheduled;
+    const { tutorial, participants, nationalTeam, ...scheduledWithoutTutorial } = scheduled;
     void tutorial;
     void participants;
     const migrated = deserializeSaveFile(JSON.stringify({
@@ -1354,7 +1355,7 @@ describe('contest lifecycle', () => {
     void maintenanceAssessments;
     void regional;
     const legacyPools = pools.map(({ monthlyMaintenanceCostPerUnit, ...pool }) => { void monthlyMaintenanceCostPerUnit; return pool; });
-    const { tutorial, participants, ...executedWithoutTutorial } = executed;
+    const { tutorial, participants, nationalTeam, ...executedWithoutTutorial } = executed;
     void tutorial;
     void participants;
     const migrated = deserializeSaveFile(JSON.stringify({
