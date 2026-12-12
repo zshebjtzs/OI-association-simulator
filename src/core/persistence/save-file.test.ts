@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../domain/new-game';
+import { executeRegionalCommand } from '../application/commands/regional-command';
 import { nextUint32 } from '../domain/shared/rng';
 import { MemorySaveRepository } from './memory-save-repository';
 import { completeOnboardingStep, dismissOnboarding, startOnboarding } from '../domain/tutorial/commands';
@@ -156,13 +157,62 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.events).toEqual({
       instances: [],
       activeEventId: null,
       processedTriggerKeys: [],
     });
     expect(migrated.value.gameState.tutorial).toEqual({ onboardingStatus: 'dismissed', completedStepIds: [] });
+  });
+
+
+  it('migrates v29 site archives into unassessed operation profiles without inventing cooperation history', () => {
+    let state = createState();
+    const province = executeRegionalCommand(state, {
+      type: 'regional.create-province', id: 'legacy-province', name: '历史省份',
+      commissionerName: '历史省特派员', occurredAt: '2026-12-06T00:01:00.000Z',
+    });
+    expect(province.ok).toBe(true);
+    if (!province.ok) return;
+    const site = executeRegionalCommand(province.value, {
+      type: 'regional.create-site', id: 'legacy-site', provinceId: 'legacy-province',
+      cityId: 'legacy-city', cityName: '历史城市', hostSchoolName: '历史承办学校',
+      supportedStages: ['noip'], operationalCapacity: 120, networkReliability: 90,
+      equipmentReliability: 88, occurredAt: '2026-12-06T00:02:00.000Z',
+    });
+    expect(site.ok).toBe(true);
+    if (!site.ok) return;
+    state = site.value;
+    const { siteOperations, partnerships, operationHistory, ...legacyRegionalBase } = state.resources.regional;
+    void siteOperations;
+    void partnerships;
+    void operationHistory;
+    const legacyRegional = {
+      ...legacyRegionalBase,
+      contestAssignments: legacyRegionalBase.contestAssignments.map((assignment) => {
+        const { siteAvailableCapacitySnapshot, siteOperationalConditionSnapshot, staffingReadinessSnapshot, partnershipStatusSnapshot, ...legacyAssignment } = assignment;
+        void siteAvailableCapacitySnapshot;
+        void siteOperationalConditionSnapshot;
+        void staffingReadinessSnapshot;
+        void partnershipStatusSnapshot;
+        return legacyAssignment;
+      }),
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 29,
+      savedAt: '2026-12-06T00:03:00.000Z',
+      gameState: { ...state, resources: { ...state.resources, regional: legacyRegional } },
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(30);
+    expect(migrated.value.gameState.resources.regional.siteOperations).toEqual([{
+      siteId: 'legacy-site', condition: 'unassessed', availableCapacity: 120,
+      staffingReadiness: 'unknown', note: '', updatedAt: '2026-12-06T00:02:00.000Z',
+    }]);
+    expect(migrated.value.gameState.resources.regional.partnerships).toEqual([]);
+    expect(migrated.value.gameState.resources.regional.operationHistory).toEqual([]);
   });
 
   it('migrates version twenty-six saves with an empty regional network and no invented sites', () => {
@@ -186,11 +236,9 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.resources.regional).toEqual({
-      provinces: [],
-      examSites: [],
-      contestAssignments: [],
+      provinces: [], examSites: [], contestAssignments: [], siteOperations: [], partnerships: [], operationHistory: [],
     });
   });
 
@@ -206,7 +254,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.participants).toEqual({ participants: [], results: [], registrations: [], stageRegistrations: [], provincialRegistrations: [] });
   });
 
@@ -227,7 +275,7 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.participants).toMatchObject({
       registrations: [],
       stageRegistrations: [],
@@ -267,7 +315,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.participants.stageRegistrations).toEqual([]);
     expect(migrated.value.gameState.participants.results).toMatchObject([{ id: 'legacy-csp-result', registrationId: null, contestInstanceId: null }]);
   });
@@ -303,7 +351,7 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacy));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.participants.results).toMatchObject([
       { id: 'legacy-result', registrationId: null, contestInstanceId: null },
     ]);
@@ -323,7 +371,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.tutorial).toEqual({
       onboardingStatus: 'dismissed',
       completedStepIds: [],
@@ -348,7 +396,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.timeline).toEqual({
       phase: 'free',
       scheduledTasks: [],
@@ -379,7 +427,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.organization).toEqual({ personnel: [], personnelServiceProfiles: [], personnelAvailabilityOverrides: [], personnelContestRoleProfiles: [], experienceUnits: 0, experienceHistory: [], externalRecognitionHistory: [], cooperationOpportunities: [], partnerships: [] });
     expect(migrated.value.gameState.competition).toEqual({ problemSettingProjects: [] });
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
@@ -407,7 +455,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
 
@@ -433,7 +481,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
@@ -462,7 +510,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
     expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
@@ -489,7 +537,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.finance).toEqual({ openingBalance: 0, transactions: [] });
   });
 
@@ -531,7 +579,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
     expect(migrated.value.gameState.organization.partnerships).toEqual([]);
   });
@@ -556,7 +604,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
     expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
   });
@@ -577,7 +625,7 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify({ schemaVersion: 16, savedAt: '2026-12-06T01:00:00.000Z', gameState: legacyState }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
 
@@ -602,7 +650,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.resources.pools[0]).toMatchObject({ id: 'legacy-venue', monthlyMaintenanceCostPerUnit: 0 });
     expect(migrated.value.gameState.resources.maintenanceAssessments).toEqual([]);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
@@ -610,8 +658,10 @@ describe('versioned save file', () => {
 
   it('migrates version twenty-seven saves without inferring participant provinces or provincial registrations', () => {
     const base = createState();
+    const legacyRegional = { provinces: [], examSites: [], contestAssignments: [] };
     const legacyState = {
       ...((({ nationalTeam: _nationalTeam, ...legacyState }) => { void _nationalTeam; return legacyState; })(base)),
+      resources: { ...base.resources, regional: legacyRegional },
       participants: {
         participants: [{
           id: 'legacy-participant',
@@ -631,7 +681,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.participants).toMatchObject({
       participants: [{ id: 'legacy-participant', provinceId: null }],
       provincialRegistrations: [],
@@ -640,7 +690,8 @@ describe('versioned save file', () => {
 
 
   it('migrates version twenty-eight saves by adding an empty national-team workflow without inventing history', () => {
-    const legacyState = { ...createState() } as Record<string, unknown>;
+    const base = createState();
+    const legacyState = { ...base, resources: { ...base.resources, regional: { provinces: [], examSites: [], contestAssignments: [] } } } as Record<string, unknown>;
     delete legacyState.nationalTeam;
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 28,
@@ -649,7 +700,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.schemaVersion).toBe(30);
     expect(migrated.value.gameState.nationalTeam).toEqual({ cycles: [] });
   });
 

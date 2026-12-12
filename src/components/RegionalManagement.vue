@@ -27,6 +27,7 @@ const allocatedCapacity = ref(100);
 const expectedParticipants = ref(80);
 const assignmentRole = ref<'primary' | 'additional'>('primary');
 const provinceDrafts = ref<Record<string, { name: string; commissionerName: string }>>({});
+const operationDrafts = ref<Record<string, { condition: 'unassessed' | 'ready' | 'restricted' | 'suspended'; availableCapacity: number; staffingReadiness: 'unknown' | 'adequate' | 'shortfall'; note: string }>>({});
 const feedback = ref('');
 const error = ref(false);
 
@@ -51,10 +52,14 @@ const availableSites = computed(() => {
   const requiredProvinceId = definitionId.startsWith('provincial-selection-')
     ? definitionId.slice('provincial-selection-'.length)
     : null;
-  return props.game.resources.regional.examSites.filter((site) =>
-    site.status === 'active' && site.supportedStages.includes(stage) &&
-    (requiredProvinceId === null || site.provinceId === requiredProvinceId),
-  );
+  return props.game.resources.regional.examSites.filter((site) => {
+    const operations = props.game.resources.regional.siteOperations.find((item) => item.siteId === site.id);
+    const partnership = props.game.resources.regional.partnerships.find((item) => item.siteId === site.id);
+    return site.status === 'active' && site.supportedStages.includes(stage) &&
+      operations?.condition !== 'suspended' && operations?.staffingReadiness !== 'shortfall' &&
+      partnership?.status !== 'paused' &&
+      (requiredProvinceId === null || site.provinceId === requiredProvinceId);
+  });
 });
 watch(availableSites, (items) => { if (!items.some((item) => item.id === selectedSiteId.value)) selectedSiteId.value = items[0]?.id ?? ''; }, { immediate: true });
 const networkOverview = computed(() => getRegionalNetworkOverview(props.game));
@@ -135,6 +140,40 @@ function removeAssignment(contestInstanceId: string, examSiteId: string): void {
   }, '赛事考点分配已移除。');
 }
 
+
+function getOperationDraft(site: { id: string; operationalCapacity: number }) {
+  if (!operationDrafts.value[site.id]) {
+    const current = props.game.resources.regional.siteOperations.find((item) => item.siteId === site.id);
+    operationDrafts.value[site.id] = {
+      condition: current?.condition ?? 'unassessed',
+      availableCapacity: current?.availableCapacity ?? site.operationalCapacity,
+      staffingReadiness: current?.staffingReadiness ?? 'unknown',
+      note: current?.note ?? '',
+    };
+  }
+  return operationDrafts.value[site.id]!;
+}
+
+function saveSiteOperations(siteIdValue: string): void {
+  const draft = operationDrafts.value[siteIdValue];
+  if (!draft) return;
+  commitCommand({
+    type: 'regional.update-site-operations', siteId: siteIdValue, condition: draft.condition,
+    availableCapacity: draft.availableCapacity, staffingReadiness: draft.staffingReadiness,
+    note: draft.note, occurredAt: new Date().toISOString(),
+  }, '考点运营状态已更新，变更已写入运营记录。');
+}
+
+function togglePartnership(siteIdValue: string): void {
+  const current = props.game.resources.regional.partnerships.find((item) => item.siteId === siteIdValue);
+  const status = current?.status === 'active' ? 'paused' : 'active';
+  const note = !current ? '建立正式合作关系。' : status === 'paused' ? '暂停正式合作关系。' : '恢复正式合作关系。';
+  commitCommand({
+    type: 'regional.update-site-partnership', siteId: siteIdValue, status, note,
+    occurredAt: new Date().toISOString(),
+  }, !current ? '已建立正式合作关系。' : status === 'paused' ? '合作关系已暂停。' : '合作关系已恢复。');
+}
+
 function toggleSite(siteIdValue: string): void {
   const site = props.game.resources.regional.examSites.find((item) => item.id === siteIdValue);
   if (!site) return;
@@ -151,7 +190,7 @@ function toggleSite(siteIdValue: string): void {
   <section class="regional-workspace">
     <header class="heading">
       <div><span class="eyebrow">PROVINCIAL ORGANIZATION / EXAM SITE NETWORK</span><h1>省级组织与考点网络</h1><p>建立省级组织、维护长期合作考点，并为具体赛事实例分配机位容量。</p></div>
-      <span class="schema">SAVE V27</span>
+      <span class="schema">SAVE V30</span>
     </header>
 
     <p v-if="feedback" :class="['feedback', { error }]">{{ feedback }}</p>
@@ -182,8 +221,8 @@ function toggleSite(siteIdValue: string): void {
     <article class="panel">
       <div class="panel-heading"><div><span class="eyebrow">PROVINCIAL NETWORK</span><h2>省级组织与考点档案</h2></div><span class="index">{{ game.resources.regional.provinces.length }} 个省级单位</span></div>
       <div v-if="game.resources.regional.provinces.length" class="province-list">
-        <section v-for="province in game.resources.regional.provinces" :key="province.id" class="province">
-          <div class="province-head"><div><strong>{{ province.name }}</strong><small>{{ province.id }} · 省特派员：{{ province.commissionerName }}</small></div><span :class="['status', province.status]">{{ province.status === 'active' ? '运行中' : '已停用' }}</span></div>
+        <section v-for="province in networkOverview.provinces" :key="province.id" class="province">
+          <div class="province-head"><div><strong>{{ province.name }}</strong><small>{{ province.id }} · 省特派员：{{ province.commissionerName }}</small><small>已承办 {{ province.experience.hostedContests }} 场 · 完成 {{ province.experience.successfulContests }} 场 · 降级 {{ province.experience.degradedContests }} 场 · 多考点协调 {{ province.experience.multiSiteCoordination }} 次 · 有人员排班 {{ province.experience.staffedContests }} 场</small></div><span :class="['status', province.status]">{{ province.status === 'active' ? '运行中' : '已停用' }}</span></div>
           <div class="province-edit">
             <label>省级组织名称<input v-model="getProvinceDraft(province).name" /></label>
             <label>省特派员<input v-model="getProvinceDraft(province).commissionerName" /></label>
@@ -192,8 +231,23 @@ function toggleSite(siteIdValue: string): void {
           </div>
           <div v-if="game.resources.regional.examSites.some((site) => site.provinceId === province.id)" class="site-list">
             <div v-for="site in game.resources.regional.examSites.filter((item) => item.provinceId === province.id)" :key="site.id" class="site-row">
-              <div><strong>{{ site.cityName }} · {{ site.hostSchoolName }}</strong><small>{{ site.cityId }} · {{ site.operationalCapacity }} 机位 · {{ site.supportedStages.map(formatStage).join(' / ') }}</small><small>网络 {{ site.networkReliability }}/100 · 设备 {{ site.equipmentReliability }}/100</small></div>
-              <button class="secondary" @click="toggleSite(site.id)">{{ site.status === 'active' ? '停用考点' : '恢复考点' }}</button>
+              <div class="site-main">
+                <strong>{{ site.cityName }} · {{ site.hostSchoolName }}</strong>
+                <small>{{ site.cityId }} · 申报 {{ site.operationalCapacity }} 机位 · {{ site.supportedStages.map(formatStage).join(' / ') }}</small>
+                <small>网络 {{ site.networkReliability }}/100 · 设备 {{ site.equipmentReliability }}/100</small>
+                <small>运营：{{ getOperationDraft(site).condition }} · 可用 {{ getOperationDraft(site).availableCapacity }} 机位 · 考务：{{ getOperationDraft(site).staffingReadiness }} · 合作：{{ game.resources.regional.partnerships.find((item) => item.siteId === site.id)?.status ?? '未建立' }}</small>
+              </div>
+              <div class="site-controls">
+                <label>运营状态<select v-model="getOperationDraft(site).condition"><option value="unassessed">未评估</option><option value="ready">正常</option><option value="restricted">受限</option><option value="suspended">暂停承办</option></select></label>
+                <label>当前可用机位<input v-model.number="getOperationDraft(site).availableCapacity" type="number" min="0" :max="site.operationalCapacity" /></label>
+                <label>考务保障<select v-model="getOperationDraft(site).staffingReadiness"><option value="unknown">未评估</option><option value="adequate">满足</option><option value="shortfall">存在缺口</option></select></label>
+                <label>运营记录备注<input v-model="getOperationDraft(site).note" maxlength="240" placeholder="检查、维护或保障说明" /></label>
+                <div class="flex-actions">
+                  <button class="secondary" @click="saveSiteOperations(site.id)">保存运营状态</button>
+                  <button class="secondary" @click="togglePartnership(site.id)">{{ game.resources.regional.partnerships.find((item) => item.siteId === site.id)?.status === 'active' ? '暂停合作' : game.resources.regional.partnerships.find((item) => item.siteId === site.id)?.status === 'paused' ? '恢复合作' : '建立合作' }}</button>
+                  <button class="secondary" @click="toggleSite(site.id)">{{ site.status === 'active' ? '停用考点' : '恢复考点' }}</button>
+                </div>
+              </div>
             </div>
           </div>
           <p v-else class="empty">尚未登记承办考点。</p>
@@ -222,10 +276,23 @@ function toggleSite(siteIdValue: string): void {
       </div>
       <p v-else class="empty">赛事创建后，在这里为对应赛季实例分配一个或多个考点。CSP-J/S 两组可共享考点档案，但容量分配彼此独立。</p>
     </article>
-    <p class="footnote">可靠性字段当前作为长期考点档案与赛后追溯信息保存，不直接换算为事故概率或质量分数。考点分配容量按赛事计划月份占用，防止同一考点被重复超额承诺。</p>
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">REGIONAL OPERATION LOG</span><h2>近期运营与合作记录</h2></div><span class="index">{{ networkOverview.operationHistory.length }} 条记录</span></div>
+      <div v-if="networkOverview.operationHistory.length" class="assignment-list">
+        <div v-for="record in networkOverview.operationHistory" :key="record.id" class="assignment-row">
+          <div><strong>{{ game.resources.regional.examSites.find((site) => site.id === record.siteId)?.hostSchoolName ?? record.siteId }} · {{ record.kind === 'operations-updated' ? '运营状态更新' : record.kind === 'partnership-started' ? '建立合作' : record.kind === 'partnership-paused' ? '暂停合作' : '恢复合作' }}</strong><small>{{ record.occurredAt }} · 可用机位 {{ record.availableCapacity }} · {{ record.note || '无备注' }}</small></div>
+          <span class="status locked">{{ record.previousCondition ?? '—' }} → {{ record.nextCondition ?? '—' }}</span>
+        </div>
+      </div>
+      <p v-else class="empty">尚无运营或合作变更记录。首次评估、维护和合作变更会从发生时开始留档。</p>
+    </article>
+    <p class="footnote">申报机位与当前可用机位分别管理。运营状态、考务保障和正式合作关系会在赛事分配时冻结快照；未建立合作或未评估保障不会被伪装成既有能力。省级经验仅统计真实完成的赛事、跨考点协调和人员排班记录，不折算为单一等级。</p>
   </section>
 </template>
 
 <style scoped>
-.regional-workspace{display:grid;gap:22px}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:4px}.heading h1{margin:8px 0;font-size:28px}.heading p{margin:0;color:var(--muted,#8b96a8)}.eyebrow{font-size:10px;letter-spacing:.14em;color:var(--accent,#62c9d8);font-weight:700}.schema,.index{font-size:11px;color:var(--muted,#8b96a8);white-space:nowrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.panel{background:var(--panel,#111b2a);border:1px solid var(--line,#263449);border-radius:14px;padding:20px}.panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.panel-heading h2{margin:6px 0 0;font-size:18px}.panel label{display:grid;gap:7px;margin:12px 0;font-size:12px;color:var(--muted,#aab5c4)}.panel input,.panel select{width:100%;box-sizing:border-box;background:var(--surface,#0b1422);color:var(--text,#edf2f8);border:1px solid var(--line,#2a3a50);border-radius:8px;padding:10px;font:inherit}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.checks{display:flex;flex-wrap:wrap;gap:12px}.checks label{display:flex;align-items:center;gap:6px;margin:0}.checks input{width:auto}.primary,.secondary{border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}.primary{background:var(--accent,#62c9d8);color:#07131c;border:0;font-weight:700;margin-top:8px}.primary:disabled{opacity:.4;cursor:not-allowed}.secondary{background:transparent;border:1px solid var(--line,#34465e);color:var(--text,#edf2f8);white-space:nowrap}.province-list,.site-list,.assignment-list{display:grid;gap:12px}.province{border-top:1px solid var(--line,#263449);padding-top:14px}.province-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 14px}.province-edit label{margin:0}.province-edit button{align-self:end}.province-head,.site-row,.assignment-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.province-head strong,.site-row strong,.assignment-row strong{display:block}.province-head small,.site-row small,.assignment-row small{display:block;color:var(--muted,#8b96a8);font-size:11px;margin-top:4px}.site-list{padding:12px 0 0 16px}.site-row,.assignment-row{padding:10px 0;border-top:1px solid var(--line,#263449)}.status{font-size:11px;color:#72d5ad}.status.inactive,.status.suspended{color:#e2a66b}.status.locked{color:var(--muted,#8b96a8)}.empty{color:var(--muted,#8b96a8);font-size:12px}.allocation-form{display:grid;gap:10px}.plan-status{display:grid;gap:5px;padding:12px;border-radius:8px;background:var(--surface,#0b1422);font-size:12px}.plan-status span{color:var(--muted,#aab5c4)}.feedback{padding:10px 12px;border-radius:8px;background:#15382f;color:#8be0ba;font-size:12px}.feedback.error{background:#3b2225;color:#ffb4b4}.footnote{color:var(--muted,#8b96a8);font-size:11px;line-height:1.7}@media(max-width:850px){.grid{grid-template-columns:1fr}.heading{display:block}.two{grid-template-columns:1fr}}
+.regional-workspace{display:grid;gap:22px}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:4px}.heading h1{margin:8px 0;font-size:28px}.heading p{margin:0;color:var(--muted,#8b96a8)}.eyebrow{font-size:10px;letter-spacing:.14em;color:var(--accent,#62c9d8);font-weight:700}.schema,.index{font-size:11px;color:var(--muted,#8b96a8);white-space:nowrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.panel{background:var(--panel,#111b2a);border:1px solid var(--line,#263449);border-radius:14px;padding:20px}.panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.panel-heading h2{margin:6px 0 0;font-size:18px}.panel label{display:grid;gap:7px;margin:12px 0;font-size:12px;color:var(--muted,#aab5c4)}.panel input,.panel select{width:100%;box-sizing:border-box;background:var(--surface,#0b1422);color:var(--text,#edf2f8);border:1px solid var(--line,#2a3a50);border-radius:8px;padding:10px;font:inherit}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.checks{display:flex;flex-wrap:wrap;gap:12px}.checks label{display:flex;align-items:center;gap:6px;margin:0}.checks input{width:auto}.primary,.secondary{border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}.primary{background:var(--accent,#62c9d8);color:#07131c;border:0;font-weight:700;margin-top:8px}.primary:disabled{opacity:.4;cursor:not-allowed}.secondary{background:transparent;border:1px solid var(--line,#34465e);color:var(--text,#edf2f8);white-space:nowrap}.province-list,.site-list,.assignment-list{display:grid;gap:12px}.province{border-top:1px solid var(--line,#263449);padding-top:14px}.province-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 14px}.province-edit label{margin:0}.province-edit button{align-self:end}.province-head,.site-row,.assignment-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.province-head strong,.site-row strong,.assignment-row strong{display:block}.province-head small,.site-row small,.assignment-row small{display:block;color:var(--muted,#8b96a8);font-size:11px;margin-top:4px}.site-list{padding:12px 0 0 16px}.site-row,.assignment-row{padding:12px 0;border-top:1px solid var(--line,#263449)}
+.site-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(260px,1.2fr);align-items:start}
+.site-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
+.site-controls label{margin:4px 0}.flex-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:end}.flex-actions button{font-size:11px;padding:7px 9px}.status{font-size:11px;color:#72d5ad}.status.inactive,.status.suspended{color:#e2a66b}.status.locked{color:var(--muted,#8b96a8)}.empty{color:var(--muted,#8b96a8);font-size:12px}.allocation-form{display:grid;gap:10px}.plan-status{display:grid;gap:5px;padding:12px;border-radius:8px;background:var(--surface,#0b1422);font-size:12px}.plan-status span{color:var(--muted,#aab5c4)}.feedback{padding:10px 12px;border-radius:8px;background:#15382f;color:#8be0ba;font-size:12px}.feedback.error{background:#3b2225;color:#ffb4b4}.footnote{color:var(--muted,#8b96a8);font-size:11px;line-height:1.7}@media(max-width:850px){.grid{grid-template-columns:1fr}.heading{display:block}.two{grid-template-columns:1fr}.site-row{grid-template-columns:1fr}.site-controls{grid-template-columns:1fr 1fr}}
 </style>

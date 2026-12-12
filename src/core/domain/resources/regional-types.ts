@@ -5,6 +5,38 @@ export type RegionalContestStage = (typeof REGIONAL_CONTEST_STAGES)[number];
 export type RegionalUnitStatus = 'active' | 'inactive';
 export type ExamSiteStatus = 'active' | 'suspended';
 export type ExamSiteRole = 'primary' | 'additional';
+export type SiteOperationalCondition = 'unassessed' | 'ready' | 'restricted' | 'suspended';
+export type SiteStaffingReadiness = 'unknown' | 'adequate' | 'shortfall';
+export type SitePartnershipStatus = 'active' | 'paused';
+
+export interface ExamSiteOperations {
+  readonly siteId: string;
+  readonly condition: SiteOperationalCondition;
+  readonly availableCapacity: number;
+  readonly staffingReadiness: SiteStaffingReadiness;
+  readonly note: string;
+  readonly updatedAt: string;
+}
+
+export interface ExamSitePartnership {
+  readonly id: string;
+  readonly siteId: string;
+  readonly status: SitePartnershipStatus;
+  readonly establishedAt: string;
+  readonly updatedAt: string;
+}
+
+export interface RegionalOperationRecord {
+  readonly id: string;
+  readonly siteId: string;
+  readonly provinceId: string;
+  readonly kind: 'operations-updated' | 'partnership-started' | 'partnership-paused' | 'partnership-restored';
+  readonly previousCondition: SiteOperationalCondition | null;
+  readonly nextCondition: SiteOperationalCondition | null;
+  readonly availableCapacity: number;
+  readonly note: string;
+  readonly occurredAt: string;
+}
 
 export interface ProvincialOrganization {
   readonly id: string;
@@ -46,6 +78,10 @@ export interface ContestSiteAssignment {
   readonly siteCapacitySnapshot: number;
   readonly networkReliabilitySnapshot: number;
   readonly equipmentReliabilitySnapshot: number;
+  readonly siteAvailableCapacitySnapshot: number;
+  readonly siteOperationalConditionSnapshot: SiteOperationalCondition;
+  readonly staffingReadinessSnapshot: SiteStaffingReadiness;
+  readonly partnershipStatusSnapshot: SitePartnershipStatus | 'unconfirmed';
   readonly role: ExamSiteRole;
   readonly assignedAt: string;
 }
@@ -54,12 +90,18 @@ export interface RegionalNetworkState {
   readonly provinces: readonly ProvincialOrganization[];
   readonly examSites: readonly ExamSite[];
   readonly contestAssignments: readonly ContestSiteAssignment[];
+  readonly siteOperations: readonly ExamSiteOperations[];
+  readonly partnerships: readonly ExamSitePartnership[];
+  readonly operationHistory: readonly RegionalOperationRecord[];
 }
 
 export const createInitialRegionalNetworkState = (): RegionalNetworkState => ({
   provinces: [],
   examSites: [],
   contestAssignments: [],
+  siteOperations: [],
+  partnerships: [],
+  operationHistory: [],
 });
 
 export const getRegionalContestStage = (definitionId: string): RegionalContestStage | null => {

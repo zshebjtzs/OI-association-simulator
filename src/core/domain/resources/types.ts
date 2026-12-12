@@ -1,3 +1,4 @@
+import { createInitialRegionalNetworkState } from './regional-types';
 import type { RegionalNetworkState } from './regional-types';
 export type ResourceKind = 'personnel' | 'equipment' | 'venue';
 export type ResourceReservationStatus = 'reserved' | 'released' | 'fulfilled';
@@ -66,5 +67,5 @@ export const createInitialResourcesState = (): ResourcesState => ({
   reservations: [],
   capacityOverrides: [],
   maintenanceAssessments: [],
-  regional: { provinces: [], examSites: [], contestAssignments: [] },
+  regional: createInitialRegionalNetworkState(),
 });

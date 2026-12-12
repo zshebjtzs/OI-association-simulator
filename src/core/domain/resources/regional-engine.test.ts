@@ -69,6 +69,7 @@ const createSite = (state: GameState, id = 'site-a', capacity = 100): GameState 
 const withContests = (...instances: ContestInstance[]): GameState => ({
   ...createSite(createProvince(createState())),
   contests: { instances, reports: [] },
+
 });
 
 const assign = (state: GameState, contestInstanceId: string, examSiteId = 'site-a', capacity = 100, role: 'primary' | 'additional' = 'primary', expectedParticipants = Math.min(80, capacity)) =>
@@ -205,5 +206,67 @@ describe('provincial organization and exam site network', () => {
     });
     expect(isValidRegionalNetworkState(valid.value.resources.regional, valid.value.contests)).toBe(true);
   });
+
+
+  it('uses current operational capacity and staffing readiness when assigning a site', () => {
+    const state = withContests(contest('noip-2027'));
+    const updated = executeRegionalCommand(state, {
+      type: 'regional.update-site-operations', siteId: 'site-a', condition: 'restricted',
+      availableCapacity: 75, staffingReadiness: 'adequate', note: '设备检修后暂时减少机位。',
+      occurredAt: '2026-12-12T11:01:30.000Z',
+    });
+    expect(updated.ok).toBe(true);
+    if (!updated.ok) return;
+    expect(assign(updated.value, 'noip-2027', 'site-a', 80)).toMatchObject({
+      ok: false, error: { code: 'capacity-exceeded' },
+    });
+    const assigned = assign(updated.value, 'noip-2027', 'site-a', 70);
+    expect(assigned.ok).toBe(true);
+    if (!assigned.ok) return;
+    expect(assigned.value.resources.regional.contestAssignments[0]).toMatchObject({
+      siteAvailableCapacitySnapshot: 75,
+      siteOperationalConditionSnapshot: 'restricted',
+      staffingReadinessSnapshot: 'adequate',
+      partnershipStatusSnapshot: 'unconfirmed',
+    });
+    expect(isValidRegionalNetworkState(assigned.value.resources.regional, assigned.value.contests)).toBe(true);
+  });
+
+  it('records formal site cooperation and blocks assignments while cooperation is paused', () => {
+    const state = withContests(contest('noip-2027'));
+    const started = executeRegionalCommand(state, {
+      type: 'regional.update-site-partnership', siteId: 'site-a', status: 'active',
+      note: '建立省级赛事承办合作。', occurredAt: '2026-12-12T11:01:30.000Z',
+    });
+    expect(started.ok).toBe(true);
+    if (!started.ok) return;
+    const paused = executeRegionalCommand(started.value, {
+      type: 'regional.update-site-partnership', siteId: 'site-a', status: 'paused',
+      note: '合作暂时中止。', occurredAt: '2026-12-12T11:01:40.000Z',
+    });
+    expect(paused.ok).toBe(true);
+    if (!paused.ok) return;
+    expect(paused.value.resources.regional.operationHistory).toHaveLength(2);
+    expect(assign(paused.value, 'noip-2027')).toMatchObject({
+      ok: false, error: { code: 'site-inactive' },
+    });
+  });
+
+  it('does not allow changing operation or cooperation snapshots while a contest is planned', () => {
+    const state = withContests(contest('noip-2027'));
+    const assigned = assign(state, 'noip-2027');
+    expect(assigned.ok).toBe(true);
+    if (!assigned.ok) return;
+    expect(executeRegionalCommand(assigned.value, {
+      type: 'regional.update-site-operations', siteId: 'site-a', condition: 'ready',
+      availableCapacity: 90, staffingReadiness: 'adequate', note: '调整状态。',
+      occurredAt: '2026-12-12T11:03:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'site-has-planned-assignments' } });
+    expect(executeRegionalCommand(assigned.value, {
+      type: 'regional.update-site-partnership', siteId: 'site-a', status: 'active',
+      note: '建立合作。', occurredAt: '2026-12-12T11:03:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'site-has-planned-assignments' } });
+  });
+
 
 });
