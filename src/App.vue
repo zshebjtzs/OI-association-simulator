@@ -669,11 +669,11 @@ onMounted(async () => {
                 <div class="panel-heading"><div><span class="eyebrow">CURRENT OBJECTIVE</span><h2>本赛季经营重点</h2></div><span class="panel-index">01</span></div>
                 <div v-if="!currentContest" class="objective-content">
                   <div class="objective-icon">N</div><div><strong>筹备 {{ currentSeasonStartYear }} 赛季 NOIP</strong><p>{{ canStartNoip ? '建立命题团队、安排考务岗位并锁定基础资源。' : '本赛季 NOIP 筹备窗口已过，可在下一赛季重新安排。' }}</p></div>
-                  <button class="inline-link" @click="section = 'contests'">进入赛事管理 →</button>
+                  <button class="inline-link" @click="navigateToSection('contests')">进入赛事管理 →</button>
                 </div>
                 <div v-else class="objective-content">
                   <div class="objective-icon">N</div><div><strong>{{ currentContest.definitionSnapshot.name }}</strong><p>状态：{{ currentContest.status }} · 计划举办：{{ formatMonth(currentContest.scheduledAt) }}</p></div>
-                  <button class="inline-link" @click="section = 'contests'">查看筹备 →</button>
+                  <button class="inline-link" @click="navigateToSection('contests')">查看筹备 →</button>
                 </div>
               </article>
               <article class="panel">
@@ -874,7 +874,7 @@ onMounted(async () => {
                 <div class="report-notes"><h3>报告记录</h3><p v-for="(note, index) in selectedReport.notes" :key="index">{{ note.text }}</p></div>
               </article>
             </div>
-            <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="section = 'contests'">前往赛事管理 →</button></div>
+            <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="navigateToSection('contests')">前往赛事管理 →</button></div>
           </section>
 
           <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V22</span></footer>
