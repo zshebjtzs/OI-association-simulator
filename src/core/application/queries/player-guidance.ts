@@ -84,19 +84,26 @@ export const getCurrentPlayerGuidance = (state: GameState): PlayerGuidance => {
     );
   }
 
-  const season = getSeasonIdentity(state.time);
-  const projectId = `noip-project-${season.startYear}`;
-  const contestId = `noip-${season.startYear}`;
+  const currentYearNoip = state.contests.instances.find((item) =>
+    item.definitionId === 'noip' && item.seasonStartYear === state.time.year,
+  );
+  const noipSeasonStartYear = state.time.month >= 11 && !currentYearNoip
+    ? state.time.year + 1
+    : state.time.year;
+  const projectId = `noip-project-${noipSeasonStartYear}`;
+  const contestId = `noip-${noipSeasonStartYear}`;
   const project = state.competition.problemSettingProjects.find((item) => item.id === projectId);
   const contest = state.contests.instances.find((item) => item.id === contestId);
 
   if (!project && !contest) {
-    if (state.time.month === 9) {
+    const currentIndex = state.time.year * 12 + state.time.month;
+    const noipIndex = noipSeasonStartYear * 12 + 11;
+    if (currentIndex < noipIndex) {
       return guidance(
         'plan-noip',
-        `启动 ${season.startYear} 赛季 NOIP 筹备`,
-        '选择命题团队、负责人和赛事岗位，创建本赛季的命题项目与赛事实例。',
-        'NOIP 的筹备窗口从 9 月开始，命题任务需要在赛事执行前完成。',
+        `启动 ${noipSeasonStartYear} 赛季 NOIP 筹备`,
+        '选择命题团队、负责人和赛事岗位，创建本年度的命题项目与赛事实例。',
+        'NOIP 固定在 11 月举行；只要尚未进入赛事月份，就可以提前建立筹备项目。',
         'contests',
         '进入赛事管理',
       );
@@ -105,8 +112,8 @@ export const getCurrentPlayerGuidance = (state: GameState): PlayerGuidance => {
     return guidance(
       'prepare-organization',
       '检查协会人员与资源',
-      `当前没有进行中的 ${season.startYear} 赛季 NOIP 筹备项目。可以检查人员岗位资格、月度服务容量和设备/场地维护配置。`,
-      '下一次 NOIP 筹备窗口在 9 月；当前可先改善组织供给，但这些维护操作不是推进游戏的强制条件。',
+      `当前没有进行中的 ${noipSeasonStartYear} 赛季 NOIP 筹备项目。可以检查人员岗位资格、月度服务容量和设备/场地维护配置。`,
+      '本年度 NOIP 筹备窗口已过；可以先改善组织供给，并在下一年度赛事前重新规划。',
       'people',
       '检查人员与资源',
       'maintenance',
