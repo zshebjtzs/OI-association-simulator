@@ -65,7 +65,11 @@ export const isValidRegionalNetworkState = (value: unknown, contests: ContestSta
     const site = sites.find((item) => item.id === assignment.examSiteId);
     const province = provinces.find((item) => item.id === assignment.provinceId);
     const expectedStage = contest ? getRegionalContestStage(contest.definitionId) : null;
+    const requiredProvinceId = contest?.definitionId.startsWith('provincial-selection-')
+      ? contest.definitionId.slice('provincial-selection-'.length)
+      : null;
     if (!contest || !site || !province || expectedStage === null ||
+        (requiredProvinceId !== null && assignment.provinceId !== requiredProvinceId) ||
         assignment.provinceId !== site.provinceId || assignment.provinceId !== province.id ||
         assignment.supportedStage !== expectedStage ||
         !site.supportedStages.includes(expectedStage) ||
@@ -89,6 +93,10 @@ export const isValidRegionalNetworkState = (value: unknown, contests: ContestSta
     const stage = getRegionalContestStage(contest.definitionId);
     if (stage === null) continue;
     const related = assignments.filter((item) => item.contestInstanceId === contest.id);
+    const requiredProvinceId = contest.definitionId.startsWith('provincial-selection-')
+      ? contest.definitionId.slice('provincial-selection-'.length)
+      : null;
+    if (requiredProvinceId !== null && related.some((item) => item.provinceId !== requiredProvinceId)) return false;
     if (contest.status === 'planned' && related.some((item) => !sites.find((site) => site.id === item.examSiteId)?.supportedStages.includes(stage))) return false;
     const provinceIds = new Set(related.map((item) => item.provinceId));
     for (const provinceId of provinceIds) {
