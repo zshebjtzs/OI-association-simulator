@@ -65,6 +65,10 @@ const selectedCspRegistrationStage = ref<CspCompetitionStage>('csp-s-preliminary
 const selectedCspContestStage = ref<CspCompetitionStage>('csp-j-preliminary');
 const cspExpectedParticipants = ref(0);
 const cspDemandDeviation = ref(0);
+const cspTeam = ref<string[]>(STARTER_PERSONNEL.map((person) => person.id));
+const cspLeader = ref<string>(STARTER_PERSONNEL[0]?.id ?? '');
+const cspCoordinator = ref<string>(STARTER_PERSONNEL[0]?.id ?? '');
+const cspJudge = ref<string>(STARTER_PERSONNEL[1]?.id ?? '');
 
 const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
   { value: 'event-coordinator', label: '赛事协调' },
@@ -455,11 +459,11 @@ async function reloadSave(): Promise<void> {
 }
 function createCspPlan(): void {
   if (!game.value || !selectedCspContestDefinition.value || !canCreateCspPlan.value) return;
-  if (selectedTeam.value.length === 0 || !selectedTeam.value.includes(selectedLeader.value)) {
+  if (cspTeam.value.length === 0 || !cspTeam.value.includes(cspLeader.value)) {
     showMessage('命题团队至少需要一名成员，负责人必须属于该团队。', true);
     return;
   }
-  if (coordinatorId.value === judgeId.value) {
+  if (cspCoordinator.value === cspJudge.value) {
     showMessage('赛事协调与裁判岗位请选择不同人员。', true);
     return;
   }
@@ -476,8 +480,8 @@ function createCspPlan(): void {
       id: projectId,
       competitionId: stage,
       title: `${seasonYear} 赛季 ${selectedCspContestDefinition.value.name} 命题项目`,
-      teamMemberIds: selectedTeam.value,
-      leaderId: selectedLeader.value,
+      teamMemberIds: cspTeam.value,
+      leaderId: cspLeader.value,
       durationMonths,
       rules: STARTER_PROBLEM_SETTING_RULES,
     },
@@ -519,8 +523,8 @@ function createCspPlan(): void {
     next = reserved.value;
   }
   for (const assignment of [
-    { personnelId: coordinatorId.value, role: 'event-coordinator' as const },
-    { personnelId: judgeId.value, role: 'judge' as const },
+    { personnelId: cspCoordinator.value, role: 'event-coordinator' as const },
+    { personnelId: cspJudge.value, role: 'judge' as const },
   ]) {
     const assigned = executeContestCommand(next, {
       type: 'contest.assign-personnel',
@@ -1080,6 +1084,7 @@ onMounted(async () => {
                 <div v-if="selectedParticipantEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedParticipantEligibility.status) }}</strong><span>{{ selectedParticipantEligibility.reason }}</span></div>
                 <div v-if="selectedCompetitionStage.startsWith('csp-') && !selectedCspResultRegistration" class="eligibility-explanation"><strong>尚未报名</strong><span>请先在上方 CSP-J/S 分组报名中完成对应组别和轮次的报名。</span></div>
                 <div v-else-if="selectedCompetitionStage.startsWith('csp-') && game.participants.results.some((item) => item.participantId === selectedParticipant?.id && item.seasonStartYear === currentSeasonStartYear && item.competitionStage === selectedCompetitionStage)" class="eligibility-explanation"><strong>结果已录入</strong><span>该选手本赛季该组别和轮次已有结果，不能重复录入。</span></div>
+                <div v-else-if="selectedCompetitionStage.startsWith('csp-') && (!selectedCspResultContest || (selectedCspResultContest.status !== 'completed' && selectedCspResultContest.status !== 'degraded') || !selectedCspResultContest.resultReportId)" class="eligibility-explanation"><strong>赛事尚未完成</strong><span>对应 CSP-J/S 经营实例必须完成执行并生成赛后报告，之后才能录入参赛结果。</span></div>
                 <div v-if="participantResultOptions.length" class="form-field"><label for="result-outcome">赛事组织确认的结果</label><select id="result-outcome" v-model="selectedResultOutcome"><option v-for="option in participantResultOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></div>
                 <div class="plan-footer"><span>仅在赛事月份到达且资格成立后可记录。</span><button class="button button-primary" :disabled="!participantResultOptions.length" @click="recordParticipantCompetitionResult">保存赛事结果</button></div>
               </article>
@@ -1105,7 +1110,9 @@ onMounted(async () => {
                 <div class="form-field"><label for="csp-registration-stage">赛事组别与轮次</label><select id="csp-registration-stage" v-model="selectedCspRegistrationStage"><option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option><option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option></select></div>
                 <div class="form-field"><label for="csp-registration-participant">选手</label><select id="csp-registration-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
                 <div v-if="selectedCspStageEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedCspStageEligibility.status) }}</strong><span>{{ selectedCspStageEligibility.reason }}</span></div>
-                <div class="plan-footer"><span>报名截止于对应赛事月份结束后；复赛报名需要对应初赛正式晋级记录。</span><button class="button button-primary" :disabled="!canRegisterForCspStage" @click="registerParticipantForCspStage">确认报名</button></div>
+                <div v-if="selectedCspRegistrationContest" class="eligibility-explanation"><strong>{{ selectedCspRegistrationContest.definitionSnapshot.name }} · {{ selectedCspRegistrationContest.seasonId }}</strong><span>{{ selectedCspRegistrationContest.status === 'planned' ? '实例已建立；报名须在赛事月份开始前完成。' : '该实例已进入执行或结束状态，不能继续报名。' }}</span></div>
+                <div v-else class="eligibility-explanation"><strong>尚未创建对应赛事</strong><span>请先在「赛事管理」中创建该组别与轮次的 CSP 经营实例。</span></div>
+                <div class="plan-footer"><span>报名在赛事月份开始前关闭；复赛报名需要同赛季、同组别初赛正式晋级记录。</span><button class="button button-primary" :disabled="!canRegisterForCspStage" @click="registerParticipantForCspStage">确认报名</button></div>
               </div>
               <div class="participant-result-list">
                 <div v-for="registration in cspStageRegistrationRoster.filter((item) => item.competitionStage === selectedCspRegistrationStage)" :key="registration.registrationId" class="participant-result-row">
@@ -1149,6 +1156,42 @@ onMounted(async () => {
 
           <section v-else-if="section === 'contests'" class="view">
             <div class="view-heading"><div><div class="eyebrow">COMPETITION MANAGEMENT</div><h1>赛事管理</h1><p>管理具体赛事的命题、资源、人员安排和赛后结果。</p></div><span class="view-tag">OI SEASON {{ seasonId }}</span></div>
+            <article class="panel plan-panel">
+              <div class="panel-heading"><div><span class="eyebrow">CSP-J/S CONTEST PLANNING</span><h2>CSP-J/S 分组赛事筹备</h2></div><span class="panel-index">01</span></div>
+              <p class="panel-description">四个阶段分别建立经营实例。初赛共享 9 月赛历节点，复赛共享 10 月节点；需求预测由玩家录入并冻结，不从追踪选手名单推算总人数。</p>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="csp-contest-stage">赛事阶段</label>
+                  <select id="csp-contest-stage" v-model="selectedCspContestStage">
+                    <option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option>
+                    <option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option>
+                  </select>
+                  <label class="sub-label" for="csp-demand-expected">总报名需求预测</label>
+                  <input id="csp-demand-expected" v-model.number="cspExpectedParticipants" type="number" min="1" max="1000000" step="1" />
+                  <label class="sub-label" for="csp-demand-deviation">需求波动范围（±人）</label>
+                  <input id="csp-demand-deviation" v-model.number="cspDemandDeviation" type="number" min="0" max="250000" step="1" />
+                </div>
+                <div class="form-field">
+                  <label>命题团队</label>
+                  <div class="check-list">
+                    <label v-for="person in game.organization.personnel" :key="person.id" class="check-row"><input v-model="cspTeam" type="checkbox" :value="person.id" /><span>{{ person.name }}</span><small>命题 {{ person.problemSettingSkill }} · 稳定 {{ person.stability }}</small></label>
+                  </div>
+                  <label class="sub-label">命题负责人</label><select v-model="cspLeader"><option v-for="person in game.organization.personnel.filter((item) => cspTeam.includes(item.id))" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                  <label class="sub-label">赛事协调</label><select v-model="cspCoordinator"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                  <label class="sub-label">评测 / 裁判</label><select v-model="cspJudge"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                </div>
+              </div>
+              <div class="plan-footer"><span>计划举办：{{ formatMonth(cspPlanScheduledAt) }} · 可筹备 {{ cspPlanMonthsAvailable }} 个月 · 预测 {{ cspExpectedParticipants }} 人（±{{ cspDemandDeviation }}）</span><button class="button button-primary" :disabled="!canCreateCspPlan" @click="createCspPlan">启动命题并创建 CSP 实例 <span>→</span></button></div>
+              <div class="participant-result-list">
+                <div v-for="contest in cspContests" :key="contest.id" class="participant-result-row">
+                  <strong>{{ contest.definitionSnapshot.name }}</strong>
+                  <span>{{ contest.seasonId }} · {{ formatMonth(contest.scheduledAt) }} · {{ contest.status }}</span>
+                  <small>需求预测：{{ contest.definitionSnapshot.demandRules.expectedParticipants }}（±{{ contest.definitionSnapshot.demandRules.maxDeviation }}）</small>
+                  <small>{{ contest.resultReportId ? '已生成赛后报告：' + contest.resultReportId : '尚未执行' }}</small>
+                </div>
+                <div v-if="!cspContests.length" class="empty-state">尚无 CSP-J/S 经营实例。创建实例后，才能开放对应阶段的选手报名。</div>
+              </div>
+            </article>
             <article v-if="canStartNoip" class="panel plan-panel">
               <div class="panel-heading"><div><span class="eyebrow">NEW CONTEST PLAN</span><h2>创建本赛季 NOIP 筹备方案</h2></div><span class="panel-index">01</span></div>
               <p class="panel-description">赛事固定安排在 11 月。命题工作需要提前一个月启动，完成后再进行验题和赛事执行。</p>
