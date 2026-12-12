@@ -138,6 +138,7 @@ describe('national team and IOI workflow', () => {
       winterCampAttendees: [{ participantId: 'formal-a' }],
       trainingParticipants: [{ participantId: 'formal-a' }],
       nationalTeam: [{ participantId: 'formal-a' }],
+      ioiDelegates: [{ participantId: 'formal-a' }],
       ioiResults: [{ participantId: 'formal-a', award: 'silver' }],
     });
   });
