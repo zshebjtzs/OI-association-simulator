@@ -103,11 +103,13 @@ const isCycle = (value: unknown): value is NationalTeamCycle => {
   if (cycle.ioi.status === 'planned') {
     if (cycle.ioi.recordedAt !== null || cycle.ioi.results.length !== 0) return false;
   } else if (cycle.ioi.status === 'completed') {
-    if (cycle.ioi.recordedAt === null ||
+    if (cycle.ioi.recordedAt === null || cycle.nationalTeam.selectedAt === null ||
+        Date.parse(cycle.ioi.recordedAt) < Date.parse(cycle.nationalTeam.selectedAt) ||
         cycle.ioi.results.length !== cycle.nationalTeam.participantIds.length ||
         cycle.nationalTeam.participantIds.some((id) => !cycle.ioi.results.some((result) => result.participantId === id))) return false;
   } else if (cycle.ioi.status === 'not-held') {
-    if (cycle.ioi.recordedAt === null || cycle.ioi.results.length !== 0) return false;
+    if (cycle.ioi.recordedAt === null || cycle.nationalTeam.selectedAt === null ||
+        Date.parse(cycle.ioi.recordedAt) < Date.parse(cycle.nationalTeam.selectedAt) || cycle.ioi.results.length !== 0) return false;
   }
 
   return cycle.ioi.results.every((result) => isRecord(result) &&
