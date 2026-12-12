@@ -49,10 +49,11 @@ const isCycle = (value: unknown): value is NationalTeamCycle => {
       !isRecord(value.nationalTeam) || !hasExactKeys(value.nationalTeam, ['participantIds', 'selectedAt']) ||
       !isUniqueStringArray(value.nationalTeam.participantIds) ||
       (value.nationalTeam.selectedAt !== null && !isIsoTimestamp(value.nationalTeam.selectedAt)) ||
-      !isRecord(value.ioi) || !hasExactKeys(value.ioi, ['scheduledAt', 'status', 'results', 'recordedAt']) ||
+      !isRecord(value.ioi) || !hasExactKeys(value.ioi, ['scheduledAt', 'participantIds', 'status', 'results', 'recordedAt']) ||
       (value.ioi.scheduledAt !== null && (!isGameTime(value.ioi.scheduledAt) ||
         value.ioi.scheduledAt.year !== Number(value.seasonStartYear) + 1 ||
         value.ioi.scheduledAt.month < 6 || value.ioi.scheduledAt.month > 8)) ||
+      !isUniqueStringArray(value.ioi.participantIds) ||
       !['not-scheduled', 'planned', 'completed', 'not-held'].includes(String(value.ioi.status)) ||
       !isDenseArray(value.ioi.results) ||
       (value.ioi.recordedAt !== null && !isIsoTimestamp(value.ioi.recordedAt))) return false;
@@ -97,16 +98,18 @@ const isCycle = (value: unknown): value is NationalTeamCycle => {
         Date.parse(cycle.nationalTeam.selectedAt) < Date.parse(cycle.training.completedAt)))) return false;
 
   if (cycle.ioi.status === 'not-scheduled') {
-    if (cycle.ioi.scheduledAt !== null || cycle.ioi.recordedAt !== null || cycle.ioi.results.length !== 0) return false;
-  } else if (cycle.ioi.scheduledAt === null || cycle.nationalTeam.selectedAt === null) return false;
+    if (cycle.ioi.scheduledAt !== null || cycle.ioi.recordedAt !== null || cycle.ioi.participantIds.length !== 0 || cycle.ioi.results.length !== 0) return false;
+  } else if (cycle.ioi.scheduledAt === null || cycle.nationalTeam.selectedAt === null ||
+      cycle.ioi.participantIds.length !== cycle.nationalTeam.participantIds.length ||
+      cycle.nationalTeam.participantIds.some((id) => !cycle.ioi.participantIds.includes(id))) return false;
 
   if (cycle.ioi.status === 'planned') {
     if (cycle.ioi.recordedAt !== null || cycle.ioi.results.length !== 0) return false;
   } else if (cycle.ioi.status === 'completed') {
     if (cycle.ioi.recordedAt === null || cycle.nationalTeam.selectedAt === null ||
         Date.parse(cycle.ioi.recordedAt) < Date.parse(cycle.nationalTeam.selectedAt) ||
-        cycle.ioi.results.length !== cycle.nationalTeam.participantIds.length ||
-        cycle.nationalTeam.participantIds.some((id) => !cycle.ioi.results.some((result) => result.participantId === id))) return false;
+        cycle.ioi.results.length !== cycle.ioi.participantIds.length ||
+        cycle.ioi.participantIds.some((id) => !cycle.ioi.results.some((result) => result.participantId === id))) return false;
   } else if (cycle.ioi.status === 'not-held') {
     if (cycle.ioi.recordedAt === null || cycle.nationalTeam.selectedAt === null ||
         Date.parse(cycle.ioi.recordedAt) < Date.parse(cycle.nationalTeam.selectedAt) || cycle.ioi.results.length !== 0) return false;
@@ -114,7 +117,7 @@ const isCycle = (value: unknown): value is NationalTeamCycle => {
 
   return cycle.ioi.results.every((result) => isRecord(result) &&
     hasExactKeys(result, ['participantId', 'award']) &&
-    cycle.nationalTeam.participantIds.includes(result.participantId) &&
+    cycle.ioi.participantIds.includes(result.participantId) &&
     ['gold', 'silver', 'bronze', 'honorable-mention', 'no-award'].includes(String(result.award))) &&
     new Set(cycle.ioi.results.map((result) => result.participantId)).size === cycle.ioi.results.length;
 };
@@ -152,5 +155,7 @@ export const hasConsistentNationalTeamState = (state: GameState): boolean =>
     return cycle.winterCamp.attendance.every((item) => cycle.trainingTeam.members.some((member) => member.participantId === item.participantId)) &&
       cycle.training.participantIds.every((id) => cycle.trainingTeam.members.some((member) => member.participantId === id)) &&
       cycle.nationalTeam.participantIds.every((id) => cycle.training.participantIds.includes(id)) &&
-      cycle.ioi.results.every((result) => cycle.nationalTeam.participantIds.includes(result.participantId));
+      cycle.ioi.participantIds.length === cycle.nationalTeam.participantIds.length &&
+      cycle.nationalTeam.participantIds.every((id) => cycle.ioi.participantIds.includes(id)) &&
+      cycle.ioi.results.every((result) => cycle.ioi.participantIds.includes(result.participantId));
   });
