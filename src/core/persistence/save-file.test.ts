@@ -538,11 +538,12 @@ describe('versioned save file', () => {
 
   it('migrates version six saves without inventing historical external influence', () => {
     const state = createState();
-    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: state.organization.personnel, experienceUnits: 0, experienceHistory: [] },
