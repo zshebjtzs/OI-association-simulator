@@ -173,20 +173,23 @@ describe('participant eligibility', () => {
       ok: false, error: { code: 'not-registered' },
     });
 
+    state = setCspContest(state, 'csp-j-preliminary', 2027, 'planned');
     const registration = registerParticipantForStage(state, {
       id: 'j-pre-registration', participantId: 'junior', competitionStage: 'csp-j-preliminary',
-    }, '2027-09-01T00:00:00.000Z');
+    }, '2027-07-20T00:00:00.000Z');
     expect(registration.ok).toBe(true);
     if (!registration.ok) return;
     state = registration.value;
     expect(registerParticipantForStage(state, {
       id: 'j-pre-registration-duplicate', participantId: 'junior', competitionStage: 'csp-j-preliminary',
-    }, '2027-09-01T00:01:00.000Z')).toMatchObject({
+    }, '2027-07-21T00:00:00.000Z')).toMatchObject({
       ok: false, error: { code: 'duplicate-registration' },
     });
+    state = setCspContest({ ...state, time: { year: 2027, month: 9 } }, 'csp-j-preliminary', 2027, 'completed');
     const result = recordCompetitionResult(state, {
       id: 'j-pre-result', participantId: 'junior',
       competitionStage: 'csp-j-preliminary', outcome: 'formal-qualification',
+      contestInstanceId: 'csp-j-preliminary-2027',
     }, '2027-09-02T00:00:00.000Z');
     expect(result).toMatchObject({
       ok: true,
@@ -195,13 +198,13 @@ describe('participant eligibility', () => {
   });
 
   it('requires the matching preliminary qualification and closes stage registration after its month', () => {
-    const junior = register(createState(), 'junior', 'junior-high');
+    const junior = setCspContest(register(createState(), 'junior', 'junior-high'), 'csp-j-semifinal', 2027, 'planned');
     expect(registerParticipantForStage(junior, {
       id: 'j-semifinal-no-evidence', participantId: 'junior', competitionStage: 'csp-j-semifinal',
     }, '2027-09-01T00:00:00.000Z')).toMatchObject({
       ok: false, error: { code: 'not-eligible' },
     });
-    const senior = register(createState(), 'senior', 'senior-high');
+    const senior = setCspContest(register(createState(), 'senior', 'senior-high'), 'csp-j-preliminary', 2027, 'planned');
     expect(registerParticipantForStage(senior, {
       id: 'j-pre-senior', participantId: 'senior', competitionStage: 'csp-j-preliminary',
     }, '2027-09-01T00:00:00.000Z')).toMatchObject({
