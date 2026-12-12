@@ -289,4 +289,56 @@ describe('participant eligibility', () => {
     expect(getParticipantEligibility(state, 'missing', 'noip')).toBeNull();
     expect(JSON.stringify(state)).toBe(before);
   });
+
+  it('requires matching provincial ownership, registration, and a completed provincial report', () => {
+    let state = register(createState(), 'senior', 'senior-high');
+    state = record(state, 's-pre', 'senior', 'csp-s-preliminary', 'formal-qualification');
+    state = record(state, 's-final', 'senior', 'csp-s-semifinal', 'formal-qualification');
+    state = record(state, 'noip-formal', 'senior', 'noip', 'formal-qualification');
+    const prepared = prepareProvincialSelection(state, 'senior', 2027, 'planned');
+    const provinceB = executeRegionalCommand(prepared.state, {
+      type: 'regional.create-province', id: 'province-b', name: '另一个省',
+      commissionerName: '省特派员 B', occurredAt: new Date(Date.parse(prepared.state.meta.updatedAt) + 1000).toISOString(),
+    });
+    expect(provinceB.ok).toBe(true);
+    if (!provinceB.ok) return;
+    const moved = setParticipantProvince(provinceB.value, { participantId: 'senior', provinceId: 'province-b' },
+      new Date(Date.parse(provinceB.value.meta.updatedAt) + 1000).toISOString());
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(registerParticipantForProvincialSelection(moved.value, {
+      id: 'cross-province-registration', participantId: 'senior',
+      contestInstanceId: prepared.contestInstanceId,
+    }, '2027-12-01T00:00:00.000Z')).toMatchObject({ ok: false, error: { code: 'not-eligible' } });
+
+    const assignedBack = setParticipantProvince(moved.value, { participantId: 'senior', provinceId: 'province-a' },
+      '2027-12-02T00:00:00.000Z');
+    expect(assignedBack.ok).toBe(true);
+    if (!assignedBack.ok) return;
+    const registration = registerParticipantForProvincialSelection(assignedBack.value, {
+      id: 'valid-provincial-registration', participantId: 'senior',
+      contestInstanceId: prepared.contestInstanceId,
+    }, '2027-12-03T00:00:00.000Z');
+    expect(registration.ok).toBe(true);
+    if (!registration.ok) return;
+    const duringContest = { ...registration.value, time: { year: 2028, month: 3 } };
+    expect(recordCompetitionResult(duringContest, {
+      id: 'provincial-result-too-early', participantId: 'senior',
+      competitionStage: 'provincial-selection', outcome: 'formal-qualification',
+      contestInstanceId: prepared.contestInstanceId,
+    }, '2028-03-02T00:01:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'competition-not-reached' },
+    });
+    const completed = prepareProvincialSelection(duringContest, 'senior', 2027, 'completed').state;
+    const result = recordCompetitionResult(completed, {
+      id: 'provincial-result', participantId: 'senior',
+      competitionStage: 'provincial-selection', outcome: 'formal-qualification',
+      contestInstanceId: prepared.contestInstanceId,
+    }, '2028-03-02T00:01:00.000Z');
+    expect(result).toMatchObject({
+      ok: true,
+      value: { participants: { results: [{ registrationId: 'valid-provincial-registration', contestInstanceId: prepared.contestInstanceId }] } },
+    });
+  });
+
 });
