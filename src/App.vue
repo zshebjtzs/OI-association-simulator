@@ -31,8 +31,9 @@ import { cspContestDefinitions } from './data/competitions/csp';
 import { createSaveFile } from './core/persistence/save-file';
 import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
 import HelpCenter from './components/HelpCenter.vue';
+import RegionalManagement from './components/RegionalManagement.vue';
 
-type Section = 'overview' | 'calendar' | 'participants' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
+type Section = 'overview' | 'calendar' | 'participants' | 'contests' | 'regions' | 'people' | 'finance' | 'events' | 'archive';
 const SAVE_SLOT = 'autosave';
 const repository = new LocalStorageSaveRepository(window.localStorage);
 const game = shallowRef<GameState | null>(null);
@@ -81,6 +82,7 @@ const sections: readonly { id: Section; label: string; en: string }[] = [
   { id: 'calendar', label: '赛季日历', en: 'SEASON CALENDAR' },
   { id: 'participants', label: '选手与资格', en: 'PARTICIPANTS' },
   { id: 'contests', label: '赛事管理', en: 'COMPETITIONS' },
+  { id: 'regions', label: '省级组织与考点', en: 'PROVINCIAL NETWORK' },
   { id: 'people', label: '人员与资源', en: 'ORGANIZATION' },
   { id: 'finance', label: '财务经营', en: 'FINANCE' },
   { id: 'events', label: '事件中心', en: 'EVENT CENTER' },
@@ -1117,7 +1119,7 @@ onMounted(async () => {
                 </article>
               </div>
             </section>
-            <p class="calendar-footnote">说明：CSP-J/S 四个阶段已接入独立经营实例，但初赛/复赛的省级组织单位、地市覆盖和考点网络尚未建模；WC、国家队体系、省选、NOI 和 IOI 仍为赛历参考。</p>
+            <p class="calendar-footnote">说明：CSP-J/S 四个阶段与 NOIP 已接入经营实例；省级组织与考点网络可独立维护并分配至赛事。WC、国家队体系、省选、NOI 和 IOI 仍为赛历参考。</p>
           </section>
 
           <section v-else-if="section === 'participants'" class="view">
@@ -1315,6 +1317,8 @@ onMounted(async () => {
             <article v-if="!canStartNoip && !currentProject && !currentContest" class="panel empty-panel"><div class="empty-icon">—</div><h2>当前规划周期尚无 NOIP 筹备计划</h2><p>NOIP 固定在每年 11 月。命题需要提前安排；若本年度窗口已过，可在下一年度重新规划。</p></article>
           </section>
 
+          <RegionalManagement v-else-if="section === 'regions' && game" :game="game" @commit="commit" />
+
           <section v-else-if="section === 'people'" class="view">
             <div class="view-heading"><div><div class="eyebrow">ORGANIZATION & RESOURCES</div><h1>人员与资源</h1><p>维护组织成员的岗位资格、服务容量，以及赛事所需的基础资源池。</p></div></div>
             <div class="people-grid">
@@ -1435,7 +1439,7 @@ onMounted(async () => {
             <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="navigateToSection('contests')">前往赛事管理 →</button></div>
           </section>
 
-          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V25</span></footer>
+          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V27</span></footer>
         </section>
       </div>
       <HelpCenter v-if="showHelpCenter" @close="showHelpCenter = false" @navigate="navigateToSection" />
