@@ -1099,9 +1099,11 @@ const isValidGameStateV23 = (value: unknown): boolean =>
     ...value,
     participants: {
       ...value.participants,
+      participants: (value.participants.participants as Record<string, unknown>[]).map((participant) => ({ ...participant, provinceId: null })),
       results: value.participants.results.map((result) => ({ ...result, registrationId: null, contestInstanceId: null })),
       registrations: [],
       stageRegistrations: [],
+      provincialRegistrations: [],
     },
   });
 
@@ -1131,8 +1133,10 @@ const isValidGameStateV24 = (value: unknown): boolean =>
     ...value,
     participants: {
       ...value.participants,
+      participants: (value.participants.participants as Record<string, unknown>[]).map((participant) => ({ ...participant, provinceId: null })),
       results: value.participants.results.map((result) => ({ ...result, registrationId: null, contestInstanceId: null })),
       stageRegistrations: [],
+      provincialRegistrations: [],
     },
   });
 
@@ -1167,7 +1171,9 @@ const isValidGameStateV25 = (value: unknown): boolean =>
     ...value,
     participants: {
       ...value.participants,
+      participants: (value.participants.participants as Record<string, unknown>[]).map((participant) => ({ ...participant, provinceId: null })),
       results: value.participants.results.map((result) => ({ ...result, contestInstanceId: null })),
+      provincialRegistrations: [],
     },
   });
 
@@ -1198,6 +1204,11 @@ const isValidGameStateV26 = (value: unknown): boolean =>
   isValidGameState({
     ...value,
     resources: { ...value.resources, regional: createInitialRegionalNetworkState() },
+    participants: {
+      ...(value.participants as Record<string, unknown>),
+      participants: ((value.participants as Record<string, unknown>).participants as Record<string, unknown>[]).map((participant) => ({ ...participant, provinceId: null })),
+      provincialRegistrations: [],
+    },
   });
 
 const isValidSaveFileV26 = (value: unknown): boolean =>
