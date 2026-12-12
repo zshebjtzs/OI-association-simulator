@@ -1367,7 +1367,7 @@ describe('contest lifecycle', () => {
       id: 'registration-invalid', participantId: 'unqualified', contestInstanceId: 'noip-2027',
     }, '2027-09-02T01:00:00.000Z')).toMatchObject({ ok: false, error: { code: 'not-eligible' } });
 
-    state = advance(state, 3);
+    state = { ...state, time: { year: 2027, month: 10 } };
     const addQualified = registerParticipant(state, {
       id: 'qualified', name: '已晋级选手', schoolStage: 'senior-high',
     }, '2027-10-01T01:00:00.000Z');
