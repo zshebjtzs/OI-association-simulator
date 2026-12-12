@@ -85,3 +85,8 @@ export const createInitialParticipantState = (): ParticipantState => ({
 
 export const getParticipantSeason = (time: GameTime): number =>
   time.month >= 9 ? time.year : time.year - 1;
+
+export const getCspSeasonStartYear = (time: GameTime, stage: CspCompetitionStage): number => {
+  const stageMonth = stage.endsWith('preliminary') ? 9 : 10;
+  return time.month < stageMonth ? time.year : time.year + 1;
+};
