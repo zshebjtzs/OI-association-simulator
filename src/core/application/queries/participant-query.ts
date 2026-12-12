@@ -2,6 +2,16 @@ import type { GameState } from '../../domain/game-state';
 import { getParticipantEligibility, type ParticipantEligibility } from '../../domain/participants/eligibility';
 import { getParticipantSeason, type EligibilityTarget } from '../../domain/participants/types';
 
+export interface ContestRegistrationOverview {
+  readonly registrationId: string;
+  readonly participantId: string;
+  readonly participantName: string;
+  readonly schoolStage: 'junior-high' | 'senior-high';
+  readonly participationType: 'formal' | 'experience';
+  readonly registeredAt: string;
+  readonly eligibilityEvidenceResultId: string;
+}
+
 export interface ParticipantOverview {
   readonly participantId: string;
   readonly name: string;
@@ -30,4 +40,28 @@ export const getParticipantOverview = (state: GameState): readonly ParticipantOv
       getParticipantEligibility(state, participant.id, target, seasonStartYear),
     ).filter((item): item is ParticipantEligibility => item !== null),
   }));
+};
+
+
+export const getContestRegistrationOverview = (
+  state: GameState,
+  contestInstanceId: string,
+): readonly ContestRegistrationOverview[] => {
+  const contest = state.contests.instances.find((item) => item.id === contestInstanceId);
+  if (!contest || contest.definitionId !== 'noip') return [];
+  return state.participants.registrations
+    .filter((registration) => registration.contestInstanceId === contest.id)
+    .map((registration) => {
+      const participant = state.participants.participants.find((item) => item.id === registration.participantId);
+      return participant ? {
+        registrationId: registration.id,
+        participantId: participant.id,
+        participantName: participant.name,
+        schoolStage: registration.schoolStageAtRegistration,
+        participationType: registration.participationType,
+        registeredAt: registration.registeredAt,
+        eligibilityEvidenceResultId: registration.eligibilityEvidenceResultId,
+      } : null;
+    })
+    .filter((item): item is ContestRegistrationOverview => item !== null);
 };

@@ -38,14 +38,28 @@ export interface CompetitionResultRecord {
   readonly recordedAt: string;
 }
 
+export interface ParticipantContestRegistration {
+  readonly id: string;
+  readonly participantId: string;
+  readonly contestInstanceId: string;
+  readonly competitionStage: 'noip';
+  readonly seasonStartYear: number;
+  readonly schoolStageAtRegistration: SchoolStage;
+  readonly participationType: ParticipationType;
+  readonly eligibilityEvidenceResultId: string;
+  readonly registeredAt: string;
+}
+
 export interface ParticipantState {
   readonly participants: readonly CompetitionParticipant[];
   readonly results: readonly CompetitionResultRecord[];
+  readonly registrations: readonly ParticipantContestRegistration[];
 }
 
 export const createInitialParticipantState = (): ParticipantState => ({
   participants: [],
   results: [],
+  registrations: [],
 });
 
 export const getParticipantSeason = (time: GameTime): number =>

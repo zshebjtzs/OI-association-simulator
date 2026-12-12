@@ -347,3 +347,14 @@ Eligibility is a deterministic read-only query over those records. CSP-J and CSP
 The system records adjudicated result categories rather than inventing score thresholds, rankings, quotas, or competitive selection formulas that Issue #19 has not defined. Result records are scoped to the September–August OI season and preserve their participation identity. The registry does not automatically enroll participants, create contest instances, consume RNG, or change the existing abstract contest registration-demand model.
 
 SaveFile v23 adds an empty participant registry to new games and migrates v22 saves with empty participant and result arrays. No historical identities or results are inferred. Full provincial/NOI/national-team/IOI simulation, participant ability and training, quota competition, and province-level exam-center networks remain future work.
+
+
+## M3.9 — NOIP instance registration and participant identity binding
+
+The participant state now includes an explicit registration ledger. A registration links one participant to one existing NOIP contest instance and snapshots the season, school stage, formal/experience identity, eligibility evidence result, and registration timestamp.
+
+Registration is allowed only while the NOIP instance is planned and before its scheduled month. Eligibility is recalculated against the instance's own season, not merely the current season. The eligibility evidence must be the participant's CSP-S semifinal result for that same season: formal qualification for a senior-high formal entry, or first prize for a junior-high experience entry. Duplicate participant/instance registrations are rejected.
+
+The ledger is a tracked roster, not the aggregate participation-demand model. Existing simulated registered-participant counts remain the total-population estimate and continue to drive existing report/cost behavior; this milestone does not silently replace them with the tracked roster. No quota, fee, cancellation, score threshold, or rank model is introduced.
+
+SaveFile v24 adds an empty registration ledger to new games and migrates v23 saves by adding an empty array. No historical registrations are inferred. GameState validation cross-checks each registration against a real NOIP instance and its season/scheduled month.

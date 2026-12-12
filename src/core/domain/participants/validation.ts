@@ -2,6 +2,7 @@ import {
   COMPETITION_STAGES,
   SCHOOL_STAGES,
   type CompetitionResultRecord,
+  type ParticipantContestRegistration,
   type ParticipantState,
 } from './types';
 
@@ -92,18 +93,53 @@ const isResult = (value: unknown): value is CompetitionResultRecord =>
   isResultOutcomeValid(value) &&
   isIsoTimestamp(value.recordedAt);
 
+const isRegistration = (value: unknown): value is ParticipantContestRegistration =>
+  isRecord(value) &&
+  hasExactKeys(value, [
+    'id', 'participantId', 'contestInstanceId', 'competitionStage', 'seasonStartYear',
+    'schoolStageAtRegistration', 'participationType', 'eligibilityEvidenceResultId', 'registeredAt',
+  ]) &&
+  typeof value.id === 'string' && value.id.trim().length > 0 &&
+  typeof value.participantId === 'string' && value.participantId.trim().length > 0 &&
+  typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
+  value.competitionStage === 'noip' &&
+  typeof value.seasonStartYear === 'number' && Number.isSafeInteger(value.seasonStartYear) && value.seasonStartYear >= 1 &&
+  isSchoolStage(value.schoolStageAtRegistration) &&
+  (value.participationType === 'formal' || value.participationType === 'experience') &&
+  typeof value.eligibilityEvidenceResultId === 'string' && value.eligibilityEvidenceResultId.trim().length > 0 &&
+  isIsoTimestamp(value.registeredAt);
+
 export const isValidParticipantState = (value: unknown): value is ParticipantState => {
-  if (!isRecord(value) || !hasExactKeys(value, ['participants', 'results']) ||
+  if (!isRecord(value) || !hasExactKeys(value, ['participants', 'results', 'registrations']) ||
       !isDenseArray(value.participants) || !value.participants.every(isParticipant) ||
-      !isDenseArray(value.results) || !value.results.every(isResult)) return false;
+      !isDenseArray(value.results) || !value.results.every(isResult) ||
+      !isDenseArray(value.registrations) || !value.registrations.every(isRegistration)) return false;
 
   const participants = value.participants as ParticipantState['participants'];
   const results = value.results as ParticipantState['results'];
+  const registrations = value.registrations as ParticipantState['registrations'];
   const participantIds = new Set(participants.map((participant) => participant.id));
   if (participantIds.size !== participants.length ||
       results.some((result) => {
         const participant = participants.find((item) => item.id === result.participantId);
         return !participant || Date.parse(result.recordedAt) < Date.parse(participant.registeredAt);
+      })) return false;
+
+  if (new Set(registrations.map((registration) => registration.id)).size !== registrations.length ||
+      new Set(registrations.map((registration) => `${registration.participantId}:${registration.contestInstanceId}`)).size !== registrations.length ||
+      registrations.some((registration) => {
+        const participant = participants.find((item) => item.id === registration.participantId);
+        const evidence = results.find((item) => item.id === registration.eligibilityEvidenceResultId);
+        return !participant || !evidence || evidence.participantId !== registration.participantId ||
+          evidence.seasonStartYear !== registration.seasonStartYear ||
+          evidence.competitionStage !== 'csp-s-semifinal' ||
+          evidence.schoolStageAtTime !== registration.schoolStageAtRegistration ||
+          evidence.participationType !== 'formal' ||
+          (registration.participationType === 'formal'
+            ? evidence.outcome !== 'formal-qualification' || registration.schoolStageAtRegistration !== 'senior-high'
+            : evidence.outcome !== 'first-prize' || registration.schoolStageAtRegistration !== 'junior-high') ||
+          Date.parse(registration.registeredAt) < Date.parse(evidence.recordedAt) ||
+          Date.parse(registration.registeredAt) < Date.parse(participant.registeredAt);
       })) return false;
 
   return new Set(results.map((result) => result.id)).size === results.length &&

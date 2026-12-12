@@ -11,6 +11,7 @@ import {
   type EligibilityTarget,
   type SchoolStage,
 } from './types';
+import type { ParticipantContestRegistration } from './types';
 
 export type ParticipantError =
   | { readonly code: 'time-not-free'; readonly message: string }
@@ -20,7 +21,10 @@ export type ParticipantError =
   | { readonly code: 'duplicate-result'; readonly message: string }
   | { readonly code: 'not-eligible'; readonly message: string }
   | { readonly code: 'invalid-result'; readonly message: string }
-  | { readonly code: 'competition-not-reached'; readonly message: string };
+  | { readonly code: 'competition-not-reached'; readonly message: string }
+  | { readonly code: 'contest-not-found'; readonly message: string }
+  | { readonly code: 'contest-not-open'; readonly message: string }
+  | { readonly code: 'duplicate-registration'; readonly message: string };
 
 export interface RegisterParticipantInput {
   readonly id: string;
@@ -173,3 +177,64 @@ export const recordCompetitionResult = (
 };
 
 export type { EligibilityTarget };
+
+
+export interface RegisterParticipantForContestInput {
+  readonly id: string;
+  readonly participantId: string;
+  readonly contestInstanceId: string;
+}
+
+export const registerParticipantForContest = (
+  state: GameState,
+  input: RegisterParticipantForContestInput,
+  occurredAt: string,
+): Result<GameState, ParticipantError> => {
+  if (state.timeline.phase !== 'free') {
+    return err({ code: 'time-not-free', message: 'Contest registrations can only be managed during free management.' });
+  }
+  if (!input || typeof input.id !== 'string' || input.id.trim().length === 0 ||
+      typeof input.participantId !== 'string' || input.participantId.trim().length === 0 ||
+      typeof input.contestInstanceId !== 'string' || input.contestInstanceId.trim().length === 0 ||
+      !isIsoTimestamp(occurredAt)) {
+    return err({ code: 'invalid-input', message: 'A contest registration requires IDs and a valid timestamp.' });
+  }
+  const participant = state.participants.participants.find((item) => item.id === input.participantId.trim());
+  if (!participant) return err({ code: 'participant-not-found', message: 'The participant does not exist.' });
+  const contest = state.contests.instances.find((item) => item.id === input.contestInstanceId.trim());
+  if (!contest || contest.definitionId !== 'noip') {
+    return err({ code: 'contest-not-found', message: 'The NOIP contest instance does not exist.' });
+  }
+  if (contest.status !== 'planned' ||
+      state.time.year * 12 + state.time.month >= contest.scheduledAt.year * 12 + contest.scheduledAt.month ||
+      Date.parse(occurredAt) >= Date.UTC(contest.scheduledAt.year, contest.scheduledAt.month - 1, 1)) {
+    return err({ code: 'contest-not-open', message: 'Registration is closed once the contest reaches its scheduled month or is no longer planned.' });
+  }
+  const eligibility = getParticipantEligibility(state, participant.id, 'noip', contest.seasonStartYear);
+  if (!eligibility || eligibility.status === 'ineligible' || !eligibility.evidenceResultId) {
+    return err({ code: 'not-eligible', message: eligibility?.reason ?? 'The participant is not eligible for this NOIP instance.' });
+  }
+  if (state.participants.registrations.some((item) => item.id === input.id.trim() ||
+      (item.participantId === participant.id && item.contestInstanceId === contest.id))) {
+    return err({ code: 'duplicate-registration', message: 'This participant is already registered for the contest, or the registration ID is already used.' });
+  }
+  const registration: ParticipantContestRegistration = {
+    id: input.id.trim(),
+    participantId: participant.id,
+    contestInstanceId: contest.id,
+    competitionStage: 'noip',
+    seasonStartYear: contest.seasonStartYear,
+    schoolStageAtRegistration: participant.schoolStage,
+    participationType: eligibility.status,
+    eligibilityEvidenceResultId: eligibility.evidenceResultId,
+    registeredAt: occurredAt,
+  };
+  return ok({
+    ...state,
+    meta: { ...state.meta, updatedAt: occurredAt },
+    participants: {
+      ...state.participants,
+      registrations: [...state.participants.registrations, registration],
+    },
+  });
+};

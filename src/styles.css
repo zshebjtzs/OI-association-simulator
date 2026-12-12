@@ -662,3 +662,6 @@ button:disabled { cursor: not-allowed; opacity: .38; }
   .participant-eligibility-list { grid-template-columns: 1fr; }
   .participant-result-row { grid-template-columns: 1fr 1fr; gap: 6px 10px; }
 }
+
+/* NOIP registration workflow */
+.participant-result-row small { overflow-wrap: anywhere; }
