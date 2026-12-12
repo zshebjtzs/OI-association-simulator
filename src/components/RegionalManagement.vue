@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import type { GameState } from '../core/domain/game-state';
 import { executeRegionalCommand } from '../core/application/commands/regional-command';
 import { getContestSitePlan } from '../core/domain/resources/regional-engine';
@@ -34,10 +34,12 @@ const stages: readonly { value: RegionalContestStage; label: string }[] = [
 ];
 const plannedContests = computed(() => props.game.contests.instances.filter((item) => item.status === 'planned' && ['noip', 'csp-j-preliminary', 'csp-s-preliminary', 'csp-j-semifinal', 'csp-s-semifinal'].includes(item.definitionId)));
 const selectedContest = computed(() => plannedContests.value.find((item) => item.id === selectedContestId.value) ?? plannedContests.value[0] ?? null);
+watch(plannedContests, (items) => { if (!items.some((item) => item.id === selectedContestId.value)) selectedContestId.value = items[0]?.id ?? ''; }, { immediate: true });
 const availableSites = computed(() => props.game.resources.regional.examSites.filter((site) => site.status === 'active' && site.supportedStages.includes(
   selectedContest.value?.definitionId === 'noip' ? 'noip' :
     selectedContest.value?.definitionId.endsWith('preliminary') ? 'csp-preliminary' : 'csp-semifinal',
 )));
+watch(availableSites, (items) => { if (!items.some((item) => item.id === selectedSiteId.value)) selectedSiteId.value = items[0]?.id ?? ''; }, { immediate: true });
 const assignmentRows = computed(() => props.game.resources.regional.contestAssignments.map((assignment) => ({
   ...assignment,
   contestName: props.game.contests.instances.find((item) => item.id === assignment.contestInstanceId)?.definitionSnapshot.name ?? assignment.contestInstanceId,
