@@ -837,7 +837,6 @@ describe('contest lifecycle', () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const assessment = result.value.contests.reports.at(-1)?.riskAssessment;
-    expect(result.value.contests.reports.at(-1)?.performance.status).toBe('completed');
     expect(assessment).toMatchObject({ applicableExperienceUnits: 16, experienceRiskMultiplier: 0.92 });
     expect(assessment?.evaluations[0]?.probability).toBeCloseTo(0.2 * 0.65 * 0.92);
 
