@@ -32,12 +32,13 @@ const isSite = (value: unknown): value is ExamSite =>
   timestamp(value.createdAt) && timestamp(value.updatedAt) && Date.parse(value.updatedAt) >= Date.parse(value.createdAt);
 
 const isAssignment = (value: unknown): value is ContestSiteAssignment =>
-  isRecord(value) && hasExactKeys(value, ['id', 'contestInstanceId', 'examSiteId', 'provinceId', 'provinceName', 'commissionerName', 'cityId', 'cityName', 'hostSchoolName', 'supportedStage', 'allocatedCapacity', 'siteCapacitySnapshot', 'networkReliabilitySnapshot', 'equipmentReliabilitySnapshot', 'role', 'assignedAt']) &&
+  isRecord(value) && hasExactKeys(value, ['id', 'contestInstanceId', 'examSiteId', 'provinceId', 'provinceName', 'commissionerName', 'cityId', 'cityName', 'hostSchoolName', 'supportedStage', 'expectedParticipants', 'allocatedCapacity', 'siteCapacitySnapshot', 'networkReliabilitySnapshot', 'equipmentReliabilitySnapshot', 'role', 'assignedAt']) &&
   nonEmpty(value.id) && nonEmpty(value.contestInstanceId) && nonEmpty(value.examSiteId) &&
   nonEmpty(value.provinceId) && nonEmpty(value.provinceName) && nonEmpty(value.commissionerName) &&
   nonEmpty(value.cityId) && nonEmpty(value.cityName) && nonEmpty(value.hostSchoolName) &&
   REGIONAL_CONTEST_STAGES.includes(value.supportedStage as (typeof REGIONAL_CONTEST_STAGES)[number]) &&
-  integer(value.allocatedCapacity, 1, 1_000_000) && integer(value.siteCapacitySnapshot, 1, 1_000_000) &&
+  integer(value.expectedParticipants, 0, 1_000_000) && integer(value.allocatedCapacity, 1, 1_000_000) &&
+  value.expectedParticipants <= value.allocatedCapacity && integer(value.siteCapacitySnapshot, 1, 1_000_000) &&
   value.allocatedCapacity <= value.siteCapacitySnapshot &&
   integer(value.networkReliabilitySnapshot, 0, 100) && integer(value.equipmentReliabilitySnapshot, 0, 100) &&
   (value.role === 'primary' || value.role === 'additional') && timestamp(value.assignedAt);
@@ -94,6 +95,8 @@ export const isValidRegionalNetworkState = (value: unknown, contests: ContestSta
       const primaryCount = related.filter((item) => item.provinceId === provinceId && item.role === 'primary').length;
       if (primaryCount !== 1) return false;
     }
+    if (related.length > 0 && (contest.status === 'completed' || contest.status === 'degraded') &&
+        related.reduce((sum, item) => sum + item.expectedParticipants, 0) !== contest.definitionSnapshot.demandRules.expectedParticipants) return false;
   }
   return true;
 };
