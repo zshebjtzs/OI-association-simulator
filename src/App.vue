@@ -1240,7 +1240,7 @@ onMounted(async () => {
               </div>
             </article>
             <article v-if="canStartNoip" class="panel plan-panel">
-              <div class="panel-heading"><div><span class="eyebrow">NEW CONTEST PLAN</span><h2>创建本赛季 NOIP 筹备方案</h2></div><span class="panel-index">01</span></div>
+              <div class="panel-heading"><div><span class="eyebrow">NEW CONTEST PLAN</span><h2>创建 {{ noipPlanSeasonStartYear }} 赛季 NOIP 筹备方案</h2></div><span class="panel-index">01</span></div>
               <p class="panel-description">赛事固定安排在 11 月。命题工作需要提前一个月启动，完成后再进行验题和赛事执行。</p>
               <div class="form-grid">
                 <div class="form-field"><label>命题团队</label><div class="check-list">
@@ -1288,7 +1288,7 @@ onMounted(async () => {
               <div v-else class="waiting-line">等待命题就绪并推进至 {{ formatMonth(currentContest.scheduledAt) }} 执行。</div>
             </article>
 
-            <article v-if="!canStartNoip && !currentProject && !currentContest" class="panel empty-panel"><div class="empty-icon">—</div><h2>本赛季尚无 NOIP 筹备计划</h2><p>NOIP 固定在每年 11 月。命题需要提前安排；若本年度窗口已过，可在下一年度重新规划。</p></article>
+            <article v-if="!canStartNoip && !currentProject && !currentContest" class="panel empty-panel"><div class="empty-icon">—</div><h2>当前规划周期尚无 NOIP 筹备计划</h2><p>NOIP 固定在每年 11 月。命题需要提前安排；若本年度窗口已过，可在下一年度重新规划。</p></article>
           </section>
 
           <section v-else-if="section === 'people'" class="view">
