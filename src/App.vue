@@ -149,11 +149,14 @@ const currentSeasonStartYear = computed(() => {
   return game.value.time.month >= 9 ? game.value.time.year : game.value.time.year - 1;
 });
 const seasonId = computed(() => `${currentSeasonStartYear.value}-${currentSeasonStartYear.value + 1}`);
+const noipPlanSeasonStartYear = computed(() => !game.value
+  ? 2027
+  : game.value.time.month < 9 ? game.value.time.year : currentSeasonStartYear.value);
 const currentProject = computed(() => game.value?.competition.problemSettingProjects.find(
-  (project) => project.id === `noip-project-${currentSeasonStartYear.value}`,
+  (project) => project.id === `noip-project-${noipPlanSeasonStartYear.value}`,
 ) ?? null);
 const currentContest = computed(() => game.value?.contests.instances.find(
-  (contest) => contest.id === `noip-${currentSeasonStartYear.value}`,
+  (contest) => contest.id === `noip-${noipPlanSeasonStartYear.value}`,
 ) ?? null);
 const currentReport = computed(() => {
   if (!game.value || !currentContest.value?.resultReportId) return null;
@@ -359,7 +362,7 @@ const canAdvanceMonth = computed(() => {
 });
 const canStartNoip = computed(() => Boolean(
   game.value &&
-  game.value.time.month === 9 &&
+  game.value.time.year * 12 + game.value.time.month < noipPlanSeasonStartYear.value * 12 + 11 &&
   !currentContest.value &&
   !currentProject.value,
 ));
@@ -549,6 +552,7 @@ function createCspPlan(): void {
     next = assigned.value;
   }
   commit(next, `${seasonYear} 赛季 ${selectedCspContestDefinition.value.name} 已进入筹备，需求预测 ${cspExpectedParticipants.value} 人（±${cspDemandDeviation.value}）。`);
+  completeTutorialStep('create-first-contest');
 }
 function createNoipPlan(): void {
   if (!game.value || !canStartNoip.value) return;
@@ -561,7 +565,7 @@ function createNoipPlan(): void {
     return;
   }
   const timestamp = now();
-  const year = currentSeasonStartYear.value;
+  const year = noipPlanSeasonStartYear.value;
   const projectId = `noip-project-${year}`;
   const contestId = `noip-${year}`;
   let next = game.value;
@@ -638,7 +642,8 @@ function createNoipPlan(): void {
     }
     next = assigned.value;
   }
-  commit(next, `${year} 赛季 NOIP 已进入筹备：命题将在下个月完成，赛事计划于 11 月执行。`);
+  commit(next, `${year} 赛季 NOIP 已进入筹备：命题计划将在 ${formatMonth({ year: game.value.time.year, month: game.value.time.month + 1 > 12 ? 12 : game.value.time.month + 1 })} 完成，赛事计划于 11 月执行。`);
+  completeTutorialStep('create-first-contest');
 }
 function verifyProject(shouldVerify: boolean): void {
   if (!game.value || !currentProject.value) return;
@@ -973,10 +978,10 @@ onMounted(async () => {
               <button class="text-button onboarding-dismiss" @click="stopOnboarding">中止引导 ×</button>
             </div>
             <p v-if="onboardingStep === 'workspace-overview'">顶部状态栏显示当前年月与可用资金；左侧导航切换经营领域；中间工作区展示当前模块的业务信息与操作。经营总览中的「当前经营目标」会根据真实进度提示下一步。当前为 7 月，先进入赛事管理，了解 9 月 CSP-J/S 初赛的筹备安排。</p>
-            <p v-else-if="!currentContest">赛事管理负责具体赛事的筹备、执行与复盘。当前是 7 月。9 月 CSP-J/S 初赛与 11 月 NOIP 都需要提前筹备；请先创建命题项目并安排团队、考务岗位和资源。请在下方配置并点击「启动命题并创建赛事」。</p>
-            <p v-else>首场 NOIP 筹备项目已经创建。后续命题会随月份推进完成，之后可以验题、修正缺陷并推进赛事执行。你可以继续探索其他模块；系统会在经营总览中提示当前下一步。</p>
+            <p v-else-if="game.contests.instances.length === 0">赛事管理负责具体赛事的筹备、执行与复盘。当前是 7 月。9 月 CSP-J/S 初赛与 11 月 NOIP 都需要提前筹备；请先创建命题项目并安排团队、考务岗位和资源。请在下方配置并点击「启动命题并创建赛事」。</p>
+            <p v-else>首个核心赛事筹备项目已经创建。后续命题会随月份推进完成，之后可以验题、修正缺陷并推进赛事执行。你可以继续探索其他模块；系统会在经营总览中提示当前下一步。</p>
             <div class="onboarding-actions">
-              <span>{{ onboardingStep === 'workspace-overview' ? '完成一次真实导航操作以继续' : currentContest ? '已检测到赛事筹备项目' : '完成创建后自动结束引导' }}</span>
+              <span>{{ onboardingStep === 'workspace-overview' ? '完成一次真实导航操作以继续' : game.contests.instances.length > 0 ? '已检测到赛事筹备项目' : '完成创建后自动结束引导' }}</span>
               <button v-if="onboardingStep === 'workspace-overview'" class="button button-secondary" @click="navigateToSection('contests')">进入赛事管理 <span>→</span></button>
               <button v-else-if="!currentContest" class="button button-secondary" @click="navigateToSection('contests')">前往赛事管理 <span>→</span></button>
             </div>
@@ -1023,7 +1028,7 @@ onMounted(async () => {
               <article class="panel panel-large">
                 <div class="panel-heading"><div><span class="eyebrow">CURRENT OBJECTIVE</span><h2>本赛季经营重点</h2></div><span class="panel-index">01</span></div>
                 <div v-if="!currentContest" class="objective-content">
-                  <div class="objective-icon">N</div><div><strong>筹备 {{ currentSeasonStartYear }} 赛季 NOIP</strong><p>{{ canStartNoip ? '建立命题团队、安排考务岗位并锁定基础资源。' : '本赛季 NOIP 筹备窗口已过，可在下一赛季重新安排。' }}</p></div>
+                  <div class="objective-icon">N</div><div><strong>筹备 {{ noipPlanSeasonStartYear }} 赛季 NOIP</strong><p>{{ canStartNoip ? '建立命题团队、安排考务岗位并锁定基础资源。' : '本赛季 NOIP 筹备窗口已过，可在下一赛季重新安排。' }}</p></div>
                   <button class="inline-link" @click="navigateToSection('contests')">进入赛事管理 →</button>
                 </div>
                 <div v-else class="objective-content">
@@ -1255,7 +1260,7 @@ onMounted(async () => {
               <div v-else class="waiting-line">等待命题就绪并推进至 {{ formatMonth(currentContest.scheduledAt) }} 执行。</div>
             </article>
 
-            <article v-if="!canStartNoip && !currentProject && !currentContest" class="panel empty-panel"><div class="empty-icon">—</div><h2>本赛季尚无 NOIP 筹备计划</h2><p>NOIP 固定在每年 11 月。命题需要提前安排，因此本赛季从 9 月开始筹备；错过窗口后可在下一赛季重新规划。</p></article>
+            <article v-if="!canStartNoip && !currentProject && !currentContest" class="panel empty-panel"><div class="empty-icon">—</div><h2>本赛季尚无 NOIP 筹备计划</h2><p>NOIP 固定在每年 11 月。命题需要提前安排；若本年度窗口已过，可在下一年度重新规划。</p></article>
           </section>
 
           <section v-else-if="section === 'people'" class="view">
