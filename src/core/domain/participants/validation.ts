@@ -258,7 +258,8 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
           registration.schoolStageAtRegistration !== result.schoolStageAtTime ||
           registration.participationType !== result.participationType ||
           Date.parse(result.recordedAt) < Date.parse(registration.registeredAt) ||
-          ((provincialRegistration !== undefined || contestRegistration !== undefined) && registration.contestInstanceId !== result.contestInstanceId);
+          ((provincialRegistration !== undefined || contestRegistration !== undefined) &&
+            (provincialRegistration?.contestInstanceId ?? contestRegistration?.contestInstanceId) !== result.contestInstanceId);
       })) return false;
 
   return new Set(results.map((result) => result.id)).size === results.length &&
