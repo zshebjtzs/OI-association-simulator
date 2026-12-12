@@ -71,7 +71,7 @@ export const getContestRegistrationOverview = (
   contestInstanceId: string,
 ): readonly ContestRegistrationOverview[] => {
   const contest = state.contests.instances.find((item) => item.id === contestInstanceId);
-  if (!contest || contest.definitionId !== 'noip') return [];
+  if (!contest || !['noip', 'noi', 'noi-summer-camp'].includes(contest.definitionId)) return [];
   return state.participants.registrations
     .filter((registration) => registration.contestInstanceId === contest.id)
     .map((registration) => {

@@ -35,14 +35,17 @@ const stages: readonly { value: RegionalContestStage; label: string }[] = [
   { value: 'csp-semifinal', label: 'CSP-J/S 复赛' },
   { value: 'noip', label: 'NOIP' },
   { value: 'provincial-selection', label: '省选' },
+  { value: 'noi', label: 'NOI 正式赛' },
+  { value: 'noi-summer-camp', label: 'NOI 夏令营体验赛' },
 ];
-const plannedContests = computed(() => props.game.contests.instances.filter((item) => item.status === 'planned' && (['noip', 'csp-j-preliminary', 'csp-s-preliminary', 'csp-j-semifinal', 'csp-s-semifinal'].includes(item.definitionId) || item.definitionId.startsWith('provincial-selection-'))));
+const plannedContests = computed(() => props.game.contests.instances.filter((item) => item.status === 'planned' && (['noip', 'noi', 'noi-summer-camp', 'csp-j-preliminary', 'csp-s-preliminary', 'csp-j-semifinal', 'csp-s-semifinal'].includes(item.definitionId) || item.definitionId.startsWith('provincial-selection-'))));
 const selectedContest = computed(() => plannedContests.value.find((item) => item.id === selectedContestId.value) ?? plannedContests.value[0] ?? null);
 watch(plannedContests, (items) => { if (!items.some((item) => item.id === selectedContestId.value)) selectedContestId.value = items[0]?.id ?? ''; }, { immediate: true });
 watch(selectedContest, (contest) => { expectedParticipants.value = contest?.definitionSnapshot.demandRules.expectedParticipants ?? 0; }, { immediate: true });
 const availableSites = computed(() => {
   const definitionId = selectedContest.value?.definitionId ?? '';
   const stage: RegionalContestStage = definitionId === 'noip' ? 'noip' :
+    definitionId === 'noi' ? 'noi' : definitionId === 'noi-summer-camp' ? 'noi-summer-camp' :
     definitionId.startsWith('provincial-selection-') ? 'provincial-selection' :
       definitionId.endsWith('preliminary') ? 'csp-preliminary' : 'csp-semifinal';
   const requiredProvinceId = definitionId.startsWith('provincial-selection-')

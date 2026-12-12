@@ -62,6 +62,9 @@ const stageMonth = (stage: CompetitionStage, seasonStartYear: number): { year: n
       return { year: seasonStartYear, month: 11 };
     case 'provincial-selection':
       return { year: seasonStartYear + 1, month: 3 };
+    case 'noi':
+    case 'noi-summer-camp':
+      return { year: seasonStartYear + 1, month: 7 };
   }
 };
 
@@ -267,7 +270,10 @@ export const recordCompetitionResult = (
   const provincialContest = input.competitionStage === 'provincial-selection'
     ? state.contests.instances.find((item) => item.id === input.contestInstanceId && item.definitionId.startsWith('provincial-selection-'))
     : undefined;
-  const seasonStartYear = cspContest?.seasonStartYear ?? provincialContest?.seasonStartYear ?? getSeasonIdentity(state.time).startYear;
+  const nationalContest = input.competitionStage === 'noi' || input.competitionStage === 'noi-summer-camp'
+    ? state.contests.instances.find((item) => item.id === input.contestInstanceId && item.definitionId === input.competitionStage)
+    : undefined;
+  const seasonStartYear = cspContest?.seasonStartYear ?? provincialContest?.seasonStartYear ?? nationalContest?.seasonStartYear ?? getSeasonIdentity(state.time).startYear;
   const eligibility = getParticipantEligibility(state, participant.id, input.competitionStage, seasonStartYear);
   if (!eligibility || eligibility.status === 'ineligible') {
     return err({ code: 'not-eligible', message: eligibility?.reason ?? 'The participant is not eligible for this competition.' });
@@ -301,11 +307,17 @@ export const recordCompetitionResult = (
       item.participantId === participant.id && item.contestInstanceId === provincialContest?.id && item.seasonStartYear === seasonStartYear,
     )
     : undefined;
+  const contestRegistration = nationalContest
+    ? state.participants.registrations.find((item) => item.participantId === participant.id && item.contestInstanceId === nationalContest.id && item.seasonStartYear === seasonStartYear)
+    : undefined;
   if (isCspStage(input.competitionStage) && !stageRegistration) {
     return err({ code: 'not-registered', message: 'A CSP-J/S result can only be recorded for a participant registered in the corresponding group and stage.' });
   }
   if (input.competitionStage === 'provincial-selection' && !provincialRegistration) {
     return err({ code: 'not-registered', message: '省选结果必须对应已登记的省选报名。' });
+  }
+  if ((input.competitionStage === 'noi' || input.competitionStage === 'noi-summer-camp') && !contestRegistration) {
+    return err({ code: 'not-registered', message: 'NOI 与夏令营结果必须对应本场赛事的有效报名。' });
   }
   if (isCspStage(input.competitionStage)) {
     if (typeof input.contestInstanceId !== 'string' || input.contestInstanceId.trim().length === 0 ||
@@ -323,6 +335,15 @@ export const recordCompetitionResult = (
         (provincialContest.status !== 'completed' && provincialContest.status !== 'degraded') ||
         !report || Date.parse(occurredAt) < Date.parse(report.generatedAt)) {
       return err({ code: 'competition-not-reached', message: '省选结果只能在对应省选实例完成并生成赛后报告后录入。' });
+    }
+  } else if (input.competitionStage === 'noi' || input.competitionStage === 'noi-summer-camp') {
+    const report = nationalContest?.resultReportId
+      ? state.contests.reports.find((item) => item.id === nationalContest.resultReportId)
+      : undefined;
+    if (typeof input.contestInstanceId !== 'string' || !nationalContest ||
+        (nationalContest.status !== 'completed' && nationalContest.status !== 'degraded') ||
+        !report || Date.parse(occurredAt) < Date.parse(report.generatedAt)) {
+      return err({ code: 'competition-not-reached', message: 'NOI / 夏令营结果只能在对应实例完成并生成赛后报告后录入。' });
     }
   } else if (input.contestInstanceId !== undefined) {
     return err({ code: 'invalid-result', message: 'Only contest-backed result records accept a contest instance binding in this workflow.' });
@@ -346,8 +367,8 @@ export const recordCompetitionResult = (
         schoolStageAtTime: participant.schoolStage,
         participationType: eligibility.status,
         outcome: input.outcome,
-        registrationId: stageRegistration?.id ?? provincialRegistration?.id ?? null,
-        contestInstanceId: cspContest?.id ?? provincialContest?.id ?? null,
+        registrationId: stageRegistration?.id ?? provincialRegistration?.id ?? contestRegistration?.id ?? null,
+        contestInstanceId: cspContest?.id ?? provincialContest?.id ?? nationalContest?.id ?? null,
         recordedAt: occurredAt,
       }],
     },
@@ -441,20 +462,23 @@ export const registerParticipantForContest = (
   const participant = state.participants.participants.find((item) => item.id === input.participantId.trim());
   if (!participant) return err({ code: 'participant-not-found', message: 'The participant does not exist.' });
   const contest = state.contests.instances.find((item) => item.id === input.contestInstanceId.trim());
-  if (!contest || contest.definitionId !== 'noip') {
-    return err({ code: 'contest-not-found', message: 'The NOIP contest instance does not exist.' });
+  if (!contest || !['noip', 'noi', 'noi-summer-camp'].includes(contest.definitionId)) {
+    return err({ code: 'contest-not-found', message: 'The target NOIP / NOI contest instance does not exist.' });
   }
+  const competitionStage = contest.definitionId as 'noip' | 'noi' | 'noi-summer-camp';
   if (contest.status !== 'planned' ||
       state.time.year * 12 + state.time.month >= contest.scheduledAt.year * 12 + contest.scheduledAt.month ||
       Date.parse(occurredAt) >= Date.UTC(contest.scheduledAt.year, contest.scheduledAt.month - 1, 1)) {
     return err({ code: 'contest-not-open', message: 'Registration is closed once the contest reaches its scheduled month or is no longer planned.' });
   }
-  const eligibility = getParticipantEligibility(state, participant.id, 'noip', contest.seasonStartYear);
+  const eligibilityTarget: EligibilityTarget = competitionStage === 'noi-summer-camp' ? 'noi-summer-camp' : competitionStage;
+  const eligibility = getParticipantEligibility(state, participant.id, eligibilityTarget, contest.seasonStartYear);
   if (!eligibility || eligibility.status === 'ineligible' || !eligibility.evidenceResultId) {
     return err({ code: 'not-eligible', message: eligibility?.reason ?? 'The participant is not eligible for this NOIP instance.' });
   }
   if (
     state.participants.stageRegistrations.some((item) => item.id === input.id.trim()) ||
+    state.participants.provincialRegistrations.some((item) => item.id === input.id.trim()) ||
     state.participants.registrations.some((item) =>
       item.id === input.id.trim() ||
       (item.participantId === participant.id && item.contestInstanceId === contest.id),
@@ -466,7 +490,7 @@ export const registerParticipantForContest = (
     id: input.id.trim(),
     participantId: participant.id,
     contestInstanceId: contest.id,
-    competitionStage: 'noip',
+    competitionStage,
     seasonStartYear: contest.seasonStartYear,
     schoolStageAtRegistration: participant.schoolStage,
     participationType: eligibility.status,

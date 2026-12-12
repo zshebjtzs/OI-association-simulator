@@ -183,4 +183,47 @@ describe('contest application commands', () => {
     })).toMatchObject({ ok: false, error: { code: 'invalid-command' } });
   });
 
+
+  it('creates independent NOI and summer-camp instances that share one NOI problem-setting project', () => {
+    const state = createState('noi');
+    const noi = executeContestCommand(state, {
+      type: 'contest.create-instance',
+      definitionId: 'noi',
+      instance: {
+        id: 'noi-2027',
+        seasonStartYear: 2027,
+        problemSettingProjectId: 'noi-project',
+        demandRules: { expectedParticipants: 320, maxDeviation: 30 },
+      },
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(noi.ok).toBe(true);
+    if (!noi.ok) return;
+    const camp = executeContestCommand(noi.value, {
+      type: 'contest.create-instance',
+      definitionId: 'noi-summer-camp',
+      instance: {
+        id: 'noi-summer-camp-2027',
+        seasonStartYear: 2027,
+        problemSettingProjectId: 'noi-project',
+        demandRules: { expectedParticipants: 90, maxDeviation: 10 },
+      },
+      occurredAt: '2026-12-06T01:04:00.000Z',
+    });
+    expect(camp.ok).toBe(true);
+    if (!camp.ok) return;
+    expect(camp.value.contests.instances).toHaveLength(2);
+    expect(camp.value.contests.instances.map((item) => ({
+      definitionId: item.definitionId,
+      scheduledAt: item.scheduledAt,
+      problemSettingProjectId: item.problemSettingProjectId,
+      demandRules: item.definitionSnapshot.demandRules,
+    }))).toEqual([
+      { definitionId: 'noi', scheduledAt: { year: 2028, month: 7 }, problemSettingProjectId: 'noi-project', demandRules: { expectedParticipants: 320, maxDeviation: 30 } },
+      { definitionId: 'noi-summer-camp', scheduledAt: { year: 2028, month: 7 }, problemSettingProjectId: 'noi-project', demandRules: { expectedParticipants: 90, maxDeviation: 10 } },
+    ]);
+    expect(camp.value.timeline.scheduledTasks.filter((task) => task.kind === 'system.contest.execute')).toHaveLength(2);
+  });
+
+
 });

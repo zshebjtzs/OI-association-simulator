@@ -109,7 +109,7 @@ const isRegistration = (value: unknown): value is ParticipantContestRegistration
   typeof value.id === 'string' && value.id.trim().length > 0 &&
   typeof value.participantId === 'string' && value.participantId.trim().length > 0 &&
   typeof value.contestInstanceId === 'string' && value.contestInstanceId.trim().length > 0 &&
-  value.competitionStage === 'noip' &&
+  ['noip', 'noi', 'noi-summer-camp'].includes(String(value.competitionStage)) &&
   typeof value.seasonStartYear === 'number' && Number.isSafeInteger(value.seasonStartYear) && value.seasonStartYear >= 1 &&
   isSchoolStage(value.schoolStageAtRegistration) &&
   (value.participationType === 'formal' || value.participationType === 'experience') &&
@@ -186,12 +186,16 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
         const evidence = results.find((item) => item.id === registration.eligibilityEvidenceResultId);
         return !participant || !evidence || evidence.participantId !== registration.participantId ||
           evidence.seasonStartYear !== registration.seasonStartYear ||
-          evidence.competitionStage !== 'csp-s-semifinal' ||
+          evidence.competitionStage !== (registration.competitionStage === 'noip' ? 'csp-s-semifinal' : 'provincial-selection') ||
           evidence.schoolStageAtTime !== registration.schoolStageAtRegistration ||
-          evidence.participationType !== 'formal' ||
-          (registration.participationType === 'formal'
-            ? evidence.outcome !== 'formal-qualification' || registration.schoolStageAtRegistration !== 'senior-high'
-            : evidence.outcome !== 'first-prize' || registration.schoolStageAtRegistration !== 'junior-high') ||
+          (registration.competitionStage === 'noip' ? evidence.participationType !== 'formal' : evidence.participationType !== registration.participationType) ||
+          (registration.competitionStage === 'noip'
+            ? (registration.participationType === 'formal'
+              ? evidence.outcome !== 'formal-qualification' || registration.schoolStageAtRegistration !== 'senior-high'
+              : evidence.outcome !== 'first-prize' || registration.schoolStageAtRegistration !== 'junior-high')
+            : (registration.participationType === 'formal'
+              ? evidence.outcome !== 'formal-qualification' || registration.schoolStageAtRegistration !== 'senior-high'
+              : evidence.outcome !== 'strong-performance' || registration.schoolStageAtRegistration !== 'junior-high')) ||
           Date.parse(registration.registeredAt) < Date.parse(evidence.recordedAt) ||
           Date.parse(registration.registeredAt) < Date.parse(participant.registeredAt);
       })) return false;
@@ -246,14 +250,16 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
         if (result.registrationId === null) return false;
         const stageRegistration = stageRegistrations.find((item) => item.id === result.registrationId);
         const provincialRegistration = provincialRegistrations.find((item) => item.id === result.registrationId);
-        const registration = stageRegistration ?? provincialRegistration;
+        const contestRegistration = registrations.find((item) => item.id === result.registrationId);
+        const registration = stageRegistration ?? provincialRegistration ?? contestRegistration;
         return !registration || registration.participantId !== result.participantId ||
           registration.seasonStartYear !== result.seasonStartYear ||
           registration.competitionStage !== result.competitionStage ||
           registration.schoolStageAtRegistration !== result.schoolStageAtTime ||
           registration.participationType !== result.participationType ||
           Date.parse(result.recordedAt) < Date.parse(registration.registeredAt) ||
-          (provincialRegistration !== undefined && provincialRegistration.contestInstanceId !== result.contestInstanceId);
+          ((provincialRegistration !== undefined || contestRegistration !== undefined) &&
+            (provincialRegistration?.contestInstanceId ?? contestRegistration?.contestInstanceId) !== result.contestInstanceId);
       })) return false;
 
   return new Set(results.map((result) => result.id)).size === results.length &&
