@@ -163,7 +163,8 @@ export const registerParticipantForStage = (
   if (!eligibility || eligibility.status !== 'formal') {
     return err({ code: 'not-eligible', message: eligibility?.reason ?? 'The participant is not eligible for this CSP stage.' });
   }
-  if (state.participants.stageRegistrations.some((item) =>
+  if (state.participants.registrations.some((item) => item.id === input.id.trim()) ||
+      state.participants.stageRegistrations.some((item) =>
     item.id === input.id.trim() ||
     (item.participantId === participant.id &&
       item.seasonStartYear === seasonStartYear &&
@@ -303,7 +304,8 @@ export const registerParticipantForContest = (
   if (!eligibility || eligibility.status === 'ineligible' || !eligibility.evidenceResultId) {
     return err({ code: 'not-eligible', message: eligibility?.reason ?? 'The participant is not eligible for this NOIP instance.' });
   }
-  if (state.participants.registrations.some((item) => item.id === input.id.trim() ||
+  if (state.participants.stageRegistrations.some((item) => item.id === input.id.trim()) ||
+      state.participants.registrations.some((item) => item.id === input.id.trim()) ||
       (item.participantId === participant.id && item.contestInstanceId === contest.id))) {
     return err({ code: 'duplicate-registration', message: 'This participant is already registered for the contest, or the registration ID is already used.' });
   }
