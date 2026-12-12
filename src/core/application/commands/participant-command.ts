@@ -59,7 +59,7 @@ export const executeParticipantCommand = (
     if (Object.keys(command).length !== 5 || typeof command.id !== 'string' ||
         typeof command.participantId !== 'string' || typeof command.contestInstanceId !== 'string' ||
         typeof command.occurredAt !== 'string') {
-      return err({ code: 'invalid-command', message: 'participant.register-for-contest requires id, participantId, contestInstanceId, and occurredAt.' });
+      return err({ code: 'invalid-command', message: 'participant.register-for-contest requires an existing NOIP, NOI or NOI summer-camp instance, participantId, and occurredAt.' });
     }
     return registerParticipantForContest(state, {
       id: command.id,
