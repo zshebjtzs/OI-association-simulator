@@ -701,6 +701,45 @@ function createCspPlan(): void {
   completeTutorialStep('create-first-contest');
 }
 
+function createNoiPlans(): void {
+  if (!game.value || !canCreateNoiPlans.value) return;
+  const timestamp = now();
+  const seasonYear = noiPlanSeasonStartYear.value;
+  const projectId = `noi-project-${seasonYear}`;
+  let next = game.value;
+  const project = executeProblemSettingCommand(next, {
+    type: 'problem-setting.create',
+    project: { id: projectId, competitionId: 'noi', title: `${seasonYear} 赛季 NOI / 夏令营共用命题项目`, teamMemberIds: cspTeam.value, leaderId: cspLeader.value, durationMonths: Math.min(2, noiMonthsAvailable.value), rules: STARTER_PROBLEM_SETTING_RULES },
+    occurredAt: timestamp,
+  });
+  if (!project.ok) { showMessage(project.error.message, true); return; }
+  const started = executeProblemSettingCommand(project.value, { type: 'problem-setting.start', projectId, occurredAt: timestamp });
+  if (!started.ok) { showMessage(started.error.message, true); return; }
+  next = started.value;
+  for (const item of [
+    { definition: noiContestDefinition, id: noiContestId.value, expected: noiExpectedParticipants.value, deviation: noiDemandDeviation.value },
+    { definition: noiSummerCampContestDefinition, id: noiSummerCampContestId.value, expected: noiSummerCampExpectedParticipants.value, deviation: noiSummerCampDemandDeviation.value },
+  ]) {
+    const created = executeContestCommand(next, { type: 'contest.create-instance', definitionId: item.definition.id, instance: { id: item.id, seasonStartYear: seasonYear, problemSettingProjectId: projectId, demandRules: { expectedParticipants: item.expected, maxDeviation: item.deviation } }, occurredAt: timestamp });
+    if (!created.ok) { showMessage(created.error.message, true); return; }
+    next = created.value;
+    for (const requirement of item.definition.resourceRequirements) {
+      const pool = next.resources.pools.find((resource) => resource.kind === requirement.kind);
+      if (!pool) { showMessage(`缺少${resourceLabel[requirement.kind]}资源池。`, true); return; }
+      const reserved = executeResourceCommand(next, { type: 'resource.reserve-for-contest', reservationId: `${item.id}-${requirement.kind}`, resourcePoolId: pool.id, contestInstanceId: item.id, units: requirement.units, occurredAt: timestamp });
+      if (!reserved.ok) { showMessage(reserved.error.message, true); return; }
+      next = reserved.value;
+    }
+  }
+  commit(next, `${seasonYear} 赛季 NOI 正式赛与夏令营体验赛已分别建立独立实例，共用同一命题项目；请继续配置两场赛事各自的考点与执行安排。`);
+}
+
+function registerParticipantForNationalContest(): void {
+  if (!game.value || !selectedParticipant.value || !selectedNationalRegistrationContest.value || !canRegisterForNationalContest.value) return;
+  const result = executeParticipantCommand(game.value, { type: 'participant.register-for-contest', id: `national-registration-${crypto.randomUUID()}`, participantId: selectedParticipant.value.id, contestInstanceId: selectedNationalRegistrationContest.value.id, occurredAt: now() });
+  applyResult(result, 'NOI / 夏令营报名已登记，参赛身份与省选资格证据已冻结。');
+}
+
 function createProvincialSelectionPlan(): void {
   if (!game.value || !selectedProvincialProvince.value || !selectedProvincialDefinition.value || !canCreateProvincialPlan.value) return;
   if (cspTeam.value.length === 0 || !cspTeam.value.includes(cspLeader.value)) {
@@ -1453,6 +1492,20 @@ onMounted(async () => {
               </div>
             </article>
             <article class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">NOI / SUMMER CAMP REGISTRATION</span><h2>NOI 正式赛与夏令营体验报名</h2></div><span class="panel-index">{{ nationalContests.length }} 场</span></div>
+              <div v-if="nationalContests.length" class="dashboard-grid participant-workspace-grid">
+                <div class="form-field"><label for="national-registration-instance">赛事实例</label><select id="national-registration-instance" v-model="selectedNationalRegistrationContestId"><option v-for="contest in nationalContests" :key="contest.id" :value="contest.id">{{ contest.definitionSnapshot.name }} · {{ contest.seasonId }}</option></select></div>
+                <div class="form-field"><label for="national-registration-participant">选手</label><select id="national-registration-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
+                <div v-if="selectedNationalEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedNationalEligibility.status) }}</strong><span>{{ selectedNationalEligibility.reason }}</span></div>
+                <div class="plan-footer"><span>正式 NOI 仅接受省选正式资格；夏令营仅接受省选体验强表现资格。</span><button class="button button-primary" :disabled="!canRegisterForNationalContest" @click="registerParticipantForNationalContest">确认报名</button></div>
+              </div>
+              <div v-else class="empty-state">尚无 NOI / 夏令营实例。请先在赛事管理中创建两场赛事。</div>
+              <div class="participant-result-list">
+                <div v-for="registration in nationalRegistrationRoster" :key="registration.registrationId" class="participant-result-row"><strong>{{ registration.participantName }}</strong><span>{{ participantStageLabel(registration.schoolStage) }} · {{ registration.participationType === 'formal' ? '正式报名' : '体验报名' }}</span><small>资格依据：{{ registration.eligibilityEvidenceResultId }}</small><small>报名时间：{{ registration.registeredAt }}</small></div>
+                <div v-if="selectedNationalRegistrationContest && !nationalRegistrationRoster.length" class="empty-state">该赛事实例尚无报名记录。</div>
+              </div>
+            </article>
+            <article class="panel">
               <div class="panel-heading"><div><span class="eyebrow">RESULT HISTORY</span><h2>赛事结果记录</h2></div><span class="panel-index">{{ game.participants.results.length }} 条</span></div>
               <div v-if="game.participants.results.length" class="participant-result-list">
                 <div v-for="result in [...game.participants.results].reverse()" :key="result.id" class="participant-result-row"><strong>{{ game.participants.participants.find((person) => person.id === result.participantId)?.name ?? result.participantId }}</strong><span>{{ eligibilityTargetLabel(result.competitionStage) }}</span><span>{{ participantStageLabel(result.schoolStageAtTime) }} · {{ result.participationType === 'formal' ? '正式参赛' : '体验参赛' }}</span><small>{{ resultOutcomeLabel(result.outcome) }} · {{ result.seasonStartYear }}—{{ result.seasonStartYear + 1 }}</small></div>
@@ -1464,6 +1517,28 @@ onMounted(async () => {
 
           <section v-else-if="section === 'contests'" class="view">
             <div class="view-heading"><div><div class="eyebrow">COMPETITION MANAGEMENT</div><h1>赛事管理</h1><p>管理具体赛事的命题、资源、人员安排和赛后结果。</p></div><span class="view-tag">OI SEASON {{ seasonId }}</span></div>
+            <article class="panel plan-panel">
+              <div class="panel-heading"><div><span class="eyebrow">NATIONAL CONTEST PLANNING</span><h2>NOI 正式赛与夏令营体验赛</h2></div><span class="panel-index">00</span></div>
+              <p class="panel-description">两场赛事固定在赛季次年 7 月同期举行，使用同一 NOI 命题项目，但拥有独立报名、需求预测、资源、考点、执行与报告。请分别输入总需求预测。</p>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label>NOI 正式赛 · 需求预测</label><input v-model.number="noiExpectedParticipants" type="number" min="1" max="1000000" step="1" />
+                  <label class="sub-label">NOI 波动范围（±人）</label><input v-model.number="noiDemandDeviation" type="number" min="0" max="250000" step="1" />
+                  <label class="sub-label">夏令营体验赛 · 需求预测</label><input v-model.number="noiSummerCampExpectedParticipants" type="number" min="1" max="1000000" step="1" />
+                  <label class="sub-label">夏令营波动范围（±人）</label><input v-model.number="noiSummerCampDemandDeviation" type="number" min="0" max="250000" step="1" />
+                </div>
+                <div class="form-field">
+                  <label>共用命题团队</label>
+                  <div class="check-list"><label v-for="person in game.organization.personnel" :key="person.id" class="check-row"><input v-model="cspTeam" type="checkbox" :value="person.id" /><span>{{ person.name }}</span><small>命题 {{ person.problemSettingSkill }} · 稳定 {{ person.stability }}</small></label></div>
+                  <label class="sub-label">命题负责人</label><select v-model="cspLeader"><option v-for="person in game.organization.personnel.filter((item) => cspTeam.includes(item.id))" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                </div>
+              </div>
+              <div class="plan-footer"><span>举办时间：{{ formatMonth(noiScheduledAt) }} · 可筹备 {{ noiMonthsAvailable }} 个月</span><button class="button button-primary" :disabled="!canCreateNoiPlans" @click="createNoiPlans">共用命题并创建两场赛事 <span>→</span></button></div>
+              <div class="participant-result-list">
+                <div v-for="contest in nationalContests" :key="contest.id" class="participant-result-row"><strong>{{ contest.definitionSnapshot.name }}</strong><span>{{ contest.seasonId }} · {{ formatMonth(contest.scheduledAt) }} · {{ contest.status }}</span><small>需求预测：{{ contest.definitionSnapshot.demandRules.expectedParticipants }}（±{{ contest.definitionSnapshot.demandRules.maxDeviation }}）</small><small>{{ contest.resultReportId ? '赛后报告：' + contest.resultReportId : '尚未执行' }}</small><button v-if="contest.resultReportId" class="inline-link" @click="openReport(contest.resultReportId)">查看报告 →</button></div>
+                <div v-if="!nationalContests.length" class="empty-state">尚无 NOI 或夏令营赛事实例。</div>
+              </div>
+            </article>
             <article class="panel plan-panel">
               <div class="panel-heading"><div><span class="eyebrow">CSP-J/S CONTEST PLANNING</span><h2>CSP-J/S 分组赛事筹备</h2></div><span class="panel-index">01</span></div>
               <p class="panel-description">四个阶段分别建立经营实例。初赛共享 9 月赛历节点，复赛共享 10 月节点；需求预测由玩家录入并冻结，不从追踪选手名单推算总人数。</p>
