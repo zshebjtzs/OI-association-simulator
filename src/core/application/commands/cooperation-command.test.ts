@@ -182,6 +182,7 @@ describe('cooperation opportunity commands', () => {
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = state.organization;
     void partnerships;
     void personnelServiceProfiles;
