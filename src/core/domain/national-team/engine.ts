@@ -72,7 +72,7 @@ export const createNationalTeamCycle = (
         winterCamp: { scheduledAt: { year: noi.seasonStartYear + 2, month: 1 }, status: 'not-recorded', attendance: [], recordedAt: null },
         training: { participantIds: [], completedAt: null },
         nationalTeam: { participantIds: [], selectedAt: null },
-        ioi: { scheduledAt: null, status: 'not-scheduled', results: [], recordedAt: null },
+        ioi: { scheduledAt: null, participantIds: [], status: 'not-scheduled', results: [], recordedAt: null },
       }],
     },
   });
@@ -241,7 +241,7 @@ export const scheduleIoiDelegation = (
   }
   return ok(withCycle(state, {
     ...cycle,
-    ioi: { scheduledAt, status: 'planned', results: [], recordedAt: null },
+    ioi: { scheduledAt, participantIds: [...cycle.nationalTeam.participantIds], status: 'planned', results: [], recordedAt: null },
   }, occurredAt));
 };
 
@@ -275,9 +275,9 @@ export const recordIoiOutcome = (
   }
   if (input.status === 'completed') {
     const ids = results.map((item) => item.participantId);
-    if (ids.length !== cycle.nationalTeam.participantIds.length ||
+    if (ids.length !== cycle.ioi.participantIds.length ||
         new Set(ids).size !== ids.length ||
-        cycle.nationalTeam.participantIds.some((id) => !ids.includes(id)) ||
+        cycle.ioi.participantIds.some((id) => !ids.includes(id)) ||
         results.some((item) => !['gold', 'silver', 'bronze', 'honorable-mention', 'no-award'].includes(item.award))) {
       return err({ code: 'invalid-input', message: '必须逐一录入全部 IOI 派队成员的有效奖项结果。' });
     }
