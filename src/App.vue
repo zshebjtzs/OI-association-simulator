@@ -23,6 +23,7 @@ import { calculateCashBalance } from './core/domain/finance/ledger';
 import { noipContestDefinition } from './data/competitions/noip';
 import { createSaveFile } from './core/persistence/save-file';
 import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
+import HelpCenter from './components/HelpCenter.vue';
 
 type Section = 'overview' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
 const SAVE_SLOT = 'autosave';
@@ -30,6 +31,7 @@ const repository = new LocalStorageSaveRepository(window.localStorage);
 const game = shallowRef<GameState | null>(null);
 const loading = ref(true);
 const showOpeningStory = ref(false);
+const showHelpCenter = ref(false);
 const loadError = ref(false);
 const section = ref<Section>('overview');
 const lastWorkSection = ref<Section>('overview');
@@ -599,6 +601,9 @@ onMounted(async () => {
             <button v-for="item in sections" :key="item.id" :class="['nav-item', { active: section === item.id }]" @click="navigateToSection(item.id)">
               <span class="nav-marker"></span><span>{{ item.label }}</span><small>{{ item.en }}</small>
             </button>
+            <button class="nav-item help-nav-item" type="button" @click="showHelpCenter = true">
+              <span class="nav-marker"></span><span>帮助中心</span><small>HELP CENTER</small>
+            </button>
           </nav>
           <div class="sidebar-bottom">
             <div class="season-chip"><span>当前赛季</span><strong>{{ seasonId }}</strong></div>
@@ -880,6 +885,7 @@ onMounted(async () => {
           <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V22</span></footer>
         </section>
       </div>
+      <HelpCenter v-if="showHelpCenter" @close="showHelpCenter = false" @navigate="navigateToSection" />
     </template>
   </main>
 </template>

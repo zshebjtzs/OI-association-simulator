@@ -324,3 +324,8 @@ Save schema v19 adds frozen operating-cost rules and resource-usage report data.
 - Financial feedback remains unsettled until the report has a matching contest-settlement ledger transaction. Once recorded, the query reflects the actual revenue, direct costs, and net cash flow without duplicating or mutating the report.
 - Monthly maintenance is shown as same-month operating context, separate from contest direct costs. This preserves the distinction between recurring resource upkeep and event-level settlement.
 - Feedback history can be queried newest-first and filtered by contest definition. Because the view is deterministically derived from existing persisted facts, M3.2.17 does not duplicate report data or require a SaveFile schema migration.
+
+
+## M3.6 — In-game help center
+
+The help center is a presentation-only reference catalog. Typed topic data lives in `src/data/help-topics.ts`; the Vue component renders the selected topic and may navigate to an existing workspace section. It does not access or mutate `GameState`, invoke application commands, alter tutorial progress, or persist a preference. The topic catalog is tested independently for uniqueness, completeness, and valid navigation targets. The help content must describe shipped behavior and explicit limitations rather than roadmap proposals.

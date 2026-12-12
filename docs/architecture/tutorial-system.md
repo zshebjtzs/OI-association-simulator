@@ -48,3 +48,14 @@ Tutorial state is per-save. Cross-save tutorial preferences are not part of this
 - A global tutorial preference shared across save slots.
 - Story branches, random narrative, and event-chain authoring.
 - Modal step locking or any requirement to finish tutorials before using game features.
+
+
+## In-game help center
+
+The in-game help center is a read-only reference layer. It is separate from onboarding progress and does not start, resume, reset, or dismiss the first-run tutorial.
+
+Help topics are maintained as typed static content in `src/data/help-topics.ts`. The catalog covers only capabilities currently shipped in the web vertical slice: opening context and onboarding, overview guidance, contest preparation, personnel and resources, finance, events, monthly progression, and postmortem archives.
+
+Topics may link to their corresponding workspace section. Following a link changes only the UI section; it does not execute a game command, advance time, or mutate `GameState`. Opening, switching, and closing the help center likewise do not persist any state.
+
+The help catalog has automated checks for unique identifiers, non-empty content, supported navigation targets, and coverage of the shipped player-facing modules. It intentionally does not describe proposed systems as existing features.
