@@ -1341,7 +1341,7 @@ describe('contest lifecycle', () => {
       void resourceUsage;
       return legacyReport;
     });
-    const { maintenanceAssessments, pools, ...legacyResources } = executed.resources;
+    const { maintenanceAssessments, pools, regional, ...legacyResources } = executed.resources;
     void maintenanceAssessments;
     void regional;
     const legacyPools = pools.map(({ monthlyMaintenanceCostPerUnit, ...pool }) => { void monthlyMaintenanceCostPerUnit; return pool; });
