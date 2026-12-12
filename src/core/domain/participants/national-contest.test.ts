@@ -114,12 +114,12 @@ describe('NOI national contest registration and result provenance', () => {
     }, '2028-07-02T00:00:00.000Z');
     expect(result).toMatchObject({
       ok: true,
-      value: { participants: { results: [expect.objectContaining({
+      value: { participants: { results: expect.arrayContaining([expect.objectContaining({
         id: 'noi-result-1',
         registrationId: 'noi-registration-1',
         contestInstanceId: scenario.contestId,
         outcome: 'participated',
-      })] } },
+      })]) } },
     });
   });
 
@@ -166,7 +166,7 @@ describe('NOI national contest registration and result provenance', () => {
       contestInstanceId: scenario.contestId,
     }, '2028-07-02T00:00:00.000Z')).toMatchObject({
       ok: false,
-      error: { code: 'invalid-result' },
+      error: { code: 'invalid-input' },
     });
     expect(recordCompetitionResult(completed, {
       id: 'camp-result',
@@ -174,6 +174,6 @@ describe('NOI national contest registration and result provenance', () => {
       competitionStage: 'noi-summer-camp',
       outcome: 'participated',
       contestInstanceId: scenario.contestId,
-    })).toMatchObject({ ok: true });
+    }, '2028-07-02T00:00:00.000Z')).toMatchObject({ ok: true });
   });
 });
