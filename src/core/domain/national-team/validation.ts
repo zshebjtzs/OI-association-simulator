@@ -58,18 +58,20 @@ const isCycle = (value: unknown): value is NationalTeamCycle => {
       (value.ioi.recordedAt !== null && !isIsoTimestamp(value.ioi.recordedAt))) return false;
 
   const cycle = value as unknown as NationalTeamCycle;
-  if (new Set(cycle.trainingTeam.members.map((member) => member.participantId)).size !== cycle.trainingTeam.members.length ||
-      cycle.trainingTeam.members.some((member) => !isRecord(member) ||
+  if (cycle.trainingTeam.members.some((member) => !isRecord(member) ||
         !hasExactKeys(member, ['participantId', 'noiRegistrationId', 'noiResultId']) ||
         typeof member.participantId !== 'string' || member.participantId.trim().length === 0 ||
         typeof member.noiRegistrationId !== 'string' || member.noiRegistrationId.trim().length === 0 ||
-        typeof member.noiResultId !== 'string' || member.noiResultId.trim().length === 0)) return false;
+        typeof member.noiResultId !== 'string' || member.noiResultId.trim().length === 0) ||
+      new Set(cycle.trainingTeam.members.map((member) => member.participantId)).size !== cycle.trainingTeam.members.length ||
+      (cycle.trainingTeam.selectedAt === null && cycle.trainingTeam.members.length !== 0) ||
+      (cycle.trainingTeam.selectedAt !== null && cycle.trainingTeam.members.length === 0)) return false;
 
-  if (new Set(cycle.winterCamp.attendance.map((item) => item.participantId)).size !== cycle.winterCamp.attendance.length ||
-      cycle.winterCamp.attendance.some((item) => !isRecord(item) ||
+  if (cycle.winterCamp.attendance.some((item) => !isRecord(item) ||
         !hasExactKeys(item, ['participantId', 'attendance']) ||
         typeof item.participantId !== 'string' || item.participantId.trim().length === 0 ||
-        !['attended', 'absent'].includes(String(item.attendance)))) return false;
+        !['attended', 'absent'].includes(String(item.attendance))) ||
+      new Set(cycle.winterCamp.attendance.map((item) => item.participantId)).size !== cycle.winterCamp.attendance.length) return false;
 
   if (cycle.winterCamp.status === 'not-recorded') {
     if (cycle.winterCamp.recordedAt !== null || cycle.winterCamp.attendance.length !== 0) return false;
