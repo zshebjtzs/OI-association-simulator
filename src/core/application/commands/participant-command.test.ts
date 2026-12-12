@@ -22,7 +22,7 @@ describe('participant application commands', () => {
       id: 'participant-1',
       name: '选手一',
       schoolStage: 'junior-high',
-      occurredAt: '2027-09-01T00:00:00.000Z',
+      occurredAt: '2027-07-01T00:00:00.000Z',
     });
     expect(result).toMatchObject({
       ok: true,
