@@ -6,7 +6,7 @@
 
 ## 当前状态
 
-- **阶段：** M3.14 已完成；M3.15 国家队培养与 IOI 派队闭环正在开发
+- **阶段：** M3.15 国家队培养与 IOI 派队闭环已完成；下一阶段为 M3.16 考点运营与区域组织能力深化
 - **前端：** Vue 3 + TypeScript + Vite
 - **桌面端：** Tauri 2（Windows 优先）
 - **运行原则：** 离线优先；Web 与桌面端共享前端和游戏核心
@@ -98,13 +98,16 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 - Tauri 桌面专项验收继续暂缓。
 
 
-## M3.15 实施记录（开发中，2026-12-12）
+## M3.15 交付记录（2026-12-12）
 
-- [Issue #88](https://github.com/zshebjtzs/OI-association-simulator/issues/88)：国家队候选、集训队、国家队选拔与 IOI 派队闭环。
-- 当前分支：`feat/m3-15-national-team-ioi`。
-- 新增独立国家队培养周期，周期归属来源 NOI 之后的下一 OI 赛季；绑定上一赛季 NOI 正式赛实例与赛后报告。
-- 国家集训队名单由玩家从已完成 NOI 正式报名且已录入参赛结果的高中选手中明确选择；NOI 夏令营体验选手不能进入。
-- WC 固定在该 IOI 赛季次年 1 月，逐名记录集训队成员出席；后续训练、最终国家队选拔和 IOI 派队均按前序名单约束。
-- IOI 比赛月份从既定 6—8 月窗口选择；结果逐名记录奖项，不推导分数或未录入成绩。
-- “约 50 人 / 通常 4 人”不转化为硬编码人数限制；未引入自动排名、分数线、积分、训练质量换算或 IOI 预测模型。
-- SaveFile v29；v28 → v29 只新增空国家队状态，不推断历史候选、训练或 IOI 成绩。
+- [Issue #88](https://github.com/zshebjtzs/OI-association-simulator/issues/88) 已随 [PR #89](https://github.com/zshebjtzs/OI-association-simulator/pull/89) 完成并关闭；PR 已 squash merge，提交 `e738ac1f2c372b3b46f02d2c49c6ee47128b7af1`。
+- 新增独立国家队培养周期，归属来源 NOI 之后的下一 OI 赛季，并绑定上一赛季已完成 NOI 正式赛实例与赛后报告。
+- 玩家从来源 NOI 正式报名且已录入正式参赛结果的高中选手中明确选择国家集训队；NOI 夏令营体验选手和体验结果不能进入国家队路线。
+- WC 固定在周期所属 IOI 赛季次年 1 月，逐名记录集训队成员出席；只有出席者可以进入后续训练完成名单。
+- 后续训练完成后，由玩家明确选拔最终国家队；训练与选拔必须在 IOI 派队前完成。
+- IOI 在次年 6—8 月选择具体月份；派队时冻结独立成员快照，成员与最终国家队名单一致；结果逐名录入实际奖项并归档。
+- “约 50 人 / 通常 4 人”不转化为硬编码名额；不自动排名、不引入分数线、积分、选拔权重、训练质量换算或 IOI 表现预测。
+- SaveFile v29；v28 → v29 仅新增空国家队周期，不推断历史候选、WC 出席、训练、选拔、IOI 派队或奖项。
+- PR CI Run [#48997162205](https://github.com/zshebjtzs/OI-association-simulator/actions/runs/48997162205)：36/36 Vitest 测试文件、223/223 测试通过；TypeScript、ESLint 和 Pages Build 全部通过。
+- 合并后 main CI Run [#48997311019](https://github.com/zshebjtzs/OI-association-simulator/actions/runs/48997311019) 与 GitHub Pages Deploy Run [#48997311035](https://github.com/zshebjtzs/OI-association-simulator/actions/runs/48997311035) 均 success。
+- Tauri 桌面专项验收继续暂缓。
