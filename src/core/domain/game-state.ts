@@ -9,6 +9,7 @@ import type { RngState } from './shared/rng';
 import type { EventState } from './event/types';
 import type { TutorialState } from './tutorial/types';
 import type { ParticipantState } from './participants/types';
+import type { NationalTeamState } from './national-team/types';
 
 export interface GameMeta {
   readonly id: string;
@@ -34,4 +35,5 @@ export interface GameState {
   readonly events: EventState;
   readonly tutorial: TutorialState;
   readonly participants: ParticipantState;
+  readonly nationalTeam: NationalTeamState;
 }
