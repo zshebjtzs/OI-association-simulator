@@ -534,8 +534,9 @@ describe('versioned save file', () => {
     const state = createState();
     const { personnelContestRoleProfiles, ...legacyOrganization } = state.organization;
     void personnelContestRoleProfiles;
-    const { maintenanceAssessments, ...legacyResources } = state.resources;
+    const { maintenanceAssessments, regional, ...legacyResources } = state.resources;
     void maintenanceAssessments;
+    void regional;
     const { tutorial, participants, ...stateWithoutTutorial } = state;
     void tutorial;
     void participants;
