@@ -1,6 +1,6 @@
 import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
-import type { ContestSiteAssignment, ExamSite, ExamSiteRole, RegionalContestStage } from './regional-types';
+import type { ContestSiteAssignment, ExamSite, ExamSiteRole, RegionalContestStage, SiteOperationalCondition, SiteStaffingReadiness, SitePartnershipStatus } from './regional-types';
 import { getRegionalContestStage, REGIONAL_CONTEST_STAGES } from './regional-types';
 
 export type RegionalError =
@@ -90,6 +90,80 @@ export const updateExamSite = (
   return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: { ...state.resources.regional, examSites: state.resources.regional.examSites.map((item) => item.id === site.id ? updated : item) } } });
 };
 
+
+export const updateExamSiteOperations = (
+  state: GameState,
+  input: { siteId: string; condition: SiteOperationalCondition; availableCapacity: number; staffingReadiness: SiteStaffingReadiness; note: string },
+  occurredAt: string,
+): Result<GameState, RegionalError> => {
+  if (state.timeline.phase !== 'free' || !iso(occurredAt)) return err({ code: 'invalid-input', message: '考点运营状态只能在自由经营阶段维护。' });
+  if (!safeName(input.siteId) || !['unassessed', 'ready', 'restricted', 'suspended'].includes(input.condition) ||
+      !Number.isSafeInteger(input.availableCapacity) || input.availableCapacity < 0 ||
+      !['unknown', 'adequate', 'shortfall'].includes(input.staffingReadiness) ||
+      typeof input.note !== 'string' || input.note.trim().length > 240) {
+    return err({ code: 'invalid-input', message: '考点运营状态、可用容量、考务保障或备注无效。' });
+  }
+  const site = state.resources.regional.examSites.find((item) => item.id === input.siteId);
+  if (!site) return err({ code: 'site-not-found', message: '考点不存在。' });
+  const current = state.resources.regional.siteOperations.find((item) => item.siteId === site.id);
+  if (!current) return err({ code: 'invalid-input', message: '考点运营档案缺失，请先重新载入存档。' });
+  if (Date.parse(occurredAt) < Date.parse(current.updatedAt)) return err({ code: 'invalid-input', message: '运营记录时间不能早于最近一次维护。' });
+  if (input.availableCapacity > site.operationalCapacity) return err({ code: 'capacity-exceeded', message: '当前可用容量不能超过考点申报机位容量。' });
+  if (state.resources.regional.contestAssignments.some((assignment) => assignment.examSiteId === site.id &&
+      state.contests.instances.some((contest) => contest.id === assignment.contestInstanceId && contest.status === 'planned'))) {
+    return err({ code: 'site-has-planned-assignments', message: '该考点仍承担未执行赛事；请先调整赛事分配，再维护运营状态。' });
+  }
+  const updated = { siteId: site.id, condition: input.condition, availableCapacity: input.availableCapacity,
+    staffingReadiness: input.staffingReadiness, note: input.note.trim(), updatedAt: occurredAt };
+  const record = {
+    id: 'regional-operation:' + site.id + ':' + occurredAt, siteId: site.id, provinceId: site.provinceId,
+    kind: 'operations-updated' as const, previousCondition: current.condition, nextCondition: input.condition,
+    availableCapacity: input.availableCapacity, note: input.note.trim(), occurredAt,
+  };
+  const regional = state.resources.regional;
+  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: {
+    ...regional, siteOperations: regional.siteOperations.map((item) => item.siteId === site.id ? updated : item),
+    operationHistory: [...regional.operationHistory, record],
+  } } });
+};
+
+export const updateExamSitePartnership = (
+  state: GameState,
+  input: { siteId: string; status: SitePartnershipStatus; note: string },
+  occurredAt: string,
+): Result<GameState, RegionalError> => {
+  if (state.timeline.phase !== 'free' || !iso(occurredAt)) return err({ code: 'invalid-input', message: '考点合作关系只能在自由经营阶段维护。' });
+  if (!safeName(input.siteId) || !['active', 'paused'].includes(input.status) ||
+      typeof input.note !== 'string' || input.note.trim().length > 240) return err({ code: 'invalid-input', message: '合作关系状态或备注无效。' });
+  const site = state.resources.regional.examSites.find((item) => item.id === input.siteId);
+  if (!site) return err({ code: 'site-not-found', message: '考点不存在。' });
+  const regional = state.resources.regional;
+  const current = regional.partnerships.find((item) => item.siteId === site.id);
+  if (current && Date.parse(occurredAt) < Date.parse(current.updatedAt)) return err({ code: 'invalid-input', message: '合作关系更新时间不能早于最近一次变更。' });
+  if (regional.contestAssignments.some((assignment) => assignment.examSiteId === site.id &&
+      state.contests.instances.some((contest) => contest.id === assignment.contestInstanceId && contest.status === 'planned'))) {
+    return err({ code: 'site-has-planned-assignments', message: '该考点仍承担未执行赛事；请先调整赛事分配，再变更合作关系。' });
+  }
+  if (!current && input.status === 'paused') return err({ code: 'invalid-input', message: '尚未建立正式合作，不能暂停合作关系。' });
+  if (current?.status === input.status) return err({ code: 'invalid-input', message: '合作关系已经处于目标状态。' });
+  const partnership = current
+    ? { ...current, status: input.status, updatedAt: occurredAt }
+    : { id: 'site-partnership:' + site.id, siteId: site.id, status: 'active' as const, establishedAt: occurredAt, updatedAt: occurredAt };
+  const kind = !current ? 'partnership-started' as const : input.status === 'paused' ? 'partnership-paused' as const : 'partnership-restored' as const;
+  const operation = regional.siteOperations.find((item) => item.siteId === site.id);
+  const record = {
+    id: 'regional-operation:' + site.id + ':' + occurredAt, siteId: site.id, provinceId: site.provinceId, kind,
+    previousCondition: operation?.condition ?? null, nextCondition: operation?.condition ?? null,
+    availableCapacity: operation?.availableCapacity ?? site.operationalCapacity, note: input.note.trim(), occurredAt,
+  };
+  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: {
+    ...regional, partnerships: current
+      ? regional.partnerships.map((item) => item.siteId === site.id ? partnership : item)
+      : [...regional.partnerships, partnership],
+    operationHistory: [...regional.operationHistory, record],
+  } } });
+};
+
 export const assignExamSiteToContest = (
   state: GameState,
   input: { assignmentId: string; contestInstanceId: string; examSiteId: string; expectedParticipants: number; allocatedCapacity: number; role: ExamSiteRole },
@@ -119,7 +193,13 @@ export const assignExamSiteToContest = (
   if (site.status !== 'active') return err({ code: 'site-inactive', message: '考点已停用。' });
   if (Date.parse(occurredAt) < Date.parse(site.createdAt) || Date.parse(occurredAt) < Date.parse(province.createdAt)) return err({ code: 'invalid-input', message: '考点分配时间不能早于组织或考点创建时间。' });
   if (!site.supportedStages.includes(stage)) return err({ code: 'unsupported-stage', message: '该考点不具备承办当前赛事阶段的能力。' });
-  if (input.allocatedCapacity > site.operationalCapacity) return err({ code: 'capacity-exceeded', message: '分配容量超过考点申报的机位容量。' });
+  const operations = state.resources.regional.siteOperations.find((item) => item.siteId === site.id);
+  const partnership = state.resources.regional.partnerships.find((item) => item.siteId === site.id);
+  if (!operations) return err({ code: 'invalid-input', message: '考点运营档案缺失。' });
+  if (operations.condition === 'suspended') return err({ code: 'site-inactive', message: '考点运营状态为暂停承办，不能分配新赛事。' });
+  if (operations.staffingReadiness === 'shortfall') return err({ code: 'capacity-exceeded', message: '考点考务保障存在明确缺口，暂不能承接新赛事。' });
+  if (partnership?.status === 'paused') return err({ code: 'site-inactive', message: '考点合作关系已暂停，不能分配新赛事。' });
+  if (input.allocatedCapacity > site.operationalCapacity || input.allocatedCapacity > operations.availableCapacity) return err({ code: 'capacity-exceeded', message: '分配容量超过考点当前可用机位容量。' });
 
   const existing = state.resources.regional.contestAssignments.find((item) => item.contestInstanceId === contest.id && item.examSiteId === site.id);
   const otherLoads = state.resources.regional.contestAssignments.filter((item) => {
@@ -127,7 +207,7 @@ export const assignExamSiteToContest = (
     const otherContest = state.contests.instances.find((candidate) => candidate.id === item.contestInstanceId);
     return otherContest && otherContest.status !== 'not-held' && otherContest.scheduledAt.year === contest.scheduledAt.year && otherContest.scheduledAt.month === contest.scheduledAt.month;
   }).reduce((sum, item) => sum + item.allocatedCapacity, 0);
-  if (otherLoads + input.allocatedCapacity > site.operationalCapacity) return err({ code: 'capacity-exceeded', message: '该考点同月已有其他赛事占用容量，分配后将超过月度可用机位。' });
+  if (otherLoads + input.allocatedCapacity > operations.availableCapacity) return err({ code: 'capacity-exceeded', message: '该考点同月已有其他赛事占用容量，分配后将超过当前可用机位。' });
 
   const provinceAssignments = state.resources.regional.contestAssignments.filter((item) => item.contestInstanceId === contest.id && item.provinceId === province.id && item.id !== existing?.id);
   if (input.role === 'primary' && provinceAssignments.some((item) => item.role === 'primary')) return err({ code: 'assignment-conflict', message: '同一省份在同一场赛事中只能设置一个主考点。' });
@@ -140,6 +220,8 @@ export const assignExamSiteToContest = (
     cityId: site.cityId, cityName: site.cityName, hostSchoolName: site.hostSchoolName, supportedStage: stage,
     expectedParticipants: input.expectedParticipants, allocatedCapacity: input.allocatedCapacity, siteCapacitySnapshot: site.operationalCapacity,
     networkReliabilitySnapshot: site.networkReliability, equipmentReliabilitySnapshot: site.equipmentReliability,
+    siteAvailableCapacitySnapshot: operations.availableCapacity, siteOperationalConditionSnapshot: operations.condition,
+    staffingReadinessSnapshot: operations.staffingReadiness, partnershipStatusSnapshot: partnership?.status ?? 'unconfirmed',
     role: input.role, assignedAt: occurredAt,
   };
   const assignments = existing
@@ -187,6 +269,12 @@ export const getContestSitePlan = (state: GameState, contestInstanceId: string):
   const requiredCapacity = contest.definitionSnapshot.demandRules.expectedParticipants + contest.definitionSnapshot.demandRules.maxDeviation;
   const reasons: string[] = [];
   if (assignments.length === 0) reasons.push('尚未分配考点。');
+  for (const assignment of assignments) {
+    if (assignment.siteOperationalConditionSnapshot === 'suspended') reasons.push(assignment.hostSchoolName + ' 的运营状态为暂停承办。');
+    if (assignment.staffingReadinessSnapshot === 'shortfall') reasons.push(assignment.hostSchoolName + ' 的考务保障存在缺口。');
+    if (assignment.partnershipStatusSnapshot === 'paused') reasons.push(assignment.hostSchoolName + ' 的合作关系已暂停。');
+    if (assignment.allocatedCapacity > assignment.siteAvailableCapacitySnapshot) reasons.push(assignment.hostSchoolName + ' 的分配容量超过当前可用机位。');
+  }
   if (expectedParticipants !== requiredParticipants) reasons.push(`地区预计参赛人数合计 ${expectedParticipants}，必须与赛事总需求预测 ${requiredParticipants} 一致。`);
   if (allocatedCapacity < requiredCapacity) reasons.push(`考点容量合计 ${allocatedCapacity}，低于最大需求 ${requiredCapacity}。`);
   const provinceIds = new Set(assignments.map((item) => item.provinceId));
