@@ -35,7 +35,7 @@ Every participating province must have exactly one primary site. The player choo
 
 ## Persistence
 
-SaveFile v27 introduced resources.regional with empty provinces, examSites, and contestAssignments arrays. M3.13 advances the overall save schema to v28 for participant province snapshots and provincial-selection registration provenance; v27 → v28 assigns null to legacy participant provinces and an empty provincial registration ledger. No historical province or registration is inferred.
+SaveFile v27 introduced resources.regional with empty provinces, examSites, and contestAssignments arrays. M3.13 advanced the overall save schema to v28 for participant province snapshots and provincial-selection registration provenance. M3.15 advances it to v29 for national-team workflow records; v28 → v29 adds an empty national-team cycle list. No historical province, registration, candidate, training or IOI result is inferred.
 
 ## Explicitly deferred
 
