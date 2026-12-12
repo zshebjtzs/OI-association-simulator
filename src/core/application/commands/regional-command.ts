@@ -1,7 +1,7 @@
 import { err, type Result } from '../../shared/result';
 import type { GameState } from '../../domain/game-state';
-import { assignExamSiteToContest, createExamSite, createProvincialOrganization, removeExamSiteAssignment, updateExamSite, updateProvincialOrganization, type RegionalError } from '../../domain/resources/regional-engine';
-import type { RegionalContestStage, ExamSiteRole } from '../../domain/resources/regional-types';
+import { assignExamSiteToContest, createExamSite, createProvincialOrganization, removeExamSiteAssignment, updateExamSite, updateExamSiteOperations, updateExamSitePartnership, updateProvincialOrganization, type RegionalError } from '../../domain/resources/regional-engine';
+import type { RegionalContestStage, ExamSiteRole, SiteOperationalCondition, SiteStaffingReadiness, SitePartnershipStatus } from '../../domain/resources/regional-types';
 
 export type RegionalCommandError = { readonly code: 'invalid-command'; readonly message: string } | RegionalError;
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -32,6 +32,21 @@ export const executeRegionalCommand = (state: GameState, input: unknown): Result
       typeof input.networkReliability === 'number' && typeof input.equipmentReliability === 'number' &&
       (input.status === 'active' || input.status === 'suspended') && typeof input.occurredAt === 'string') {
     return updateExamSite(state, { siteId: input.siteId, hostSchoolName: input.hostSchoolName, operationalCapacity: input.operationalCapacity, networkReliability: input.networkReliability, equipmentReliability: input.equipmentReliability, status: input.status }, input.occurredAt);
+  }
+
+  if (input.type === 'regional.update-site-operations' && hasKeys(input, ['type', 'siteId', 'condition', 'availableCapacity', 'staffingReadiness', 'note', 'occurredAt']) &&
+      typeof input.siteId === 'string' && typeof input.availableCapacity === 'number' && typeof input.note === 'string' &&
+      ['unassessed', 'ready', 'restricted', 'suspended'].includes(String(input.condition)) &&
+      ['unknown', 'adequate', 'shortfall'].includes(String(input.staffingReadiness)) && typeof input.occurredAt === 'string') {
+    return updateExamSiteOperations(state, { siteId: input.siteId, condition: input.condition as SiteOperationalCondition,
+      availableCapacity: input.availableCapacity, staffingReadiness: input.staffingReadiness as SiteStaffingReadiness,
+      note: input.note }, input.occurredAt);
+  }
+  if (input.type === 'regional.update-site-partnership' && hasKeys(input, ['type', 'siteId', 'status', 'note', 'occurredAt']) &&
+      typeof input.siteId === 'string' && typeof input.note === 'string' &&
+      (input.status === 'active' || input.status === 'paused') && typeof input.occurredAt === 'string') {
+    return updateExamSitePartnership(state, { siteId: input.siteId, status: input.status as SitePartnershipStatus,
+      note: input.note }, input.occurredAt);
   }
   if (input.type === 'regional.assign-site' && hasKeys(input, ['type', 'assignmentId', 'contestInstanceId', 'examSiteId', 'expectedParticipants', 'allocatedCapacity', 'role', 'occurredAt']) &&
       typeof input.assignmentId === 'string' && typeof input.contestInstanceId === 'string' && typeof input.examSiteId === 'string' &&

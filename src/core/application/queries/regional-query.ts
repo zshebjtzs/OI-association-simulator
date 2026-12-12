@@ -2,10 +2,29 @@ import type { GameState } from '../../domain/game-state';
 import { getContestSitePlan } from '../../domain/resources/regional-engine';
 
 export const getRegionalNetworkOverview = (state: GameState) => ({
-  provinces: state.resources.regional.provinces.map((province) => ({
-    ...province,
-    sites: state.resources.regional.examSites.filter((site) => site.provinceId === province.id),
-  })),
+  provinces: state.resources.regional.provinces.map((province) => {
+    const assignments = state.resources.regional.contestAssignments.filter((item) => item.provinceId === province.id);
+    const executed = assignments.filter((assignment) => {
+      const contest = state.contests.instances.find((item) => item.id === assignment.contestInstanceId);
+      return contest?.status === 'completed' || contest?.status === 'degraded';
+    });
+    const contestIds = [...new Set(executed.map((item) => item.contestInstanceId))];
+    return {
+      ...province,
+      sites: state.resources.regional.examSites.filter((site) => site.provinceId === province.id).map((site) => ({
+        ...site,
+        operations: state.resources.regional.siteOperations.find((item) => item.siteId === site.id) ?? null,
+        partnership: state.resources.regional.partnerships.find((item) => item.siteId === site.id) ?? null,
+      })),
+      experience: {
+        hostedContests: contestIds.length,
+        successfulContests: contestIds.filter((id) => state.contests.instances.find((item) => item.id === id)?.status === 'completed').length,
+        degradedContests: contestIds.filter((id) => state.contests.instances.find((item) => item.id === id)?.status === 'degraded').length,
+        multiSiteCoordination: contestIds.filter((id) => assignments.filter((item) => item.contestInstanceId === id).length > 1).length,
+        staffedContests: contestIds.filter((id) => (state.contests.instances.find((item) => item.id === id)?.staffingAssignments.length ?? 0) > 0).length,
+      },
+    };
+  }),
   unassignedPlannedContests: state.contests.instances.filter((contest) =>
     contest.status === 'planned' && getContestSitePlan(state, contest.id)?.sufficient === false,
   ).map((contest) => ({
@@ -14,6 +33,7 @@ export const getRegionalNetworkOverview = (state: GameState) => ({
     scheduledAt: contest.scheduledAt,
     plan: getContestSitePlan(state, contest.id),
   })),
+  operationHistory: [...state.resources.regional.operationHistory].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 30),
   assignments: state.resources.regional.contestAssignments.map((assignment) => ({
     ...assignment,
     contestName: state.contests.instances.find((contest) => contest.id === assignment.contestInstanceId)?.definitionSnapshot.name ?? assignment.contestInstanceId,
