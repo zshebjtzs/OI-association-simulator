@@ -61,7 +61,7 @@ describe('getCurrentPlayerGuidance', () => {
 
   it('guides a working project toward its scheduled monthly task', () => {
     const state = createState();
-    const settledState = {
+    const result = getCurrentPlayerGuidance({
       ...state,
       competition: {
         problemSettingProjects: [{
