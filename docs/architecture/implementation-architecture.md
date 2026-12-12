@@ -407,7 +407,8 @@ The resource domain now owns a separate regional network ledger. It is not a ren
 - CSP-J/S preliminary instances can allocate multiple city sites; semifinal instances can allocate one or more provincial concentration sites; NOIP instances use one primary site per participating province and may add secondary sites.
 - A physical site can be shared by separate J/S instances, but each instance has its own capacity allocation. The same site cannot be overbooked across contests in the same scheduled month.
 - Assignment changes are allowed only while the contest is planned. Province/site metadata changes are blocked while planned assignments depend on the current snapshot.
-- Before normal contest execution, the site plan must contain a primary site in each participating province and cover the maximum of the frozen demand range. Failure follows the existing not-held path before participation or risk RNG is consumed.
+- Each site assignment records the expected participant volume allocated to its region; these regional forecasts must sum to the contest's frozen expected demand. The total site capacity must cover the maximum of the frozen demand range.
+- Before normal contest execution, the site plan must contain a primary site in each participating province and satisfy the regional distribution and capacity constraints. Failure follows the existing not-held path before participation or risk RNG is consumed.
 - Reports retain the allocated sites, their declared capacity and reliability metadata. Reliability values are not yet converted into incident probabilities or quality scores; those formulas require later calibration.
 - SaveFile v27 adds an empty regional network. v26 → v27 does not infer provinces, commissioners, schools or historical contest allocations.
 
