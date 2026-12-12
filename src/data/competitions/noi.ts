@@ -18,6 +18,6 @@ export const noiSummerCampContestDefinition: ContestDefinition = {
   ...noipContestDefinition,
   id: 'noi-summer-camp',
   name: 'NOI 夏令营体验赛',
-  calendarEntryId: 'noi',
+  calendarEntryId: 'noi-summer-camp',
   demandRules: { expectedParticipants: 0, maxDeviation: 0 },
 };
