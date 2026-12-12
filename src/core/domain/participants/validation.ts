@@ -100,7 +100,10 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
   const results = value.results as ParticipantState['results'];
   const participantIds = new Set(participants.map((participant) => participant.id));
   if (participantIds.size !== participants.length ||
-      results.some((result) => !participantIds.has(result.participantId))) return false;
+      results.some((result) => {
+        const participant = participants.find((item) => item.id === result.participantId);
+        return !participant || Date.parse(result.recordedAt) < Date.parse(participant.registeredAt);
+      })) return false;
 
   return new Set(results.map((result) => result.id)).size === results.length &&
     new Set(results.map((result) =>
