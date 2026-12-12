@@ -1,0 +1,38 @@
+# Provincial organization and exam-site network
+
+## Responsibility model
+
+The regional network is stored separately from the generic resource-pool ledger. It models who coordinates a province and which long-lived host institutions can deliver an exam.
+
+- **Provincial organization:** province ID/name, commissioner name and appointment timestamp, active status.
+- **Exam site:** province, city ID/name, host school, supported contest stages, declared workstation capacity, network/equipment reliability records, active/suspended status.
+- **Contest assignment:** contest instance, site, province and commissioner snapshot, city and host-school snapshot, supported stage, allocated capacity, site-capacity/reliability snapshots, primary/additional role and assignment timestamp.
+
+A provincial commissioner and a host school are deliberately separate entities. Replacing a host school does not remove the provincial organization.
+
+## Stage allocation
+
+| Stage | Allocation rule |
+|---|---|
+| CSP-J/S preliminary | Multiple city sites may be assigned; J and S can reuse a site record but maintain separate contest allocations. |
+| CSP-J/S semifinal | One or more concentration sites may be assigned within each participating province. |
+| NOIP | Each participating province has exactly one primary site; additional sites are permitted. |
+
+Every participating province must have exactly one primary site. The player chooses which provinces participate; the simulator does not fabricate a nationwide province list or force every province to host a site.
+
+## Capacity and execution
+
+- Each assignment has a positive integer capacity not exceeding the site's declared workstation capacity.
+- Assignments across contests are checked against the same site's capacity in the same scheduled month.
+- A planned assignment freezes the site/province details used for that contest. Those records cannot be edited while a planned contest depends on them.
+- The total allocated capacity must cover the contest's frozen maximum demand (expectedParticipants + maxDeviation) before normal execution.
+- A missing or insufficient site plan produces exam-sites-not-ready and the existing not-held result. It is checked before participation sampling and risk RNG.
+- Successful and unsuccessful reports retain site allocation facts. Network/equipment reliability remain evidence fields only; no unvalidated probability/quality formula is introduced.
+
+## Persistence
+
+SaveFile v27 adds resources.regional with empty provinces, examSites, and contestAssignments arrays. The v26 migration adds only this empty state. It does not infer historical sites or attach old contests to invented locations.
+
+## Explicitly deferred
+
+Real geographic datasets, map/GIS support, automatic geographic clustering, site optimization, real-world operational costs, procurement, staffing ratios, and region-specific quotas/rankings are not implemented.
