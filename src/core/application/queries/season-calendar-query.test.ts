@@ -76,7 +76,7 @@ describe('getSeasonCalendar', () => {
     expect(result.entries.find((entry) => entry.id === 'noi')?.period).toBe('past');
   });
 
-  it('exposes only a real NOIP instance as simulated gameplay state', () => {
+  it('exposes NOIP and province-scoped provincial selection as supported gameplay states', () => {
     const state = createState();
     const instance = {
       id: 'noip-2027',
@@ -97,7 +97,8 @@ describe('getSeasonCalendar', () => {
     };
     const result = getSeasonCalendar(withNoip);
     expect(result.entries.find((entry) => entry.id === 'noip')?.simulationStatus).toBe('planned');
-    expect(result.entries.filter((entry) => !['noip', 'csp-js-preliminary', 'csp-js-semifinal'].includes(entry.id)).every((entry) =>
+    expect(result.entries.find((entry) => entry.id === 'provincial-selection')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
+    expect(result.entries.filter((entry) => !['noip', 'csp-js-preliminary', 'csp-js-semifinal', 'provincial-selection'].includes(entry.id)).every((entry) =>
       entry.simulationStatus === 'calendar-only' && !entry.isSimulationSupported,
     )).toBe(true);
   });
