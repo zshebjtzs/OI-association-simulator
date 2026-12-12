@@ -136,14 +136,16 @@ const isStageRegistration = (value: unknown): value is ParticipantStageRegistrat
   isIsoTimestamp(value.registeredAt);
 
 export const isValidParticipantState = (value: unknown): value is ParticipantState => {
-  if (!isRecord(value) || !hasExactKeys(value, ['participants', 'results', 'registrations']) ||
+  if (!isRecord(value) || !hasExactKeys(value, ['participants', 'results', 'registrations', 'stageRegistrations']) ||
       !isDenseArray(value.participants) || !value.participants.every(isParticipant) ||
       !isDenseArray(value.results) || !value.results.every(isResult) ||
-      !isDenseArray(value.registrations) || !value.registrations.every(isRegistration) ||\n      !isDenseArray(value.stageRegistrations) || !value.stageRegistrations.every(isStageRegistration)) return false;
+      !isDenseArray(value.registrations) || !value.registrations.every(isRegistration) ||
+      !isDenseArray(value.stageRegistrations) || !value.stageRegistrations.every(isStageRegistration)) return false;
 
   const participants = value.participants as ParticipantState['participants'];
   const results = value.results as ParticipantState['results'];
-  const registrations = value.registrations as ParticipantState['registrations'];\n  const stageRegistrations = value.stageRegistrations as ParticipantState['stageRegistrations'];
+  const registrations = value.registrations as ParticipantState['registrations'];
+  const stageRegistrations = value.stageRegistrations as ParticipantState['stageRegistrations'];
   const participantIds = new Set(participants.map((participant) => participant.id));
   if (participantIds.size !== participants.length ||
       results.some((result) => {
