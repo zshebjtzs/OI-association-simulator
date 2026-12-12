@@ -2,7 +2,17 @@ import type { GameState } from '../../domain/game-state';
 import { getParticipantEligibility, type ParticipantEligibility } from '../../domain/participants/eligibility';
 import { getParticipantSeason, type EligibilityTarget } from '../../domain/participants/types';
 
-export interface ContestRegistrationOverview {\n  readonly registrationId: string;\n  readonly participantId: string;\n  readonly participantName: string;\n  readonly schoolStage: 'junior-high' | 'senior-high';\n  readonly participationType: 'formal' | 'experience';\n  readonly registeredAt: string;\n  readonly eligibilityEvidenceResultId: string;\n}\n\nexport interface ParticipantOverview {
+export interface ContestRegistrationOverview {
+  readonly registrationId: string;
+  readonly participantId: string;
+  readonly participantName: string;
+  readonly schoolStage: 'junior-high' | 'senior-high';
+  readonly participationType: 'formal' | 'experience';
+  readonly registeredAt: string;
+  readonly eligibilityEvidenceResultId: string;
+}
+
+export interface ParticipantOverview {
   readonly participantId: string;
   readonly name: string;
   readonly schoolStage: 'junior-high' | 'senior-high';
