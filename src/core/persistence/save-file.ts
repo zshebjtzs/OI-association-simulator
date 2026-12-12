@@ -595,12 +595,20 @@ const hasNoPersistedEventHistory = (value: Record<string, unknown>): boolean => 
     events.processedTriggerKeys.length === 0;
 };
 
+const isValidLegacyGameState = (value: Record<string, unknown>): boolean => {
+  if (!isPlainRecord(value.resources) || Object.hasOwn(value.resources, 'regional')) return false;
+  return isValidGameState({
+    ...value,
+    resources: { ...value.resources, regional: createInitialRegionalNetworkState() },
+  });
+};
+
 const isValidGameStateV20 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   !Object.hasOwn(value, 'tutorial') &&
   !Object.hasOwn(value, 'participants') &&
   hasNoPersistedEventHistory(value) &&
-  isValidGameState({ ...value, events: createInitialEventState(), tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
+  isValidLegacyGameState({ ...value, events: createInitialEventState(), tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
 
 const isValidGameStateV19 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.resources) ||
@@ -1033,7 +1041,7 @@ const upgradeV20GameState = (value: Record<string, unknown>): Record<string, unk
 const isValidGameStateV21 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events']) &&
-  isValidGameState({ ...value, tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
+  isValidLegacyGameState({ ...value, tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
 
 const isValidSaveFileV21 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 21) &&
@@ -1050,7 +1058,7 @@ const isValidGameStateV22 = (value: unknown): boolean =>
     'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
     'competition', 'contests', 'rng', 'events', 'tutorial',
   ]) &&
-  isValidGameState({ ...value, participants: createInitialParticipantState() });
+  isValidLegacyGameState({ ...value, participants: createInitialParticipantState() });
 
 const isValidSaveFileV22 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 22) &&
@@ -1072,7 +1080,7 @@ const isValidGameStateV23 = (value: unknown): boolean =>
   !Object.hasOwn(value.participants, 'stageRegistrations') &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'registrationId')) &&
-  isValidGameState({
+  isValidLegacyGameState({
     ...value,
     participants: {
       ...value.participants,
@@ -1104,7 +1112,7 @@ const isValidGameStateV24 = (value: unknown): boolean =>
   hasExactKeys(value.participants, ['participants', 'results', 'registrations']) &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'registrationId')) &&
-  isValidGameState({
+  isValidLegacyGameState({
     ...value,
     participants: {
       ...value.participants,
