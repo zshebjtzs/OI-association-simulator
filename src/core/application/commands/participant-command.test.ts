@@ -6,7 +6,7 @@ const createState = () => {
   const result = createStarterGame({
     id: 'participant-command-test',
     createdAt: '2026-12-12T00:00:00.000Z',
-    initialTime: { year: 2028, month: 8 },
+    initialTime: { year: 2027, month: 9 },
     associationName: '选手命令测试协会',
     rngSeed: 20261212,
   });
@@ -57,8 +57,16 @@ describe('participant application commands', () => {
     });
     expect(registered.ok).toBe(true);
     if (!registered.ok) return;
-    const result = executeParticipantCommand(registered.value, {
-      type: 'participant.record-result',
+    const stageRegistration = executeParticipantCommand(registered.value, {
+      type: 'participant.register-for-stage',
+      id: 'registration-1',
+      participantId: 'p1',
+      competitionStage: 'csp-s-preliminary',
+      occurredAt: '2027-09-01T00:00:30.000Z',
+    });
+    expect(stageRegistration.ok).toBe(true);
+    if (!stageRegistration.ok) return;
+    const result = executeParticipantCommand(stageRegistration.value, {\n      type: 'participant.record-result',
       id: 'r1',
       participantId: 'p1',
       competitionStage: 'csp-s-preliminary',
