@@ -72,6 +72,8 @@ describe('national team and IOI workflow', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
     state = created.value;
+    const duplicateCycle = createNationalTeamCycle(state, { id: 'national-cycle-2028-duplicate', noiContestInstanceId: 'noi-2027' }, '2028-07-03T00:01:00.000Z');
+    expect(duplicateCycle).toMatchObject({ ok: false, error: { code: 'cycle-exists' } });
 
     const invalidTeam = setNationalTrainingTeam(state, {
       cycleId: 'national-cycle-2028',
