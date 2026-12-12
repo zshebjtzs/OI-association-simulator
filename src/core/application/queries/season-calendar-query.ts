@@ -47,10 +47,8 @@ const formatTimeRange = (start: GameTime, end: GameTime): string => {
  * instance state. Other entries remain calendar references until their
  * gameplay systems are implemented.
  */
-export const getSeasonCalendar = (state: GameState): SeasonCalendar => {
-  const season = getSeasonIdentity(state.time);
-  const currentIndex = monthIndex(state.time);
-  const entries = getCoreOiCalendar(season.startYear).map((entry): SeasonCalendarEntry => {
+const buildSeasonEntries = (state: GameState, startYear: number, currentIndex: number): readonly SeasonCalendarEntry[] =>
+  getCoreOiCalendar(startYear).map((entry): SeasonCalendarEntry => {
     const startsAt = { year: entry.year, month: entry.month };
     const endsAt = { year: entry.year, month: entry.endMonth ?? entry.month };
     const startIndex = monthIndex(startsAt);
@@ -61,7 +59,7 @@ export const getSeasonCalendar = (state: GameState): SeasonCalendar => {
         ? 'past'
         : 'current';
     const matchingInstances = state.contests.instances.filter((instance) =>
-      instance.seasonStartYear === season.startYear &&
+      instance.seasonStartYear === startYear &&
       (entry.id === 'noip'
         ? instance.definitionId === 'noip'
         : (entry.id === 'csp-js-preliminary' || entry.id === 'csp-js-semifinal') &&
@@ -104,10 +102,20 @@ export const getSeasonCalendar = (state: GameState): SeasonCalendar => {
     };
   });
 
+export const getSeasonCalendar = (state: GameState): SeasonCalendar => {
+  const season = getSeasonIdentity(state.time);
+  const currentIndex = monthIndex(state.time);
+  const nextStartYear = state.time.month < 9 ? state.time.year : null;
   return {
     seasonId: season.id,
     startYear: season.startYear,
     endYear: season.endYear,
-    entries,
+    entries: buildSeasonEntries(state, season.startYear, currentIndex),
+    nextSeason: nextStartYear === null ? null : {
+      seasonId: `${nextStartYear}-${nextStartYear + 1}`,
+      startYear: nextStartYear,
+      endYear: nextStartYear + 1,
+      entries: buildSeasonEntries(state, nextStartYear, currentIndex),
+    },
   };
 };
