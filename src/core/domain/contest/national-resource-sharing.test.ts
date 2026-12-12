@@ -119,10 +119,13 @@ describe('paired NOI resource reservations', () => {
       state = reserved.value;
     }
 
-    const advanced = advanceMonth(state, '2026-12-12T00:09:00.000Z', createProblemSettingTaskExecutor(createContestTaskExecutor()));
+    const firstAdvance = advanceMonth(state, '2026-12-12T00:09:00.000Z', createProblemSettingTaskExecutor(createContestTaskExecutor()));
+    expect(firstAdvance.ok).toBe(true);
+    if (!firstAdvance.ok) return;
+    const advanced = advanceMonth(firstAdvance.value, '2026-12-12T00:10:00.000Z', createProblemSettingTaskExecutor(createContestTaskExecutor()));
     expect(advanced.ok).toBe(true);
     if (!advanced.ok) return;
-    const verified = verifyProblemSettingProject(advanced.value, 'noi-project-2027', true, '2026-12-12T00:10:00.000Z');
+    const verified = verifyProblemSettingProject(advanced.value, 'noi-project-2027', true, '2026-12-12T00:11:00.000Z');
     expect(verified.ok).toBe(true);
     if (!verified.ok) return;
     state = {
