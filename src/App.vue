@@ -387,6 +387,14 @@ function syncDrafts(next: GameState): void {
   for (const person of next.organization.personnel) {
     personnelCapacityDraft[person.id] = next.organization.personnelServiceProfiles.find((profile) => profile.personnelId === person.id)?.contestSupportCapacityUnits ?? 0;
   }
+  const personnelIds = next.organization.personnel.map((person) => person.id);
+  cspTeam.value = cspTeam.value.filter((id) => personnelIds.includes(id));
+  if (!cspTeam.value.length) cspTeam.value = personnelIds.slice(0, 2);
+  if (!cspTeam.value.includes(cspLeader.value)) cspLeader.value = cspTeam.value[0] ?? '';
+  if (!personnelIds.includes(cspCoordinator.value)) cspCoordinator.value = personnelIds[0] ?? '';
+  if (!personnelIds.includes(cspJudge.value) || cspJudge.value === cspCoordinator.value) {
+    cspJudge.value = personnelIds.find((id) => id !== cspCoordinator.value) ?? cspCoordinator.value;
+  }
   for (const pool of next.resources.pools) maintenanceDraft[pool.id] = pool.monthlyMaintenanceCostPerUnit;
 }
 function commit(next: GameState, message?: string): void {
@@ -446,7 +454,7 @@ function beginNewGame(): void {
   section.value = 'overview';
   selectedReportId.value = '';
   const initialState = { ...result.value, tutorial: startOnboarding(result.value.tutorial) };
-  commit(initialState, '协会已成立。当前是 2027 年 9 月，可以开始安排本赛季 NOIP。');
+  commit(initialState, '协会已成立。当前是 2027 年 7 月，可以提前筹备 9 月 CSP-J/S 初赛与 11 月 NOIP。');
 }
 async function manualSave(): Promise<void> {
   await persist();
@@ -959,7 +967,7 @@ onMounted(async () => {
               <div><span class="eyebrow">FIRST-RUN ORIENTATION · {{ onboardingStep === 'workspace-overview' ? '01 / 02' : '02 / 02' }}</span><h2>{{ onboardingStep === 'workspace-overview' ? '认识协会经营工作台' : '创建第一项赛事筹备' }}</h2></div>
               <button class="text-button onboarding-dismiss" @click="stopOnboarding">中止引导 ×</button>
             </div>
-            <p v-if="onboardingStep === 'workspace-overview'">顶部状态栏显示当前年月与可用资金；左侧导航切换经营领域；中间工作区展示当前模块的业务信息与操作。经营总览中的「当前经营目标」会根据真实进度提示下一步。先进入赛事管理，开始第一项实际经营操作。</p>
+            <p v-if="onboardingStep === 'workspace-overview'">顶部状态栏显示当前年月与可用资金；左侧导航切换经营领域；中间工作区展示当前模块的业务信息与操作。经营总览中的「当前经营目标」会根据真实进度提示下一步。当前为 7 月，先进入赛事管理，了解 9 月 CSP-J/S 初赛的筹备安排。</p>
             <p v-else-if="!currentContest">赛事管理负责具体赛事的筹备、执行与复盘。当前是 7 月。9 月 CSP-J/S 初赛与 11 月 NOIP 都需要提前筹备；请先创建命题项目并安排团队、考务岗位和资源。请在下方配置并点击「启动命题并创建赛事」。</p>
             <p v-else>首场 NOIP 筹备项目已经创建。后续命题会随月份推进完成，之后可以验题、修正缺陷并推进赛事执行。你可以继续探索其他模块；系统会在经营总览中提示当前下一步。</p>
             <div class="onboarding-actions">
