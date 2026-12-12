@@ -166,6 +166,55 @@ describe('versioned save file', () => {
     expect(migrated.value.gameState.tutorial).toEqual({ onboardingStatus: 'dismissed', completedStepIds: [] });
   });
 
+
+  it('migrates v29 site archives into unassessed operation profiles without inventing cooperation history', () => {
+    let state = createState();
+    const province = executeRegionalCommand(state, {
+      type: 'regional.create-province', id: 'legacy-province', name: '历史省份',
+      commissionerName: '历史省特派员', occurredAt: '2026-12-06T00:01:00.000Z',
+    });
+    expect(province.ok).toBe(true);
+    if (!province.ok) return;
+    const site = executeRegionalCommand(province.value, {
+      type: 'regional.create-site', id: 'legacy-site', provinceId: 'legacy-province',
+      cityId: 'legacy-city', cityName: '历史城市', hostSchoolName: '历史承办学校',
+      supportedStages: ['noip'], operationalCapacity: 120, networkReliability: 90,
+      equipmentReliability: 88, occurredAt: '2026-12-06T00:02:00.000Z',
+    });
+    expect(site.ok).toBe(true);
+    if (!site.ok) return;
+    state = site.value;
+    const { siteOperations, partnerships, operationHistory, ...legacyRegionalBase } = state.resources.regional;
+    void siteOperations;
+    void partnerships;
+    void operationHistory;
+    const legacyRegional = {
+      ...legacyRegionalBase,
+      contestAssignments: legacyRegionalBase.contestAssignments.map((assignment) => {
+        const { siteAvailableCapacitySnapshot, siteOperationalConditionSnapshot, staffingReadinessSnapshot, partnershipStatusSnapshot, ...legacyAssignment } = assignment;
+        void siteAvailableCapacitySnapshot;
+        void siteOperationalConditionSnapshot;
+        void staffingReadinessSnapshot;
+        void partnershipStatusSnapshot;
+        return legacyAssignment;
+      }),
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 29,
+      savedAt: '2026-12-06T00:03:00.000Z',
+      gameState: { ...state, resources: { ...state.resources, regional: legacyRegional } },
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(30);
+    expect(migrated.value.gameState.resources.regional.siteOperations).toEqual([{
+      siteId: 'legacy-site', condition: 'unassessed', availableCapacity: 120,
+      staffingReadiness: 'unknown', note: '', updatedAt: '2026-12-06T00:02:00.000Z',
+    }]);
+    expect(migrated.value.gameState.resources.regional.partnerships).toEqual([]);
+    expect(migrated.value.gameState.resources.regional.operationHistory).toEqual([]);
+  });
+
   it('migrates version twenty-six saves with an empty regional network and no invented sites', () => {
     const state = createState();
     const { regional, ...legacyResources } = state.resources;
