@@ -15,7 +15,7 @@ describe('participant overview query', () => {
     if (!created.ok) throw new Error(created.error.message);
     const registered = registerParticipant(created.value, {
       id: 'junior-1', name: '初中选手', schoolStage: 'junior-high',
-    }, '2028-08-01T00:00:00.000Z');
+    }, '2027-09-01T00:00:00.000Z');
     if (!registered.ok) throw new Error(registered.error.message);
     const stageRegistration = registerParticipantForStage(registered.value, {
       id: 'registration-1', participantId: 'junior-1', competitionStage: 'csp-s-preliminary',
@@ -30,6 +30,7 @@ describe('participant overview query', () => {
     const overview = getParticipantOverview(preliminary.value);
     expect(overview[0]?.currentSeasonEligibility.find((item) => item.target === 'csp-s-semifinal')?.status).toBe('formal');
     expect(overview[0]?.currentSeasonEligibility.find((item) => item.target === 'noip')?.status).toBe('ineligible');
-    expect(getCspStageRegistrationOverview(preliminary.value)).toMatchObject([{ registrationId: 'registration-1', participantName: '初中选手', competitionStage: 'csp-s-preliminary' }]);\n    expect(JSON.stringify(preliminary.value)).toBe(before);
+    expect(getCspStageRegistrationOverview(preliminary.value)).toMatchObject([{ registrationId: 'registration-1', participantName: '初中选手', competitionStage: 'csp-s-preliminary' }]);
+    expect(JSON.stringify(preliminary.value)).toBe(before);
   });
 });
