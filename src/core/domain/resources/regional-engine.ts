@@ -66,7 +66,10 @@ export const createExamSite = (
   if (province.status !== 'active') return err({ code: 'province-inactive', message: '所属省级组织已停用。' });
   if (Date.parse(occurredAt) < Date.parse(province.createdAt)) return err({ code: 'invalid-input', message: '考点创建时间不能早于省级组织创建时间。' });
   const site: ExamSite = { id: input.id.trim(), provinceId: province.id, cityId: input.cityId.trim(), cityName: input.cityName.trim(), hostSchoolName: input.hostSchoolName.trim(), supportedStages: [...new Set(input.supportedStages)], operationalCapacity: input.operationalCapacity, networkReliability: input.networkReliability, equipmentReliability: input.equipmentReliability, status: 'active', createdAt: occurredAt, updatedAt: occurredAt };
-  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: { ...state.resources.regional, examSites: [...state.resources.regional.examSites, site] } } });
+  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: {
+    ...state.resources.regional, examSites: [...state.resources.regional.examSites, site],
+    siteOperations: [...state.resources.regional.siteOperations, { siteId: site.id, condition: 'unassessed', availableCapacity: site.operationalCapacity, staffingReadiness: 'unknown', note: '', updatedAt: occurredAt }],
+  } } });
 };
 
 export const updateExamSite = (
@@ -87,7 +90,14 @@ export const updateExamSite = (
   const province = state.resources.regional.provinces.find((item) => item.id === site.provinceId);
   if (input.status === 'active' && province?.status !== 'active') return err({ code: 'province-inactive', message: '省级组织已停用，不能单独恢复考点。' });
   const updated: ExamSite = { ...site, hostSchoolName: input.hostSchoolName.trim(), operationalCapacity: input.operationalCapacity, networkReliability: input.networkReliability, equipmentReliability: input.equipmentReliability, status: input.status, updatedAt: occurredAt };
-  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: { ...state.resources.regional, examSites: state.resources.regional.examSites.map((item) => item.id === site.id ? updated : item) } } });
+  const regional = state.resources.regional;
+  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: {
+    ...regional,
+    examSites: regional.examSites.map((item) => item.id === site.id ? updated : item),
+    siteOperations: regional.siteOperations.map((item) => item.siteId === site.id
+      ? { ...item, availableCapacity: Math.min(item.availableCapacity, input.operationalCapacity), updatedAt: occurredAt }
+      : item),
+  } } });
 };
 
 
