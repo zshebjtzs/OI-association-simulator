@@ -86,7 +86,7 @@ describe('resource ledger save migration', () => {
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
     void personnelContestRoleProfiles;
-    const { tutorial, ...createdWithoutTutorial } = created.value;
+    const { tutorial, participants, ...createdWithoutTutorial } = created.value;
     void tutorial;
     void participants;
     const legacyGameState = {
@@ -125,7 +125,7 @@ describe('resource ledger save migration', () => {
     const { personnelSupplyMode, maintenanceAssessments, ...legacyResources } = created.value.resources;
     void personnelSupplyMode;
     void maintenanceAssessments;
-    const { tutorial, ...createdWithoutTutorial } = created.value;
+    const { tutorial, participants, ...createdWithoutTutorial } = created.value;
     void tutorial;
     void participants;
     const legacyGameState = { ...createdWithoutTutorial, organization: legacyOrganization, resources: legacyResources };
