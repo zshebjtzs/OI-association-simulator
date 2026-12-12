@@ -40,6 +40,35 @@ describe('participant state validation', () => {
     expect(isValidParticipantState({ participants: [participant], results: [result], registrations: [], stageRegistrations: [] })).toBe(false);
   });
 
+  it('requires new CSP result provenance to match its frozen stage registration', () => {
+    const participant = {
+      id: 'p1', name: '选手一', schoolStage: 'junior-high',
+      registeredAt: '2027-09-01T00:00:00.000Z',
+    } as const;
+    const registration = {
+      id: 'csp-registration', participantId: 'p1',
+      competitionStage: 'csp-s-preliminary', seasonStartYear: 2027,
+      schoolStageAtRegistration: 'junior-high', participationType: 'formal',
+      eligibilityEvidenceResultId: null, registeredAt: '2027-09-02T00:00:00.000Z',
+    } as const;
+    const result = {
+      id: 'csp-result', participantId: 'p1', seasonStartYear: 2027,
+      competitionStage: 'csp-s-preliminary', schoolStageAtTime: 'junior-high',
+      participationType: 'formal', outcome: 'formal-qualification',
+      registrationId: 'csp-registration', recordedAt: '2027-09-03T00:00:00.000Z',
+    } as const;
+    const state = { participants: [participant], results: [result], registrations: [], stageRegistrations: [registration] };
+    expect(isValidParticipantState(state)).toBe(true);
+    expect(isValidParticipantState({
+      ...state,
+      results: [{ ...result, registrationId: 'missing-registration' }],
+    })).toBe(false);
+    expect(isValidParticipantState({
+      ...state,
+      results: [{ ...result, schoolStageAtTime: 'senior-high' }],
+    })).toBe(false);
+  });
+
   it('rejects duplicate result records for the same stage and season', () => {
     const participant = {
       id: 'p1', name: '选手一', schoolStage: 'junior-high',
