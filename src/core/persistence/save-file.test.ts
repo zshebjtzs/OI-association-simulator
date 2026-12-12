@@ -21,6 +21,14 @@ const createState = () => {
   return result.value;
 };
 
+
+const withoutNationalTeam = <T extends { readonly nationalTeam: unknown }>(state: T) => {
+  const { nationalTeam, ...legacyState } = state;
+    void nationalTeam;
+  void nationalTeam;
+  return legacyState;
+};
+
 const legacyResourcesOf = (state: ReturnType<typeof createState>) => {
   const { regional, ...resources } = state.resources;
   void regional;
@@ -133,10 +141,11 @@ describe('versioned save file', () => {
 
   it('migrates version twenty saves by adding an empty event state without inventing history', () => {
     const state = createState();
-    const { events, tutorial, participants, ...legacyState } = state;
+    const { events, tutorial, participants, nationalTeam, ...legacyState } = state;
     void events;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacySave = {
       schemaVersion: 20,
       savedAt: '2026-12-08T01:00:00.000Z',
@@ -147,7 +156,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.events).toEqual({
       instances: [],
       activeEventId: null,
@@ -172,12 +181,12 @@ describe('versioned save file', () => {
     const legacySave = {
       schemaVersion: 26,
       savedAt: '2026-12-12T11:00:00.000Z',
-      gameState: { ...state, resources: legacyResources, participants: legacyParticipants },
+      gameState: { ...withoutNationalTeam(state), resources: legacyResources, participants: legacyParticipants },
     };
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.resources.regional).toEqual({
       provinces: [],
       examSites: [],
@@ -187,8 +196,9 @@ describe('versioned save file', () => {
 
   it('migrates version twenty-two saves with an empty participant registry and no invented history', () => {
     const state = createState();
-    const { participants, ...legacyState } = state;
+    const { participants, nationalTeam, ...legacyState } = state;
     void participants;
+    void nationalTeam;
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 22,
       savedAt: '2026-12-12T01:00:00.000Z',
@@ -196,7 +206,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.participants).toEqual({ participants: [], results: [], registrations: [], stageRegistrations: [], provincialRegistrations: [] });
   });
 
@@ -212,12 +222,12 @@ describe('versioned save file', () => {
     const legacySave = {
       schemaVersion: 23,
       savedAt: '2026-12-12T01:00:00.000Z',
-      gameState: { ...state, resources: legacyResourcesOf(state), participants: legacyParticipants },
+      gameState: { ...withoutNationalTeam(state), resources: legacyResourcesOf(state), participants: legacyParticipants },
     };
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.participants).toMatchObject({
       registrations: [],
       stageRegistrations: [],
@@ -228,7 +238,7 @@ describe('versioned save file', () => {
   it('migrates version twenty-four saves without inferring historical CSP registrations', () => {
     const base = createState();
     const state = {
-      ...base,
+      ...withoutNationalTeam(base),
       resources: legacyResourcesOf(base),
       participants: {
         participants: [{
@@ -257,7 +267,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.participants.stageRegistrations).toEqual([]);
     expect(migrated.value.gameState.participants.results).toMatchObject([{ id: 'legacy-csp-result', registrationId: null, contestInstanceId: null }]);
   });
@@ -267,7 +277,7 @@ describe('versioned save file', () => {
     const { provincialRegistrations, ...legacyParticipantBase } = base.participants;
     void provincialRegistrations;
     const state = {
-      ...base,
+      ...withoutNationalTeam(base),
       resources: legacyResourcesOf(base),
       participants: {
         ...legacyParticipantBase,
@@ -293,7 +303,7 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacy));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.participants.results).toMatchObject([
       { id: 'legacy-result', registrationId: null, contestInstanceId: null },
     ]);
@@ -301,9 +311,11 @@ describe('versioned save file', () => {
 
   it('migrates version twenty-one saves without auto-starting onboarding for existing players', () => {
     const state = createState();
-    const { tutorial, participants, ...legacyState } = state;
+    const { tutorial, participants, nationalTeam, ...legacyState } = state;
     void tutorial;
     void participants;
+    void nationalTeam;
+    void nationalTeam;
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 21,
       savedAt: '2026-12-12T01:00:00.000Z',
@@ -311,7 +323,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.tutorial).toEqual({
       onboardingStatus: 'dismissed',
       completedStepIds: [],
@@ -336,7 +348,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.timeline).toEqual({
       phase: 'free',
       scheduledTasks: [],
@@ -367,7 +379,7 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.organization).toEqual({ personnel: [], personnelServiceProfiles: [], personnelAvailabilityOverrides: [], personnelContestRoleProfiles: [], experienceUnits: 0, experienceHistory: [], externalRecognitionHistory: [], cooperationOpportunities: [], partnerships: [] });
     expect(migrated.value.gameState.competition).toEqual({ problemSettingProjects: [] });
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
@@ -395,18 +407,20 @@ describe('versioned save file', () => {
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
 
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
 
 
   it('migrates version four saves with an empty experience ledger', () => {
     const state = createState();
-    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: state.organization.personnel },
@@ -419,7 +433,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
@@ -429,11 +443,13 @@ describe('versioned save file', () => {
 
   it('migrates version five saves by adding empty experience applicability metadata', () => {
     const state = createState();
-    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: state.organization.personnel, experienceUnits: 0, experienceHistory: [] },
@@ -446,7 +462,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
     expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
@@ -454,11 +470,13 @@ describe('versioned save file', () => {
   });
   it('migrates version nine saves with an empty finance ledger and no invented transactions', () => {
     const state = createState();
-    const { finance, resources, tutorial, participants, ...withoutFinance } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...withoutFinance } = state;
     void finance;
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
+    void nationalTeam;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = withoutFinance.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -471,7 +489,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.finance).toEqual({ openingBalance: 0, transactions: [] });
   });
 
@@ -493,11 +511,12 @@ describe('versioned save file', () => {
       void resolvedAt;
       return legacyItem;
     });
-    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: {
@@ -512,18 +531,19 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
     expect(migrated.value.gameState.organization.partnerships).toEqual([]);
   });
 
   it('migrates version six saves without inventing historical external influence', () => {
     const state = createState();
-    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: state.organization.personnel, experienceUnits: 0, experienceHistory: [] },
@@ -536,7 +556,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.organization.externalRecognitionHistory).toEqual([]);
     expect(migrated.value.gameState.organization.cooperationOpportunities).toEqual([]);
   });
@@ -548,22 +568,26 @@ describe('versioned save file', () => {
     const { maintenanceAssessments, regional, ...legacyResources } = state.resources;
     void maintenanceAssessments;
     void regional;
-    const { tutorial, participants, ...stateWithoutTutorial } = state;
+    const { tutorial, participants, nationalTeam, ...stateWithoutTutorial } = state;
     void tutorial;
     void participants;
+    void nationalTeam;
+    void nationalTeam;
     const legacyState = { ...stateWithoutTutorial, organization: legacyOrganization, resources: legacyResources };
     const migrated = deserializeSaveFile(JSON.stringify({ schemaVersion: 16, savedAt: '2026-12-06T01:00:00.000Z', gameState: legacyState }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.contests).toEqual({ instances: [], reports: [] });
   });
 
   it('migrates version nineteen saves without inventing historical maintenance charges', () => {
     const state = createState();
-    const { tutorial, participants, ...stateWithoutTutorial } = state;
+    const { tutorial, participants, nationalTeam, ...stateWithoutTutorial } = state;
     void tutorial;
     void participants;
+    void nationalTeam;
+    void nationalTeam;
     const legacyState = {
       ...stateWithoutTutorial,
       resources: {
@@ -578,7 +602,7 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.resources.pools[0]).toMatchObject({ id: 'legacy-venue', monthlyMaintenanceCostPerUnit: 0 });
     expect(migrated.value.gameState.resources.maintenanceAssessments).toEqual([]);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
@@ -587,7 +611,7 @@ describe('versioned save file', () => {
   it('migrates version twenty-seven saves without inferring participant provinces or provincial registrations', () => {
     const base = createState();
     const legacyState = {
-      ...base,
+      ...((({ nationalTeam: _nationalTeam, ...legacyState }) => { void _nationalTeam; return legacyState; })(base)),
       participants: {
         participants: [{
           id: 'legacy-participant',
@@ -607,11 +631,26 @@ describe('versioned save file', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.participants).toMatchObject({
       participants: [{ id: 'legacy-participant', provinceId: null }],
       provincialRegistrations: [],
     });
+  });
+
+
+  it('migrates version twenty-eight saves by adding an empty national-team workflow without inventing history', () => {
+    const legacyState = { ...createState() } as Record<string, unknown>;
+    delete legacyState.nationalTeam;
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 28,
+      savedAt: '2026-12-12T12:00:00.000Z',
+      gameState: legacyState,
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(29);
+    expect(migrated.value.gameState.nationalTeam).toEqual({ cycles: [] });
   });
 
 });

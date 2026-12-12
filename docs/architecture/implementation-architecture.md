@@ -454,3 +454,16 @@ Participant registration reuses the existing contest-registration ledger; no new
 Registration snapshots the stage, season, school stage, participation identity, evidence result, contest instance and timestamp. Results for NOI and the summer camp are only recordable after the corresponding instance is completed/degraded and its postmortem report exists; the result must reference that registration, instance and report timeline. Both national-event result outcomes are participation-only. Summer-camp participation does not create formal NOI qualification or any national-team eligibility.
 
 No score thresholds, quotas, ranking competition, automatic qualification formula, national-team selection or IOI delegation rules are introduced here; those remain outside M3.14 and are handled by the subsequent national-team/IOI design milestone.
+
+
+## M3.15 — National-team development and IOI delegation
+
+The national-team workflow is a separate domain slice, not a normal contest definition. A cycle belongs to the OI season after its source NOI season: it binds the previous season's completed NOI formal instance and postmortem report, then records the following January WC, subsequent training, final national-team selection and an IOI delegation in the June–August window.
+
+Only senior-high participants with a formal NOI registration and a recorded participation result from the bound NOI instance can be selected into the national training team. The player explicitly chooses the roster; the system does not rank candidates or impose an unconfirmed quota. NOI summer-camp experience registrations and results are excluded by construction.
+
+WC records attendance for every training-team member. Only attendees can enter the subsequent training-completion list. The final national team must be selected from that completed-training subset. IOI delegation membership is fixed to the final national-team roster; the selected month must be June, July or August of the cycle's IOI season. Results are entered per delegate as externally confirmed award categories and then become immutable archive facts.
+
+The workflow intentionally does not implement score thresholds, ranking, fixed 50/4 roster limits, selection weights, training-quality conversion or IOI performance prediction. Those require separate design decisions and validated inputs.
+
+SaveFile v29 adds `nationalTeam.cycles`. Migration v28 → v29 initializes an empty cycle list only; it does not infer historical NOI candidates, winter-camp attendance, training, national-team selection, IOI delegation or awards.

@@ -1,4 +1,4 @@
-export type HelpSection = 'overview' | 'calendar' | 'participants' | 'contests' | 'regions' | 'people' | 'finance' | 'events' | 'archive';
+export type HelpSection = 'overview' | 'calendar' | 'national-team' | 'participants' | 'contests' | 'regions' | 'people' | 'finance' | 'events' | 'archive';
 
 export interface HelpTopic {
   readonly id: string;
@@ -216,6 +216,26 @@ export const HELP_TOPICS = [
       '历史数据只展示存档中真实存在的记录；旧存档不会被补造缺失的历史事实。'
     ],
     section: 'archive'
+  },
+  {
+    id: 'national-team',
+    category: '竞赛体系',
+    title: '国家队培养与 IOI 派队',
+    kicker: 'NATIONAL TEAM PIPELINE',
+    summary: '以已完成的 NOI 正式赛为来源，管理国家集训队、WC、后续训练、最终国家队和 IOI 结果。',
+    paragraphs: [
+      '一个国家队培养周期属于来源 NOI 之后的下一 OI 赛季。周期必须绑定上一赛季已完成的 NOI 正式赛实例与赛后报告，不能从 NOI 夏令营体验赛建立。',
+      '玩家从该 NOI 正式赛中已登记且有正式参赛结果的高中选手里明确选择国家集训队成员。系统保留每位成员对应的 NOI 报名和结果记录，不按成绩自动排序或截取固定人数。',
+      'WC 冬令营固定在该 IOI 赛季次年 1 月，逐一记录集训队成员出席情况。只有实际出席者可以进入后续训练完成名单；训练完成后，玩家再从训练成员中确认最终国家队。',
+      'IOI 比赛月份在次年 6—8 月窗口中选择。派队成员固定为最终国家队名单；比赛月份到达后，玩家逐名录入实际奖项。已归档的 IOI 结果不可重复修改。'
+    ],
+    bullets: [
+      'NOI 夏令营体验选手、体验报名与体验结果不能进入国家队正式流程。',
+      '“约 50 人”和“通常 4 人”仅作为现实背景，不是游戏中的固定名额或自动筛选公式。',
+      '本阶段不计算选拔分数线、积分、训练质量权重或 IOI 奖牌概率；IOI 结果只保存玩家录入的事实。',
+      'WC 未能举办时，当前周期不会自动跳过冬令营并生成后续资格。'
+    ],
+    section: 'national-team'
   }
 ] as const satisfies readonly HelpTopic[];
 

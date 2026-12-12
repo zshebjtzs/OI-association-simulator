@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { HELP_TOPICS } from './help-topics';
 
-const VALID_SECTIONS = ['overview', 'calendar', 'participants', 'contests', 'regions', 'people', 'finance', 'events', 'archive'];
+const VALID_SECTIONS = ['overview', 'calendar', 'national-team', 'participants', 'contests', 'regions', 'people', 'finance', 'events', 'archive'];
 
 describe('help topic catalog', () => {
   it('contains unique topic identifiers and complete readable content', () => {
@@ -38,7 +38,8 @@ describe('help topic catalog', () => {
       'time',
       'season-calendar',
       'participant-eligibility',
-      'archive'
+      'archive',
+      'national-team'
     ]);
   });
 });
