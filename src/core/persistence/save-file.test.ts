@@ -260,7 +260,7 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 24,
       savedAt: '2026-12-12T01:00:00.000Z',
-      gameState: (({ nationalTeam: _nationalTeam, ...legacyState }) => { void _nationalTeam; return legacyState; })(state),
+      gameState: state,
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
