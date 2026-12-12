@@ -17,7 +17,7 @@ const createState = (year = 2027, month = 7) => {
 };
 
 const register = (state: ReturnType<typeof createState>, id: string, schoolStage: 'junior-high' | 'senior-high') => {
-  const result = registerParticipant(state, { id, name: id, schoolStage }, '2027-09-01T00:00:00.000Z');
+  const result = registerParticipant(state, { id, name: id, schoolStage }, `${state.time.year}-${String(state.time.month).padStart(2, '0')}-01T00:00:00.000Z`);
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
 };
