@@ -14,6 +14,7 @@ import { executeEventCommand } from './core/application/commands/event-command';
 import { getEventCenterSnapshot } from './core/application/queries/event-query';
 import { getEventCategoryLabel, isBlockingEventPending } from './core/domain/event/engine';
 import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from './core/application/queries/contest-query';
+import { getCurrentPlayerGuidance } from './core/application/queries/player-guidance';
 import type { GameState } from './core/domain/game-state';
 import type { ContestPersonnelRole } from './core/domain/organization/types';
 import type { ResourceKind } from './core/domain/resources/types';
@@ -103,6 +104,7 @@ const currentReport = computed(() => {
 const currentFeedback = computed(() => game.value && currentReport.value
   ? getContestBusinessFeedback(game.value, currentReport.value.id)
   : null);
+const playerGuidance = computed(() => game.value ? getCurrentPlayerGuidance(game.value) : null);
 const currentProjectLeaderName = computed(() => {
   const state = game.value;
   const project = currentProject.value;
@@ -585,6 +587,20 @@ onMounted(async () => {
               <article class="metric-card"><span>资源容量</span><strong>{{ game.resources.pools.reduce((sum, pool) => sum + pool.capacityUnits, 0) }} <i>单位</i></strong><small>人员、设备与场地</small></article>
               <article class="metric-card"><span>组织经验</span><strong>{{ game.organization.experienceUnits }} <i>点</i></strong><small>来自已完成赛事的经验积累</small></article>
             </div>
+            <article v-if="playerGuidance" class="panel guidance-panel">
+              <div class="panel-heading">
+                <div><span class="eyebrow">RECOMMENDED NEXT STEP</span><h2>当前经营目标</h2></div>
+                <span :class="['state-pill', 'guidance-' + playerGuidance.priority]">{{ playerGuidance.priority === 'urgent' ? '优先处理' : playerGuidance.priority === 'maintenance' ? '可选维护' : '下一步' }}</span>
+              </div>
+              <div class="guidance-content">
+                <div>
+                  <strong>{{ playerGuidance.title }}</strong>
+                  <p>{{ playerGuidance.description }}</p>
+                  <small><b>建议原因</b> · {{ playerGuidance.reason }}</small>
+                </div>
+                <button class="button button-secondary" @click="navigateToSection(playerGuidance.section)">{{ playerGuidance.actionLabel }} <span>→</span></button>
+              </div>
+            </article>
             <div class="dashboard-grid">
               <article class="panel panel-large">
                 <div class="panel-heading"><div><span class="eyebrow">CURRENT OBJECTIVE</span><h2>本赛季经营重点</h2></div><span class="panel-index">01</span></div>
