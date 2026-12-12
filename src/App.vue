@@ -348,11 +348,17 @@ const canRegisterForProvincialSelection = computed(() => Boolean(
   selectedProvincialEligibility.value.evidenceResultId && !selectedProvincialRegistration.value &&
   selectedParticipant.value.provinceId === selectedProvincialRegistrationContest.value.definitionId.slice('provincial-selection-'.length),
 ));
-const selectedProvincialResultRegistration = computed(() => game.value && selectedParticipant.value && selectedCompetitionStage.value === 'provincial-selection'
-  ? game.value.participants.provincialRegistrations
-    .filter((item) => item.participantId === selectedParticipant.value?.id && !game.value?.participants.results.some((result) => result.registrationId === item.id))
-    .sort((a, b) => b.seasonStartYear - a.seasonStartYear)[0] ?? null
-  : null);
+const selectedProvincialResultRegistration = computed(() => {
+  if (!game.value || !selectedParticipant.value || selectedCompetitionStage.value !== 'provincial-selection') return null;
+  const candidates = game.value.participants.provincialRegistrations
+    .filter((item) => item.participantId === selectedParticipant.value?.id &&
+      !game.value?.participants.results.some((result) => result.registrationId === item.id))
+    .sort((a, b) => b.seasonStartYear - a.seasonStartYear);
+  return candidates.find((registration) => {
+    const contest = game.value?.contests.instances.find((item) => item.id === registration.contestInstanceId);
+    return contest && (contest.status === 'completed' || contest.status === 'degraded') && contest.resultReportId;
+  }) ?? candidates[0] ?? null;
+});
 const selectedResultSeasonStartYear = computed(() => selectedCompetitionStage.value === 'provincial-selection'
   ? selectedProvincialResultRegistration.value?.seasonStartYear ?? currentSeasonStartYear.value
   : currentSeasonStartYear.value);
