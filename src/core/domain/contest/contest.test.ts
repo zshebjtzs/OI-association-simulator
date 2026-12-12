@@ -125,6 +125,7 @@ const createContest = (state: GameState, reserveResources = true): GameState => 
     assignmentId: 'test-noip-assignment',
     contestInstanceId: 'noip-2027',
     examSiteId: 'test-noip-site',
+    expectedParticipants: 1000,
     allocatedCapacity: 1200,
     role: 'primary',
     occurredAt: '2026-12-06T01:03:00.000Z',
@@ -826,6 +827,7 @@ describe('contest lifecycle', () => {
     const nextAssignment = executeRegionalCommand(nextState, {
       type: 'regional.assign-site', assignmentId: 'test-noip-2028-assignment',
       contestInstanceId: nextInstance.id, examSiteId: 'test-noip-site',
+      expectedParticipants: 1000,
       allocatedCapacity: 1200, role: 'primary', occurredAt: '2028-10-01T00:00:00.000Z',
     });
     expect(nextAssignment.ok).toBe(true);
