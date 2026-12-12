@@ -100,8 +100,9 @@ describe('versioned save file', () => {
 
   it('migrates version twenty saves by adding an empty event state without inventing history', () => {
     const state = createState();
-    const { events, ...legacyState } = state;
+    const { events, tutorial, ...legacyState } = state;
     void events;
+    void tutorial;
     const legacySave = {
       schemaVersion: 20,
       savedAt: '2026-12-08T01:00:00.000Z',
@@ -223,9 +224,10 @@ describe('versioned save file', () => {
 
   it('migrates version four saves with an empty experience ledger', () => {
     const state = createState();
-    const { finance, resources, ...legacyGameState } = state;
+    const { finance, resources, tutorial, ...legacyGameState } = state;
     void finance;
     void resources;
+    void tutorial;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: state.organization.personnel },
@@ -248,9 +250,10 @@ describe('versioned save file', () => {
 
   it('migrates version five saves by adding empty experience applicability metadata', () => {
     const state = createState();
-    const { finance, resources, ...legacyGameState } = state;
+    const { finance, resources, tutorial, ...legacyGameState } = state;
     void finance;
     void resources;
+    void tutorial;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: state.organization.personnel, experienceUnits: 0, experienceHistory: [] },
@@ -308,9 +311,10 @@ describe('versioned save file', () => {
       void resolvedAt;
       return legacyItem;
     });
-    const { finance, resources, ...legacyGameState } = state;
+    const { finance, resources, tutorial, ...legacyGameState } = state;
     void finance;
     void resources;
+    void tutorial;
     const legacyState = {
       ...legacyGameState,
       organization: {
@@ -332,9 +336,10 @@ describe('versioned save file', () => {
 
   it('migrates version six saves without inventing historical external influence', () => {
     const state = createState();
-    const { finance, resources, ...legacyGameState } = state;
+    const { finance, resources, tutorial, ...legacyGameState } = state;
     void finance;
     void resources;
+    void tutorial;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: state.organization.personnel, experienceUnits: 0, experienceHistory: [] },
@@ -358,7 +363,9 @@ describe('versioned save file', () => {
     void personnelContestRoleProfiles;
     const { maintenanceAssessments, ...legacyResources } = state.resources;
     void maintenanceAssessments;
-    const legacyState = { ...state, organization: legacyOrganization, resources: legacyResources };
+    const { tutorial, ...stateWithoutTutorial } = state;
+    void tutorial;
+    const legacyState = { ...stateWithoutTutorial, organization: legacyOrganization, resources: legacyResources };
     const migrated = deserializeSaveFile(JSON.stringify({ schemaVersion: 16, savedAt: '2026-12-06T01:00:00.000Z', gameState: legacyState }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
@@ -368,8 +375,10 @@ describe('versioned save file', () => {
 
   it('migrates version nineteen saves without inventing historical maintenance charges', () => {
     const state = createState();
+    const { tutorial, ...stateWithoutTutorial } = state;
+    void tutorial;
     const legacyState = {
-      ...state,
+      ...stateWithoutTutorial,
       resources: {
         personnelSupplyMode: 'manual',
         pools: [{ id: 'legacy-venue', kind: 'venue', name: '历史场地', capacityUnits: 4, createdAt: '2026-12-06T00:00:00.000Z' }],
