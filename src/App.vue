@@ -210,7 +210,7 @@ const canCreateCspPlan = computed(() => Boolean(
   cspExpectedParticipants.value > 0 &&
   Number.isSafeInteger(cspDemandDeviation.value) &&
   cspDemandDeviation.value >= 0 &&
-  cspExpectedParticipants.value + cspDemandDeviation.value <= 1_000_000 &&
+  cspExpectedParticipants.value + cspDemandDeviation.value <= 1_000_000
 ));
 const cspContests = computed(() => game.value
   ? game.value.contests.instances.filter((item) => item.definitionId.startsWith('csp-')).sort((a, b) =>
