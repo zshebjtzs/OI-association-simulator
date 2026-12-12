@@ -205,6 +205,9 @@ const openProvincialSelectionContests = computed(() => provincialSelectionContes
 const selectedProvincialRegistrationContest = computed(() =>
   provincialSelectionContests.value.find((contest) => contest.id === selectedProvincialRegistrationContestId.value) ??
   openProvincialSelectionContests.value[0] ?? null);
+watch(openProvincialSelectionContests, (items) => {
+  if (!items.some((item) => item.id === selectedProvincialRegistrationContestId.value)) selectedProvincialRegistrationContestId.value = items[0]?.id ?? '';
+}, { immediate: true });
 
 const selectedNoipContest = computed(() => noipContests.value.find((contest) => contest.id === selectedNoipContestId.value) ?? openNoipContests.value[0] ?? noipContests.value[0] ?? null);
 const canRegisterForSelectedNoip = computed(() => Boolean(selectedNoipContest.value && openNoipContests.value.some((contest) => contest.id === selectedNoipContest.value?.id)));
@@ -225,6 +228,9 @@ const cspPlanMonthsAvailable = computed(() => game.value
 const selectedCspContestDefinition = computed(() => cspContestDefinitions.find((item) => item.id === selectedCspContestStage.value) ?? null);
 const activeProvinces = computed(() => game.value?.resources.regional.provinces.filter((item) => item.status === 'active') ?? []);
 const selectedProvincialProvince = computed(() => activeProvinces.value.find((item) => item.id === selectedProvincialProvinceId.value) ?? activeProvinces.value[0] ?? null);
+watch(activeProvinces, (items) => {
+  if (!items.some((item) => item.id === selectedProvincialProvinceId.value)) selectedProvincialProvinceId.value = items[0]?.id ?? '';
+}, { immediate: true });
 const provincialSeasonStartYear = computed(() => game.value
   ? (game.value.time.month < 3 ? game.value.time.year - 1 : game.value.time.year)
   : 2027);
@@ -326,6 +332,9 @@ const selectedCspResultContest = computed(() => game.value
   ) ?? null
   : null);
 const selectedParticipant = computed(() => game.value?.participants.participants.find((item) => item.id === selectedParticipantId.value) ?? null);
+watch(selectedParticipant, (participant) => {
+  selectedParticipantProvinceId.value = participant?.provinceId ?? null;
+}, { immediate: true });
 const selectedProvincialRegistration = computed(() => game.value && selectedParticipant.value && selectedProvincialRegistrationContest.value
   ? game.value.participants.provincialRegistrations.find((item) => item.participantId === selectedParticipant.value?.id && item.contestInstanceId === selectedProvincialRegistrationContest.value?.id) ?? null
   : null);
@@ -340,7 +349,9 @@ const canRegisterForProvincialSelection = computed(() => Boolean(
   selectedParticipant.value.provinceId === selectedProvincialRegistrationContest.value.definitionId.slice('provincial-selection-'.length),
 ));
 const selectedProvincialResultRegistration = computed(() => game.value && selectedParticipant.value && selectedCompetitionStage.value === 'provincial-selection'
-  ? game.value.participants.provincialRegistrations.find((item) => item.participantId === selectedParticipant.value?.id) ?? null
+  ? game.value.participants.provincialRegistrations
+    .filter((item) => item.participantId === selectedParticipant.value?.id && !game.value?.participants.results.some((result) => result.registrationId === item.id))
+    .sort((a, b) => b.seasonStartYear - a.seasonStartYear)[0] ?? null
   : null);
 const selectedResultSeasonStartYear = computed(() => selectedCompetitionStage.value === 'provincial-selection'
   ? selectedProvincialResultRegistration.value?.seasonStartYear ?? currentSeasonStartYear.value
