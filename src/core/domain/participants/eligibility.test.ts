@@ -68,14 +68,14 @@ const prepareProvincialSelection = (
   if (!next.resources.regional.provinces.some((item) => item.id === provinceId)) {
     const created = executeRegionalCommand(next, {
       type: 'regional.create-province', id: provinceId, name: '测试省',
-      commissionerName: '省特派员', occurredAt: '2027-01-01T00:00:00.000Z',
+      commissionerName: '省特派员', occurredAt: new Date(Date.parse(next.meta.updatedAt) + 1000).toISOString(),
     });
     if (!created.ok) throw new Error(created.error.message);
     next = created.value;
   }
   const participant = next.participants.participants.find((item) => item.id === participantId);
   if (participant?.provinceId !== provinceId) {
-    const assigned = setParticipantProvince(next, { participantId, provinceId }, '2027-01-02T00:00:00.000Z');
+    const assigned = setParticipantProvince(next, { participantId, provinceId }, new Date(Date.parse(next.meta.updatedAt) + 1000).toISOString());
     if (!assigned.ok) throw new Error(assigned.error.message);
     next = assigned.value;
   }
