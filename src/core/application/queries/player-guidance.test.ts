@@ -139,7 +139,7 @@ describe('getCurrentPlayerGuidance', () => {
 
   it('does not suggest repeating a settled contest', () => {
     const state = createState();
-    const result = getCurrentPlayerGuidance({
+    const settledState = {
       ...state,
       competition: {
         problemSettingProjects: [{
