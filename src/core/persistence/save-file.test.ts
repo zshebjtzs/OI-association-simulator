@@ -301,9 +301,10 @@ describe('versioned save file', () => {
   });
   it('migrates version nine saves with an empty finance ledger and no invented transactions', () => {
     const state = createState();
-    const { finance, resources, ...withoutFinance } = state;
+    const { finance, resources, tutorial, ...withoutFinance } = state;
     void finance;
     void resources;
+    void tutorial;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = withoutFinance.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
