@@ -1122,7 +1122,7 @@ const upgradeV24GameState = (value: Record<string, unknown>): Record<string, unk
     ...value,
     participants: {
       ...participants,
-      results: results.map((result) => ({ ...result, registrationId: null, contestInstanceId: null })),
+      results: results.map((result) => ({ ...result, registrationId: null })),
       stageRegistrations: [],
     },
   };
