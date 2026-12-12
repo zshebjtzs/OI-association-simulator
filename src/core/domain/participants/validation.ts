@@ -139,8 +139,7 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
             ? evidence.outcome !== 'formal-qualification' || registration.schoolStageAtRegistration !== 'senior-high'
             : evidence.outcome !== 'first-prize' || registration.schoolStageAtRegistration !== 'junior-high') ||
           Date.parse(registration.registeredAt) < Date.parse(evidence.recordedAt) ||
-          Date.parse(registration.registeredAt) < Date.parse(participant.registeredAt) ||
-          !contestIds.has(registration.contestInstanceId);
+          Date.parse(registration.registeredAt) < Date.parse(participant.registeredAt);
       })) return false;
 
   return new Set(results.map((result) => result.id)).size === results.length &&
