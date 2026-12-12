@@ -154,11 +154,13 @@ const currentFeedback = computed(() => game.value && currentReport.value
 const playerGuidance = computed(() => game.value ? getCurrentPlayerGuidance(game.value) : null);
 const seasonCalendar = computed(() => game.value ? getSeasonCalendar(game.value) : null);
 const participantOverview = computed(() => game.value ? getParticipantOverview(game.value) : []);
-const openNoipContests = computed(() => game.value?.contests.instances.filter((contest) =>
-  contest.definitionId === 'noip' && contest.status === 'planned' &&
-  game.value && game.value.time.year * 12 + game.value.time.month < contest.scheduledAt.year * 12 + contest.scheduledAt.month,
-) ?? []);
-const selectedNoipContest = computed(() => openNoipContests.value.find((contest) => contest.id === selectedNoipContestId.value) ?? openNoipContests.value[0] ?? null);
+const noipContests = computed(() => game.value?.contests.instances.filter((contest) => contest.definitionId === 'noip') ?? []);
+const openNoipContests = computed(() => noipContests.value.filter((contest) =>
+  contest.status === 'planned' && game.value &&
+  game.value.time.year * 12 + game.value.time.month < contest.scheduledAt.year * 12 + contest.scheduledAt.month,
+));
+const selectedNoipContest = computed(() => noipContests.value.find((contest) => contest.id === selectedNoipContestId.value) ?? openNoipContests.value[0] ?? noipContests.value[0] ?? null);
+const canRegisterForSelectedNoip = computed(() => Boolean(selectedNoipContest.value && openNoipContests.value.some((contest) => contest.id === selectedNoipContest.value?.id)));
 const selectedNoipEligibility = computed(() => game.value && selectedParticipant.value && selectedNoipContest.value
   ? getParticipantEligibility(game.value, selectedParticipant.value.id, 'noip', selectedNoipContest.value.seasonStartYear)
   : null);
@@ -905,13 +907,14 @@ onMounted(async () => {
             </article>
             <article class="panel">
               <div class="panel-heading"><div><span class="eyebrow">NOIP INSTANCE REGISTRATION</span><h2>NOIP 赛事实例报名</h2></div><span class="panel-index">{{ game.participants.registrations.length }} 人次</span></div>
-              <div v-if="openNoipContests.length" class="dashboard-grid participant-workspace-grid">
-                <div class="form-field"><label for="noip-registration-instance">NOIP 赛事实例</label><select id="noip-registration-instance" v-model="selectedNoipContestId"><option v-for="contest in openNoipContests" :key="contest.id" :value="contest.id">{{ contest.seasonId }} · {{ formatMonth(contest.scheduledAt) }}</option></select></div>
+              <div v-if="noipContests.length" class="dashboard-grid participant-workspace-grid">
+                <div class="form-field"><label for="noip-registration-instance">NOIP 赛事实例</label><select id="noip-registration-instance" v-model="selectedNoipContestId"><option v-for="contest in noipContests" :key="contest.id" :value="contest.id">{{ contest.seasonId }} · {{ formatMonth(contest.scheduledAt) }}</option></select></div>
                 <div class="form-field"><label for="noip-registration-participant">选手</label><select id="noip-registration-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
                 <div v-if="selectedNoipEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedNoipEligibility.status) }}</strong><span>{{ selectedNoipEligibility.reason }}</span></div>
-                <div class="plan-footer"><span>报名截止于 NOIP 计划举办月份开始前；报名不改变模拟总报名规模。</span><button class="button button-primary" :disabled="!selectedParticipant || !selectedNoipEligibility || selectedNoipEligibility.status === 'ineligible' || !selectedNoipEligibility.evidenceResultId || noipRegistrationRoster.some((item) => item.participantId === selectedParticipant?.id)" @click="registerParticipantForNoip">确认报名</button></div>
+                <div class="plan-footer"><span>报名截止于 NOIP 计划举办月份开始前；报名不改变模拟总报名规模。</span><button class="button button-primary" :disabled="!canRegisterForSelectedNoip || !selectedParticipant || !selectedNoipEligibility || selectedNoipEligibility.status === 'ineligible' || !selectedNoipEligibility.evidenceResultId || noipRegistrationRoster.some((item) => item.participantId === selectedParticipant?.id)" @click="registerParticipantForNoip">确认报名</button></div>
               </div>
-              <div v-else class="empty-state">当前没有开放报名的 NOIP 赛事实例。请先在赛事管理中创建本赛季 NOIP 筹备计划。</div>
+              <div v-else class="empty-state">当前尚无 NOIP 赛事实例。请先在赛事管理中创建 NOIP 筹备计划。</div>
+              <div v-if="selectedNoipContest && !canRegisterForSelectedNoip" class="empty-state">该实例已关闭报名；历史报名名单仍可查看。</div>
               <div class="participant-result-list">
                 <div v-for="registration in noipRegistrationRoster" :key="registration.registrationId" class="participant-result-row">
                   <strong>{{ registration.participantName }}</strong>
