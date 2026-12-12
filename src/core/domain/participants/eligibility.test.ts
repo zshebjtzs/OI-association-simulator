@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { createStarterGame } from '../../application/scenarios/starter-game';
-import { registerParticipant, registerParticipantForStage, recordCompetitionResult } from './engine';
+import { registerParticipant, registerParticipantForStage, registerParticipantForProvincialSelection, setParticipantProvince, recordCompetitionResult } from './engine';
 import { getParticipantEligibility } from './eligibility';
 import { cspContestDefinitions } from '../../../data/competitions/csp';
+import { createProvincialSelectionContestDefinition } from '../../../data/competitions/provincial-selection';
+import { executeRegionalCommand } from '../../application/commands/regional-command';
 
 const createState = (year = 2027, month = 7) => {
   const result = createStarterGame({
@@ -54,6 +56,54 @@ const setCspContest = (
   } as ReturnType<typeof createState>;
 };
 
+
+const prepareProvincialSelection = (
+  state: ReturnType<typeof createState>,
+  participantId: string,
+  seasonStartYear: number,
+  status: 'planned' | 'completed',
+) => {
+  const provinceId = 'province-a';
+  let next = state;
+  if (!next.resources.regional.provinces.some((item) => item.id === provinceId)) {
+    const created = executeRegionalCommand(next, {
+      type: 'regional.create-province', id: provinceId, name: '测试省',
+      commissionerName: '省特派员', occurredAt: new Date(Date.parse(next.meta.updatedAt) + 1000).toISOString(),
+    });
+    if (!created.ok) throw new Error(created.error.message);
+    next = created.value;
+  }
+  const participant = next.participants.participants.find((item) => item.id === participantId);
+  if (participant?.provinceId !== provinceId) {
+    const assigned = setParticipantProvince(next, { participantId, provinceId }, new Date(Date.parse(next.meta.updatedAt) + 1000).toISOString());
+    if (!assigned.ok) throw new Error(assigned.error.message);
+    next = assigned.value;
+  }
+  const definition = createProvincialSelectionContestDefinition(provinceId, '测试省');
+  const id = `provincial-selection-${provinceId}-${seasonStartYear}`;
+  const reportId = `report-${id}`;
+  const instance = {
+    id, definitionId: definition.id, definitionSnapshot: definition,
+    seasonId: `${seasonStartYear}-${seasonStartYear + 1}`, seasonStartYear,
+    calendarEntryId: definition.calendarEntryId,
+    scheduledAt: { year: seasonStartYear + 1, month: 3 },
+    problemSettingProjectId: `project-${id}`, staffingAssignments: [],
+    status, resultReportId: status === 'completed' ? reportId : null,
+  };
+  const reports = next.contests.reports.filter((item) => item.contestInstanceId !== id);
+  next = {
+    ...next,
+    contests: {
+      ...next.contests,
+      instances: [...next.contests.instances.filter((item) => item.id !== id), instance as never],
+      reports: status === 'completed'
+        ? [...reports, { id: reportId, contestInstanceId: id, generatedAt: `${seasonStartYear + 1}-03-01T00:00:00.000Z` } as never]
+        : reports,
+    },
+  };
+  return { state: next, contestInstanceId: id };
+};
+
 const record = (
   state: ReturnType<typeof createState>,
   id: string,
@@ -80,6 +130,14 @@ const record = (
     }, `${state.time.year}-${String(state.time.month).padStart(2, '0')}-15T00:00:00.000Z`);
     if (!registration.ok) throw new Error(registration.error.message);
     ready = setCspContest({ ...registration.value, time: { year, month } }, stage, seasonStartYear, 'completed');
+  } else if (competitionStage === 'provincial-selection') {
+    const prepared = prepareProvincialSelection(ready, participantId, seasonStartYear, 'planned');
+    const registration = registerParticipantForProvincialSelection(prepared.state, {
+      id: `${id}-registration`, participantId, contestInstanceId: prepared.contestInstanceId,
+    }, `${state.time.year}-12-01T00:00:00.000Z`);
+    if (!registration.ok) throw new Error(registration.error.message);
+    ready = prepareProvincialSelection({ ...registration.value, time: { year, month } }, participantId, seasonStartYear, 'completed').state;
+    contestInstanceId = prepared.contestInstanceId;
   } else {
     ready = { ...ready, time: { year, month } };
   }
@@ -231,4 +289,62 @@ describe('participant eligibility', () => {
     expect(getParticipantEligibility(state, 'missing', 'noip')).toBeNull();
     expect(JSON.stringify(state)).toBe(before);
   });
+
+  it('requires matching provincial ownership, registration, and a completed provincial report', () => {
+    let state = register(createState(), 'senior', 'senior-high');
+    state = record(state, 's-pre', 'senior', 'csp-s-preliminary', 'formal-qualification');
+    state = record(state, 's-final', 'senior', 'csp-s-semifinal', 'formal-qualification');
+    state = record(state, 'noip-formal', 'senior', 'noip', 'formal-qualification');
+    const prepared = prepareProvincialSelection(state, 'senior', 2027, 'planned');
+    const provinceB = executeRegionalCommand(prepared.state, {
+      type: 'regional.create-province', id: 'province-b', name: '另一个省',
+      commissionerName: '省特派员 B', occurredAt: new Date(Date.parse(prepared.state.meta.updatedAt) + 1000).toISOString(),
+    });
+    expect(provinceB.ok).toBe(true);
+    if (!provinceB.ok) return;
+    const moved = setParticipantProvince(provinceB.value, { participantId: 'senior', provinceId: 'province-b' },
+      new Date(Date.parse(provinceB.value.meta.updatedAt) + 1000).toISOString());
+    expect(moved.ok).toBe(true);
+    if (!moved.ok) return;
+    expect(registerParticipantForProvincialSelection(moved.value, {
+      id: 'cross-province-registration', participantId: 'senior',
+      contestInstanceId: prepared.contestInstanceId,
+    }, '2027-12-01T00:00:00.000Z')).toMatchObject({ ok: false, error: { code: 'not-eligible' } });
+
+    const assignedBack = setParticipantProvince(moved.value, { participantId: 'senior', provinceId: 'province-a' },
+      '2027-12-02T00:00:00.000Z');
+    expect(assignedBack.ok).toBe(true);
+    if (!assignedBack.ok) return;
+    const registration = registerParticipantForProvincialSelection(assignedBack.value, {
+      id: 'valid-provincial-registration', participantId: 'senior',
+      contestInstanceId: prepared.contestInstanceId,
+    }, '2027-12-03T00:00:00.000Z');
+    expect(registration.ok).toBe(true);
+    if (!registration.ok) return;
+    const duringContest = { ...registration.value, time: { year: 2028, month: 3 } };
+    expect(recordCompetitionResult(duringContest, {
+      id: 'provincial-result-too-early', participantId: 'senior',
+      competitionStage: 'provincial-selection', outcome: 'formal-qualification',
+      contestInstanceId: prepared.contestInstanceId,
+    }, '2028-03-02T00:01:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'competition-not-reached' },
+    });
+    const completed = prepareProvincialSelection(duringContest, 'senior', 2027, 'completed').state;
+    const result = recordCompetitionResult(completed, {
+      id: 'provincial-result', participantId: 'senior',
+      competitionStage: 'provincial-selection', outcome: 'formal-qualification',
+      contestInstanceId: prepared.contestInstanceId,
+    }, '2028-03-02T00:01:00.000Z');
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.value.participants.results).toEqual(expect.arrayContaining([
+        expect.objectContaining({
+          id: 'provincial-result',
+          registrationId: 'valid-provincial-registration',
+          contestInstanceId: prepared.contestInstanceId,
+        }),
+      ]));
+    }
+  });
+
 });

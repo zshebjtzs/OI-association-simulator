@@ -22,7 +22,8 @@ const createState = (): GameState => {
 
 const contest = (id: string, definitionId = 'noip'): ContestInstance => {
   const calendarEntryId = definitionId === 'noip' ? 'noip' :
-    definitionId.endsWith('preliminary') ? 'csp-js-preliminary' : 'csp-js-semifinal';
+    definitionId.startsWith('provincial-selection-') ? 'provincial-selection' :
+      definitionId.endsWith('preliminary') ? 'csp-js-preliminary' : 'csp-js-semifinal';
   return {
     id,
     definitionId,
@@ -36,7 +37,7 @@ const contest = (id: string, definitionId = 'noip'): ContestInstance => {
     seasonId: '2027-2028',
     seasonStartYear: 2027,
     calendarEntryId,
-    scheduledAt: { year: 2027, month: definitionId === 'noip' ? 11 : definitionId.endsWith('preliminary') ? 9 : 10 },
+    scheduledAt: { year: calendarEntryId === 'provincial-selection' ? 2028 : 2027, month: calendarEntryId === 'noip' ? 11 : calendarEntryId === 'provincial-selection' ? 3 : calendarEntryId === 'csp-js-preliminary' ? 9 : 10 },
     problemSettingProjectId: 'project',
     staffingAssignments: [],
     status: 'planned',
@@ -57,7 +58,7 @@ const createSite = (state: GameState, id = 'site-a', capacity = 100): GameState 
   const result = executeRegionalCommand(state, {
     type: 'regional.create-site', id, provinceId: 'province-a', cityId: 'city-a',
     cityName: '示例市', hostSchoolName: '示例承办学校',
-    supportedStages: ['noip', 'csp-preliminary', 'csp-semifinal'],
+    supportedStages: ['noip', 'csp-preliminary', 'csp-semifinal', 'provincial-selection'],
     operationalCapacity: capacity, networkReliability: 95, equipmentReliability: 92,
     occurredAt: '2026-12-12T11:01:00.000Z',
   });
@@ -174,4 +175,35 @@ describe('provincial organization and exam site network', () => {
     expect(second.value.resources.regional.contestAssignments).toHaveLength(2);
     expect(isValidRegionalNetworkState(second.value.resources.regional, second.value.contests)).toBe(true);
   });
+
+  it('restricts a provincial-selection instance to exam sites in its own province', () => {
+    let state = withContests(contest('provincial-selection-province-a', 'provincial-selection-province-a'));
+    const provinceB = executeRegionalCommand(state, {
+      type: 'regional.create-province', id: 'province-b', name: '另一个省',
+      commissionerName: '省特派员 B', occurredAt: '2026-12-12T11:01:00.000Z',
+    });
+    expect(provinceB.ok).toBe(true);
+    if (!provinceB.ok) return;
+    state = provinceB.value;
+    const siteB = executeRegionalCommand(state, {
+      type: 'regional.create-site', id: 'site-b', provinceId: 'province-b',
+      cityId: 'city-b', cityName: '另一座城市', hostSchoolName: '另一所学校',
+      supportedStages: ['provincial-selection'], operationalCapacity: 100,
+      networkReliability: 90, equipmentReliability: 90,
+      occurredAt: '2026-12-12T11:02:00.000Z',
+    });
+    expect(siteB.ok).toBe(true);
+    if (!siteB.ok) return;
+    expect(assign(siteB.value, 'provincial-selection-province-a', 'site-b')).toMatchObject({
+      ok: false, error: { code: 'unsupported-stage' },
+    });
+    const valid = assign(siteB.value, 'provincial-selection-province-a', 'site-a');
+    expect(valid.ok).toBe(true);
+    if (!valid.ok) return;
+    expect(getContestSitePlan(valid.value, 'provincial-selection-province-a')).toMatchObject({
+      stage: 'provincial-selection', sufficient: true,
+    });
+    expect(isValidRegionalNetworkState(valid.value.resources.regional, valid.value.contests)).toBe(true);
+  });
+
 });

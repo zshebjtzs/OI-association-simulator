@@ -110,6 +110,12 @@ export const assignExamSiteToContest = (
   const province = state.resources.regional.provinces.find((item) => item.id === site.provinceId);
   if (!province) return err({ code: 'province-not-found', message: '考点所属省级组织不存在。' });
   if (province.status !== 'active') return err({ code: 'province-inactive', message: '省级组织已停用。' });
+  const requiredProvinceId = contest.definitionId.startsWith('provincial-selection-')
+    ? contest.definitionId.slice('provincial-selection-'.length)
+    : null;
+  if (requiredProvinceId !== null && site.provinceId !== requiredProvinceId) {
+    return err({ code: 'unsupported-stage', message: '省选考点必须属于当前省选实例对应的省级组织。' });
+  }
   if (site.status !== 'active') return err({ code: 'site-inactive', message: '考点已停用。' });
   if (Date.parse(occurredAt) < Date.parse(site.createdAt) || Date.parse(occurredAt) < Date.parse(province.createdAt)) return err({ code: 'invalid-input', message: '考点分配时间不能早于组织或考点创建时间。' });
   if (!site.supportedStages.includes(stage)) return err({ code: 'unsupported-stage', message: '该考点不具备承办当前赛事阶段的能力。' });
@@ -184,6 +190,12 @@ export const getContestSitePlan = (state: GameState, contestInstanceId: string):
   if (expectedParticipants !== requiredParticipants) reasons.push(`地区预计参赛人数合计 ${expectedParticipants}，必须与赛事总需求预测 ${requiredParticipants} 一致。`);
   if (allocatedCapacity < requiredCapacity) reasons.push(`考点容量合计 ${allocatedCapacity}，低于最大需求 ${requiredCapacity}。`);
   const provinceIds = new Set(assignments.map((item) => item.provinceId));
+  const requiredProvinceId = contest.definitionId.startsWith('provincial-selection-')
+    ? contest.definitionId.slice('provincial-selection-'.length)
+    : null;
+  if (requiredProvinceId !== null && provinceIds.size > 0 && (provinceIds.size !== 1 || !provinceIds.has(requiredProvinceId))) {
+    reasons.push('省选实例只能使用所属省份的考点。');
+  }
   for (const provinceId of provinceIds) {
     const primaryCount = assignments.filter((item) => item.provinceId === provinceId && item.role === 'primary').length;
     if (primaryCount !== 1) reasons.push(`省份 ${provinceId} 必须且只能设置一个主考点。`);

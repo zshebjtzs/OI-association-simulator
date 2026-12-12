@@ -212,8 +212,8 @@ export const createContestInstance = (
     input.seasonStartYear < 1 ||
     typeof input.problemSettingProjectId !== 'string' ||
     input.problemSettingProjectId.trim().length === 0 ||
-    (definition.id.startsWith('csp-') && (!input.demandRules || !isValidContestDemandRules(input.demandRules))) ||
-    (!definition.id.startsWith('csp-') && input.demandRules !== undefined)
+    ((definition.id.startsWith('csp-') || definition.id.startsWith('provincial-selection-')) && (!input.demandRules || !isValidContestDemandRules(input.demandRules))) ||
+    (!(definition.id.startsWith('csp-') || definition.id.startsWith('provincial-selection-')) && input.demandRules !== undefined)
   ) {
     return err({ code: 'invalid-instance', message: 'Contest instance input is invalid.' });
   }

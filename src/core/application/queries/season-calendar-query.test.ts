@@ -76,7 +76,7 @@ describe('getSeasonCalendar', () => {
     expect(result.entries.find((entry) => entry.id === 'noi')?.period).toBe('past');
   });
 
-  it('exposes only a real NOIP instance as simulated gameplay state', () => {
+  it('exposes NOIP and province-scoped provincial selection as supported gameplay states', () => {
     const state = createState();
     const instance = {
       id: 'noip-2027',
@@ -97,7 +97,8 @@ describe('getSeasonCalendar', () => {
     };
     const result = getSeasonCalendar(withNoip);
     expect(result.entries.find((entry) => entry.id === 'noip')?.simulationStatus).toBe('planned');
-    expect(result.entries.filter((entry) => !['noip', 'csp-js-preliminary', 'csp-js-semifinal'].includes(entry.id)).every((entry) =>
+    expect(result.entries.find((entry) => entry.id === 'provincial-selection')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
+    expect(result.entries.filter((entry) => !['noip', 'csp-js-preliminary', 'csp-js-semifinal', 'provincial-selection'].includes(entry.id)).every((entry) =>
       entry.simulationStatus === 'calendar-only' && !entry.isSimulationSupported,
     )).toBe(true);
   });
@@ -160,4 +161,30 @@ describe('getSeasonCalendar', () => {
     });
     expect(result.entries.find((entry) => entry.id === 'noip')?.simulationStatus).toBe('not-created');
   });
+
+  it('groups independent province-scoped provincial selection instances under the provincial calendar entry', () => {
+    const state = createState();
+    const instances = ['province-a', 'province-b'].map((provinceId) => ({
+      id: `provincial-selection-${provinceId}-2027`,
+      definitionId: `provincial-selection-${provinceId}`,
+      definitionSnapshot: { name: `${provinceId} 省选` } as never,
+      seasonId: '2027-2028',
+      seasonStartYear: 2027,
+      calendarEntryId: 'provincial-selection',
+      scheduledAt: { year: 2028, month: 3 },
+      problemSettingProjectId: `project-${provinceId}`,
+      staffingAssignments: [],
+      status: 'planned' as const,
+      resultReportId: null,
+    }));
+    const result = getSeasonCalendar({
+      ...state,
+      contests: { ...state.contests, instances },
+    });
+    const provincial = result.entries.find((entry) => entry.id === 'provincial-selection');
+    expect(provincial?.isSimulationSupported).toBe(true);
+    expect(provincial?.simulationStatus).toBe('planned');
+    expect(provincial?.simulationInstances.map((item) => item.label)).toEqual(['province-a 省选', 'province-b 省选']);
+  });
+
 });

@@ -1,6 +1,6 @@
 import type { ContestState } from '../contest/types';
 
-export const REGIONAL_CONTEST_STAGES = ['csp-preliminary', 'csp-semifinal', 'noip'] as const;
+export const REGIONAL_CONTEST_STAGES = ['csp-preliminary', 'csp-semifinal', 'noip', 'provincial-selection'] as const;
 export type RegionalContestStage = (typeof REGIONAL_CONTEST_STAGES)[number];
 export type RegionalUnitStatus = 'active' | 'inactive';
 export type ExamSiteStatus = 'active' | 'suspended';
@@ -63,7 +63,9 @@ export const createInitialRegionalNetworkState = (): RegionalNetworkState => ({
 });
 
 export const getRegionalContestStage = (definitionId: string): RegionalContestStage | null => {
+  if (typeof definitionId !== 'string') return null;
   if (definitionId === 'noip') return 'noip';
+  if (definitionId.startsWith('provincial-selection-')) return 'provincial-selection';
   if (definitionId === 'csp-j-preliminary' || definitionId === 'csp-s-preliminary') return 'csp-preliminary';
   if (definitionId === 'csp-j-semifinal' || definitionId === 'csp-s-semifinal') return 'csp-semifinal';
   return null;

@@ -3,6 +3,7 @@ import { createNewGame } from '../../domain/new-game';
 import { createProblemSettingProject, startProblemSettingProject } from '../../domain/competition/problem-setting/engine';
 import type { ProblemSettingRules } from '../../domain/competition/problem-setting/types';
 import { executeContestCommand } from './contest-command';
+import { executeRegionalCommand } from './regional-command';
 
 const rules: ProblemSettingRules = {
   quality: {
@@ -121,4 +122,65 @@ describe('contest application commands', () => {
       error: { code: 'invalid-command' },
     });
   });
+
+  it('creates an independent provincial selection instance for an active province', () => {
+    const base = createNewGame({
+      id: 'provincial-selection-command-test',
+      createdAt: '2026-12-06T00:00:00.000Z',
+      initialTime: { year: 2027, month: 7 },
+      associationName: '省选命令测试协会',
+      rngSeed: 124,
+      initialPersonnel: [{ id: 'setter', name: '命题人', problemSettingSkill: 80, stability: 85 }],
+    });
+    if (!base.ok) throw new Error('Test fixture creation failed.');
+    const province = executeRegionalCommand(base.value, {
+      type: 'regional.create-province', id: 'province-a', name: '测试省',
+      commissionerName: '省特派员', occurredAt: '2026-12-06T01:00:00.000Z',
+    });
+    if (!province.ok) throw new Error(province.error.message);
+    const definitionId = 'provincial-selection-province-a';
+    const project = createProblemSettingProject(province.value, {
+      id: 'provincial-selection-project',
+      competitionId: definitionId,
+      title: '测试省省选命题项目',
+      teamMemberIds: ['setter'],
+      leaderId: 'setter',
+      durationMonths: 1,
+      rules,
+    }, '2026-12-06T01:01:00.000Z');
+    if (!project.ok) throw new Error(project.error.message);
+    const started = startProblemSettingProject(project.value, 'provincial-selection-project', '2026-12-06T01:02:00.000Z');
+    if (!started.ok) throw new Error(started.error.message);
+    const result = executeContestCommand(started.value, {
+      type: 'contest.create-instance',
+      definitionId,
+      instance: {
+        id: 'provincial-selection-province-a-2027',
+        seasonStartYear: 2027,
+        problemSettingProjectId: 'provincial-selection-project',
+        demandRules: { expectedParticipants: 180, maxDeviation: 20 },
+      },
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.contests.instances[0]).toMatchObject({
+      definitionId,
+      calendarEntryId: 'provincial-selection',
+      scheduledAt: { year: 2028, month: 3 },
+      definitionSnapshot: { demandRules: { expectedParticipants: 180, maxDeviation: 20 } },
+    });
+    expect(executeContestCommand(started.value, {
+      type: 'contest.create-instance',
+      definitionId: 'provincial-selection-unknown-province',
+      instance: {
+        id: 'provincial-selection-unknown-province-2027',
+        seasonStartYear: 2027,
+        problemSettingProjectId: 'provincial-selection-project',
+        demandRules: { expectedParticipants: 180, maxDeviation: 20 },
+      },
+      occurredAt: '2026-12-06T01:03:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'invalid-command' } });
+  });
+
 });

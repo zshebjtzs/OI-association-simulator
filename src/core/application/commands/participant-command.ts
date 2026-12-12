@@ -1,6 +1,6 @@
 import { err, type Result } from '../../shared/result';
 import type { GameState } from '../../domain/game-state';
-import { recordCompetitionResult, registerParticipant, registerParticipantForContest, registerParticipantForStage, type ParticipantError } from '../../domain/participants/engine';
+import { recordCompetitionResult, registerParticipant, registerParticipantForContest, registerParticipantForStage, registerParticipantForProvincialSelection, setParticipantProvince, type ParticipantError } from '../../domain/participants/engine';
 
 export type ParticipantCommandError =
   | { readonly code: 'invalid-command'; readonly message: string }
@@ -16,9 +16,11 @@ export const executeParticipantCommand = (
   }
   const command = input as Record<string, unknown>;
   if (command.type === 'participant.register') {
-    if (Object.keys(command).length !== 5 ||
+    if ((Object.keys(command).length !== 5 && Object.keys(command).length !== 6) ||
+        !Object.keys(command).every((key) => ['type', 'id', 'name', 'schoolStage', 'provinceId', 'occurredAt'].includes(key)) ||
         typeof command.id !== 'string' || typeof command.name !== 'string' ||
         (command.schoolStage !== 'junior-high' && command.schoolStage !== 'senior-high') ||
+        (command.provinceId !== undefined && command.provinceId !== null && typeof command.provinceId !== 'string') ||
         typeof command.occurredAt !== 'string') {
       return err({ code: 'invalid-command', message: 'participant.register requires id, name, schoolStage, and occurredAt.' });
     }
@@ -26,6 +28,31 @@ export const executeParticipantCommand = (
       id: command.id,
       name: command.name,
       schoolStage: command.schoolStage,
+      ...(command.provinceId === null || typeof command.provinceId === 'string' ? { provinceId: command.provinceId } : {}),
+    }, command.occurredAt);
+  }
+
+  if (command.type === 'participant.set-province') {
+    if (Object.keys(command).length !== 4 || typeof command.participantId !== 'string' ||
+        (command.provinceId !== null && typeof command.provinceId !== 'string') ||
+        typeof command.occurredAt !== 'string') {
+      return err({ code: 'invalid-command', message: 'participant.set-province requires participantId, provinceId, and occurredAt.' });
+    }
+    return setParticipantProvince(state, {
+      participantId: command.participantId,
+      provinceId: command.provinceId,
+    }, command.occurredAt);
+  }
+  if (command.type === 'participant.register-for-provincial-selection') {
+    if (Object.keys(command).length !== 5 || typeof command.id !== 'string' ||
+        typeof command.participantId !== 'string' || typeof command.contestInstanceId !== 'string' ||
+        typeof command.occurredAt !== 'string') {
+      return err({ code: 'invalid-command', message: 'participant.register-for-provincial-selection requires id, participantId, contestInstanceId, and occurredAt.' });
+    }
+    return registerParticipantForProvincialSelection(state, {
+      id: command.id,
+      participantId: command.participantId,
+      contestInstanceId: command.contestInstanceId,
     }, command.occurredAt);
   }
   if (command.type === 'participant.register-for-contest') {
