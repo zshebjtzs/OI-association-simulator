@@ -51,7 +51,7 @@ Do not add a second time state machine or a parallel monthly task cursor.
 
 ## Persistence
 
-SaveFile v21 adds GameState.events. The v20 → v21 migration creates an empty event state. It does not infer historical notifications, decisions, or event outcomes.
+SaveFile v21 adds GameState.events. The v20 → v21 migration creates an empty event state. It does not infer historical notifications, decisions, or event outcomes. SaveFile v22 adds tutorial state separately; the tutorial system does not depend on the event system.
 
 The active event ID must agree with the active monthly decision. A save containing an inconsistent active event is rejected rather than silently repaired.
 
