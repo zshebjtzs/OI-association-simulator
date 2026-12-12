@@ -165,6 +165,9 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
     { value: 'strong-performance', label: '组织认定：表现较好' },
     { value: 'participated', label: '已参赛，未达到后续条件' },
   ];
+  if (selectedCompetitionStage.value === 'csp-j-semifinal') return [
+    { value: 'participated', label: '已完成 CSP-J 复赛' },
+  ];
   if (selectedCompetitionStage.value === 'csp-s-semifinal' && participant.schoolStage === 'junior-high') return [
     { value: 'first-prize', label: '一等奖' },
     { value: 'participated', label: '已参赛，未获得体验资格' },
