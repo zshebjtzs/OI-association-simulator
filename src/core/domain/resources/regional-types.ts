@@ -63,6 +63,7 @@ export const createInitialRegionalNetworkState = (): RegionalNetworkState => ({
 });
 
 export const getRegionalContestStage = (definitionId: string): RegionalContestStage | null => {
+  if (typeof definitionId !== 'string') return null;
   if (definitionId === 'noip') return 'noip';
   if (definitionId.startsWith('provincial-selection-')) return 'provincial-selection';
   if (definitionId === 'csp-j-preliminary' || definitionId === 'csp-s-preliminary') return 'csp-preliminary';
