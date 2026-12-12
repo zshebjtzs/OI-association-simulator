@@ -1,7 +1,7 @@
 import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
 import type { ContestSiteAssignment, ExamSite, ExamSiteRole, RegionalContestStage } from './regional-types';
-import { getRegionalContestStage } from './regional-types';
+import { getRegionalContestStage, REGIONAL_CONTEST_STAGES } from './regional-types';
 
 export type RegionalError =
   | { readonly code: 'invalid-input'; readonly message: string }
@@ -43,6 +43,7 @@ export const updateProvincialOrganization = (
   if (!safeName(input.provinceId) || !safeName(input.name) || !safeName(input.commissionerName) || !['active', 'inactive'].includes(input.status) || !iso(occurredAt)) return err({ code: 'invalid-input', message: '省级组织更新参数无效。' });
   const province = state.resources.regional.provinces.find((item) => item.id === input.provinceId);
   if (!province) return err({ code: 'province-not-found', message: '省级组织不存在。' });
+  if (Date.parse(occurredAt) < Date.parse(province.createdAt)) return err({ code: 'invalid-input', message: '省级组织更新时间不能早于创建时间。' });
   if (state.resources.regional.contestAssignments.some((assignment) => assignment.provinceId === province.id && state.contests.instances.some((contest) => contest.id === assignment.contestInstanceId && contest.status === 'planned'))) return err({ code: 'province-has-sites', message: '该省仍有未执行赛事分配，不能修改省级组织信息。' });
   if (input.status === 'inactive' && state.resources.regional.examSites.some((site) => site.provinceId === province.id && site.status === 'active')) return err({ code: 'province-has-sites', message: '请先停用该省所有启用考点，再停用省级组织。' });
   const updated = { ...province, name: input.name.trim(), commissionerName: input.commissionerName.trim(), appointedAt: input.commissionerName.trim() === province.commissionerName ? province.appointedAt : occurredAt, status: input.status };
@@ -56,13 +57,14 @@ export const createExamSite = (
 ): Result<GameState, RegionalError> => {
   if (state.timeline.phase !== 'free') return err({ code: 'invalid-input', message: '考点只能在自由经营阶段创建。' });
   if (!safeName(input.id) || !safeName(input.provinceId) || !safeName(input.cityId) || !safeName(input.cityName) || !safeName(input.hostSchoolName) ||
-      !Array.isArray(input.supportedStages) || input.supportedStages.length === 0 ||
+      !Array.isArray(input.supportedStages) || input.supportedStages.length === 0 || input.supportedStages.some((stage) => !REGIONAL_CONTEST_STAGES.includes(stage)) ||
       !Number.isSafeInteger(input.operationalCapacity) || input.operationalCapacity <= 0 ||
       !validReliability(input.networkReliability) || !validReliability(input.equipmentReliability) || !iso(occurredAt)) return err({ code: 'invalid-input', message: '考点资料无效；容量须为正整数，可靠性为 0—100。' });
   if (state.resources.regional.examSites.some((item) => item.id === input.id.trim())) return err({ code: 'duplicate-id', message: '考点 ID 已存在。' });
   const province = state.resources.regional.provinces.find((item) => item.id === input.provinceId);
   if (!province) return err({ code: 'province-not-found', message: '所属省级组织不存在。' });
   if (province.status !== 'active') return err({ code: 'province-inactive', message: '所属省级组织已停用。' });
+  if (Date.parse(occurredAt) < Date.parse(province.createdAt)) return err({ code: 'invalid-input', message: '考点创建时间不能早于省级组织创建时间。' });
   const site: ExamSite = { id: input.id.trim(), provinceId: province.id, cityId: input.cityId.trim(), cityName: input.cityName.trim(), hostSchoolName: input.hostSchoolName.trim(), supportedStages: [...new Set(input.supportedStages)], operationalCapacity: input.operationalCapacity, networkReliability: input.networkReliability, equipmentReliability: input.equipmentReliability, status: 'active', createdAt: occurredAt, updatedAt: occurredAt };
   return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: { ...state.resources.regional, examSites: [...state.resources.regional.examSites, site] } } });
 };
@@ -78,6 +80,7 @@ export const updateExamSite = (
       !['active', 'suspended'].includes(input.status) || !iso(occurredAt)) return err({ code: 'invalid-input', message: '考点更新参数无效。' });
   const site = state.resources.regional.examSites.find((item) => item.id === input.siteId);
   if (!site) return err({ code: 'site-not-found', message: '考点不存在。' });
+  if (Date.parse(occurredAt) < Date.parse(site.updatedAt)) return err({ code: 'invalid-input', message: '考点更新时间不能早于最近一次维护时间。' });
   const planned = state.resources.regional.contestAssignments.some((assignment) =>
     assignment.examSiteId === site.id && state.contests.instances.some((contest) => contest.id === assignment.contestInstanceId && contest.status === 'planned'));
   if (planned) return err({ code: 'site-has-planned-assignments', message: '考点仍承担未执行赛事，不能修改容量或状态；请先调整赛事分配。' });
