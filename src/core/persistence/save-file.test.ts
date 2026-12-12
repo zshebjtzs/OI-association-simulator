@@ -159,11 +159,20 @@ describe('versioned save file', () => {
   it('migrates version twenty-six saves with an empty regional network and no invented sites', () => {
     const state = createState();
     const { regional, ...legacyResources } = state.resources;
+    const { provincialRegistrations, ...legacyParticipantState } = state.participants;
     void regional;
+    void provincialRegistrations;
+    const legacyParticipants = {
+      ...legacyParticipantState,
+      participants: legacyParticipantState.participants.map(({ provinceId, ...participant }) => {
+        void provinceId;
+        return participant;
+      }),
+    };
     const legacySave = {
       schemaVersion: 26,
       savedAt: '2026-12-12T11:00:00.000Z',
-      gameState: { ...state, resources: legacyResources },
+      gameState: { ...state, resources: legacyResources, participants: legacyParticipants },
     };
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     expect(migrated.ok).toBe(true);
@@ -255,11 +264,13 @@ describe('versioned save file', () => {
 
   it('migrates version twenty-five results without inferring a historical contest instance', () => {
     const base = createState();
+    const { provincialRegistrations, ...legacyParticipantBase } = base.participants;
+    void provincialRegistrations;
     const state = {
       ...base,
       resources: legacyResourcesOf(base),
       participants: {
-        ...base.participants,
+        ...legacyParticipantBase,
         participants: [{
           id: 'legacy-p', name: '历史选手', schoolStage: 'junior-high',
           registeredAt: '2027-07-01T00:00:00.000Z',
