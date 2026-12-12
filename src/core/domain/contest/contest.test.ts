@@ -770,6 +770,7 @@ describe('contest lifecycle', () => {
     void participants;
     void nationalTeam;
     void nationalTeam;
+    void nationalTeam;
     const legacyState = {
       ...legacyGameState,
       organization: { personnel: executed.organization.personnel },
@@ -1134,6 +1135,7 @@ describe('contest lifecycle', () => {
     void tutorial;
     void participants;
     void nationalTeam;
+    void nationalTeam;
     const legacySave = {
       schemaVersion: 12,
       savedAt: '2026-12-06T01:04:00.000Z',
@@ -1170,6 +1172,7 @@ describe('contest lifecycle', () => {
     void resources;
     void tutorial;
     void participants;
+    void nationalTeam;
     void nationalTeam;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = stateWithoutResources.organization;
     void personnelServiceProfiles;
@@ -1228,6 +1231,7 @@ describe('contest lifecycle', () => {
     const { tutorial, participants, nationalTeam, ...executedWithoutTutorial } = executed;
     void tutorial;
     void participants;
+    void nationalTeam;
     void nationalTeam;
     const legacyState = {
       ...executedWithoutTutorial,
@@ -1320,6 +1324,7 @@ describe('contest lifecycle', () => {
     const { tutorial, participants, nationalTeam, ...scheduledWithoutTutorial } = scheduled;
     void tutorial;
     void participants;
+    void nationalTeam;
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 17,
       savedAt: '2026-12-06T01:08:00.000Z',
@@ -1358,6 +1363,7 @@ describe('contest lifecycle', () => {
     const { tutorial, participants, nationalTeam, ...executedWithoutTutorial } = executed;
     void tutorial;
     void participants;
+    void nationalTeam;
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 18,
       savedAt: '2026-12-06T01:08:00.000Z',
