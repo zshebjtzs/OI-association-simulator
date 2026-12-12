@@ -36,4 +36,4 @@ SaveFile v27 adds resources.regional with empty provinces, examSites, and contes
 
 ## Explicitly deferred
 
-Real geographic datasets, map/GIS support, automatic geographic clustering, site optimization, real-world operational costs, procurement, staffing ratios, and region-specific quotas/rankings are not implemented.
+Real geographic datasets, map/GIS support, automatic geographic clustering and site optimization are not implemented. Venue condition, proctor quantity/quality, site experience growth, formal cooperation relationship management, real-world operational costs/procurement, and region-specific quotas/rankings remain future work. The current reliability values are manually maintained evidence fields, not calibrated outcome formulas.
