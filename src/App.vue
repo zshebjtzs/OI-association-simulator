@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
+import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { createStarterGame, STARTER_INITIAL_FUNDS, STARTER_PERSONNEL, STARTER_PROBLEM_SETTING_RULES } from './core/application/scenarios/starter-game';
 import { executeContestCommand } from './core/application/commands/contest-command';
 import { executeContestFinancialSettlementCommand } from './core/application/commands/contest-finance-command';
@@ -179,6 +179,11 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
     { value: 'participated', label: '已参赛，未晋级' },
   ];
 });
+watch(participantResultOptions, (options) => {
+  if (options.length > 0 && !options.some((option) => option.value === selectedResultOutcome.value)) {
+    selectedResultOutcome.value = options[0]?.value ?? 'participated';
+  }
+}, { immediate: true });
 const onboardingStep = computed(() => {
   const tutorial = game.value?.tutorial;
   if (tutorial?.onboardingStatus !== 'in-progress') return null;
