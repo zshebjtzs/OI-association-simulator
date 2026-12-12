@@ -222,7 +222,7 @@ function toggleSite(siteIdValue: string): void {
       <div class="panel-heading"><div><span class="eyebrow">PROVINCIAL NETWORK</span><h2>省级组织与考点档案</h2></div><span class="index">{{ game.resources.regional.provinces.length }} 个省级单位</span></div>
       <div v-if="game.resources.regional.provinces.length" class="province-list">
         <section v-for="province in game.resources.regional.provinces" :key="province.id" class="province">
-          <div class="province-head"><div><strong>{{ province.name }}</strong><small>{{ province.id }} · 省特派员：{{ province.commissionerName }}</small></div><span :class="['status', province.status]">{{ province.status === 'active' ? '运行中' : '已停用' }}</span></div>
+          <div class="province-head"><div><strong>{{ province.name }}</strong><small>{{ province.id }} · 省特派员：{{ province.commissionerName }}</small><small>已承办 {{ province.experience.hostedContests }} 场 · 完成 {{ province.experience.successfulContests }} 场 · 降级 {{ province.experience.degradedContests }} 场 · 多考点协调 {{ province.experience.multiSiteCoordination }} 次 · 有人员排班 {{ province.experience.staffedContests }} 场</small></div><span :class="['status', province.status]">{{ province.status === 'active' ? '运行中' : '已停用' }}</span></div>
           <div class="province-edit">
             <label>省级组织名称<input v-model="getProvinceDraft(province).name" /></label>
             <label>省特派员<input v-model="getProvinceDraft(province).commissionerName" /></label>
@@ -275,6 +275,16 @@ function toggleSite(siteIdValue: string): void {
         </div>
       </div>
       <p v-else class="empty">赛事创建后，在这里为对应赛季实例分配一个或多个考点。CSP-J/S 两组可共享考点档案，但容量分配彼此独立。</p>
+    </article>
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">REGIONAL OPERATION LOG</span><h2>近期运营与合作记录</h2></div><span class="index">{{ networkOverview.operationHistory.length }} 条记录</span></div>
+      <div v-if="networkOverview.operationHistory.length" class="assignment-list">
+        <div v-for="record in networkOverview.operationHistory" :key="record.id" class="assignment-row">
+          <div><strong>{{ game.resources.regional.examSites.find((site) => site.id === record.siteId)?.hostSchoolName ?? record.siteId }} · {{ record.kind === 'operations-updated' ? '运营状态更新' : record.kind === 'partnership-started' ? '建立合作' : record.kind === 'partnership-paused' ? '暂停合作' : '恢复合作' }}</strong><small>{{ record.occurredAt }} · 可用机位 {{ record.availableCapacity }} · {{ record.note || '无备注' }}</small></div>
+          <span class="status locked">{{ record.previousCondition ?? '—' }} → {{ record.nextCondition ?? '—' }}</span>
+        </div>
+      </div>
+      <p v-else class="empty">尚无运营或合作变更记录。首次评估、维护和合作变更会从发生时开始留档。</p>
     </article>
     <p class="footnote">申报机位与当前可用机位分别管理。运营状态、考务保障和正式合作关系会在赛事分配时冻结快照；未建立合作或未评估保障不会被伪装成既有能力。省级经验仅统计真实完成的赛事、跨考点协调和人员排班记录，不折算为单一等级。</p>
   </section>
