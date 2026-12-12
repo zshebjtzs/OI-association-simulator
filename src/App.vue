@@ -879,7 +879,7 @@ onMounted(async () => {
             <article class="panel">
               <div class="panel-heading"><div><span class="eyebrow">RESULT HISTORY</span><h2>赛事结果记录</h2></div><span class="panel-index">{{ game.participants.results.length }} 条</span></div>
               <div v-if="game.participants.results.length" class="participant-result-list">
-                <div v-for="result in [...game.participants.results].reverse()" :key="result.id" class="participant-result-row"><strong>{{ game.participants.participants.find((person) => person.id === result.participantId)?.name ?? result.participantId }}</strong><span>{{ eligibilityTargetLabel(result.competitionStage) }}</span><span>{{ result.participationType === 'formal' ? '正式参赛' : '体验参赛' }}</span><small>{{ resultOutcomeLabel(result.outcome) }} · {{ result.seasonStartYear }}—{{ result.seasonStartYear + 1 }}</small></div>
+                <div v-for="result in [...game.participants.results].reverse()" :key="result.id" class="participant-result-row"><strong>{{ game.participants.participants.find((person) => person.id === result.participantId)?.name ?? result.participantId }}</strong><span>{{ eligibilityTargetLabel(result.competitionStage) }}</span><span>{{ participantStageLabel(result.schoolStageAtTime) }} · {{ result.participationType === 'formal' ? '正式参赛' : '体验参赛' }}</span><small>{{ resultOutcomeLabel(result.outcome) }} · {{ result.seasonStartYear }}—{{ result.seasonStartYear + 1 }}</small></div>
               </div>
               <div v-else class="empty-state">赛事组织确认的结果会保存在这里，作为后续资格判定依据。</div>
             </article>
