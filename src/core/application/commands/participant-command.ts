@@ -53,9 +53,10 @@ export const executeParticipantCommand = (
     }, command.occurredAt);
   }
   if (command.type === 'participant.record-result') {
-    if (Object.keys(command).length !== 6 ||
+    if ((Object.keys(command).length !== 6 && Object.keys(command).length !== 7) ||
         typeof command.id !== 'string' || typeof command.participantId !== 'string' ||
         typeof command.competitionStage !== 'string' || typeof command.outcome !== 'string' ||
+        (command.contestInstanceId !== undefined && typeof command.contestInstanceId !== 'string') ||
         typeof command.occurredAt !== 'string') {
       return err({ code: 'invalid-command', message: 'participant.record-result requires id, participantId, competitionStage, outcome, and occurredAt.' });
     }
@@ -64,6 +65,7 @@ export const executeParticipantCommand = (
       participantId: command.participantId,
       competitionStage: command.competitionStage as never,
       outcome: command.outcome as never,
+      ...(typeof command.contestInstanceId === 'string' ? { contestInstanceId: command.contestInstanceId } : {}),
     }, command.occurredAt);
   }
   return err({ code: 'invalid-command', message: `Unknown participant command: ${String(command.type)}` });
