@@ -684,6 +684,14 @@ function correctDiscoveredDefects(projectId = currentProject.value?.id): void {
   }
   commit(next, `已完成 ${discovered.length} 项缺陷修正。`);
 }
+function verifySelectedCspProject(shouldVerify: boolean): void {
+  const project = selectedCspContestProject.value;
+  if (project) verifyProject(shouldVerify, project.id);
+}
+function correctSelectedCspProject(): void {
+  const project = selectedCspContestProject.value;
+  if (project) correctDiscoveredDefects(project.id);
+}
 function advanceMonth(): void {
   if (!game.value || !canAdvanceMonth.value) {
     showMessage('请先完成本月赛事所需的验题与缺陷修正，再推进时间。', true);
@@ -1215,7 +1223,7 @@ onMounted(async () => {
               <div class="project-meta"><span>团队：{{ selectedCspContestProject.teamMemberIds.length }} 人</span><span>计划完成：{{ selectedCspContestProject.dueAt ? formatMonth(selectedCspContestProject.dueAt) : '尚未开始' }}</span><span>赛事：{{ selectedCspContestDefinition?.name }}</span></div>
               <div v-if="selectedCspContestProject.status === 'awaiting-verification'" class="action-callout">
                 <div><strong>命题结果已生成，需要质量控制决策。</strong><p>验题可以发现潜在缺陷；跳过验题会保留未处理风险。</p></div>
-                <div class="action-buttons"><button class="button button-primary" @click="() => verifyProject(true, selectedCspContestProject.id)">执行验题</button><button class="button button-secondary" @click="() => verifyProject(false, selectedCspContestProject.id)">跳过验题</button></div>
+                <div class="action-buttons"><button class="button button-primary" @click="() => verifySelectedCspProject(true)">执行验题</button><button class="button button-secondary" @click="() => verifySelectedCspProject(false)">跳过验题</button></div>
               </div>
               <div v-if="selectedCspContestProject.result" class="result-grid">
                 <div class="result-stat"><span>命题质量</span><strong>{{ selectedCspContestProject.result.qualityScore }}<small>/100</small></strong></div>
@@ -1225,7 +1233,7 @@ onMounted(async () => {
               </div>
               <div v-if="selectedCspContestProject.status === 'awaiting-corrections'" class="action-callout">
                 <div><strong>验题发现 {{ selectedCspContestProject.result?.defects.filter((defect) => defect.status === 'discovered').length }} 项缺陷。</strong><p>完成修正后，赛事才能进入执行阶段。</p></div>
-                <button class="button button-primary" @click="() => correctDiscoveredDefects(selectedCspContestProject.id)">修正已发现缺陷</button>
+                <button class="button button-primary" @click="correctSelectedCspProject">修正已发现缺陷</button>
               </div>
               <div v-if="selectedCspContestProject.status === 'ready'" class="success-line"><span>✓</span> 命题已就绪，赛事计划于 {{ selectedCspContest ? formatMonth(selectedCspContest.scheduledAt) : '预定月份' }} 执行。</div>
             </article>
@@ -1269,7 +1277,7 @@ onMounted(async () => {
               </div>
               <div v-if="currentProject.status === 'awaiting-corrections'" class="action-callout">
                 <div><strong>验题发现 {{ currentProject.result?.defects.filter((d) => d.status === 'discovered').length }} 项缺陷。</strong><p>完成修正后，命题项目才能进入正式赛事。</p></div>
-                <button class="button button-primary" @click="correctDiscoveredDefects">修正已发现缺陷</button>
+                <button class="button button-primary" @click="() => correctDiscoveredDefects()">修正已发现缺陷</button>
               </div>
               <div v-if="currentProject.result?.defects.length" class="defect-list">
                 <div v-for="defect in currentProject.result.defects" :key="defect.id"><span>{{ defect.type }}</span><strong>{{ defect.severity }}</strong><small>{{ defect.status }}</small></div>
