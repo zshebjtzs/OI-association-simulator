@@ -69,7 +69,6 @@ const record = (
     ? (state.time.month < month ? state.time.year : state.time.year + 1)
     : (state.time.month >= 9 ? state.time.year : state.time.year - 1);
   const year = competitionStage === 'provincial-selection' ? seasonStartYear + 1 : seasonStartYear;
-  const timestamp = `${year}-${String(month).padStart(2, '0')}-01T00:00:00.000Z`;
   let ready = state;
   let contestInstanceId: string | undefined;
   if (isCsp) {
