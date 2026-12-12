@@ -4,6 +4,7 @@ import { createStarterGame, STARTER_INITIAL_FUNDS, STARTER_PERSONNEL, STARTER_PR
 import { executeContestCommand } from './core/application/commands/contest-command';
 import { executeContestFinancialSettlementCommand } from './core/application/commands/contest-finance-command';
 import { executePersonnelCommand } from './core/application/commands/personnel-command';
+import { executeParticipantCommand } from './core/application/commands/participant-command';
 import { executeProblemSettingCommand } from './core/application/commands/problem-setting-command';
 import { executeResourceCommand } from './core/application/commands/resource-command';
 import { executeTimeCommand } from './core/application/commands/time-command';
@@ -15,6 +16,9 @@ import { getEventCenterSnapshot } from './core/application/queries/event-query';
 import { getEventCategoryLabel, isBlockingEventPending } from './core/domain/event/engine';
 import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from './core/application/queries/contest-query';
 import { getCurrentPlayerGuidance } from './core/application/queries/player-guidance';
+import { getParticipantOverview } from './core/application/queries/participant-query';
+import { getParticipantEligibility } from './core/domain/participants/eligibility';
+import type { CompetitionStage, CompetitionResultOutcome, EligibilityTarget } from './core/domain/participants/types';
 import { getSeasonCalendar, type ContestSimulationStatus, type SeasonCalendarPeriod } from './core/application/queries/season-calendar-query';
 import { completeOnboardingStep, dismissOnboarding, startOnboarding } from './core/domain/tutorial/commands';
 import type { GameState } from './core/domain/game-state';
@@ -26,7 +30,7 @@ import { createSaveFile } from './core/persistence/save-file';
 import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
 import HelpCenter from './components/HelpCenter.vue';
 
-type Section = 'overview' | 'calendar' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
+type Section = 'overview' | 'calendar' | 'participants' | 'contests' | 'people' | 'finance' | 'events' | 'archive';
 const SAVE_SLOT = 'autosave';
 const repository = new LocalStorageSaveRepository(window.localStorage);
 const game = shallowRef<GameState | null>(null);
@@ -49,6 +53,11 @@ const revenueInput = ref(0);
 const selectedReportId = ref('');
 const personnelCapacityDraft = reactive<Record<string, number>>({});
 const maintenanceDraft = reactive<Record<string, number>>({});
+const participantName = ref('');
+const participantSchoolStage = ref<'junior-high' | 'senior-high'>('junior-high');
+const selectedParticipantId = ref('');
+const selectedCompetitionStage = ref<CompetitionStage>('csp-s-preliminary');
+const selectedResultOutcome = ref<CompetitionResultOutcome>('formal-qualification');
 
 const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
   { value: 'event-coordinator', label: '赛事协调' },
@@ -59,6 +68,7 @@ const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
 const sections: readonly { id: Section; label: string; en: string }[] = [
   { id: 'overview', label: '经营总览', en: 'OVERVIEW' },
   { id: 'calendar', label: '赛季日历', en: 'SEASON CALENDAR' },
+  { id: 'participants', label: '选手与资格', en: 'PARTICIPANTS' },
   { id: 'contests', label: '赛事管理', en: 'COMPETITIONS' },
   { id: 'people', label: '人员与资源', en: 'ORGANIZATION' },
   { id: 'finance', label: '财务经营', en: 'FINANCE' },
@@ -142,6 +152,33 @@ const currentFeedback = computed(() => game.value && currentReport.value
   : null);
 const playerGuidance = computed(() => game.value ? getCurrentPlayerGuidance(game.value) : null);
 const seasonCalendar = computed(() => game.value ? getSeasonCalendar(game.value) : null);
+const participantOverview = computed(() => game.value ? getParticipantOverview(game.value) : []);
+const selectedParticipant = computed(() => game.value?.participants.participants.find((item) => item.id === selectedParticipantId.value) ?? null);
+const selectedParticipantEligibility = computed(() => game.value && selectedParticipant.value
+  ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCompetitionStage.value)
+  : null);
+const participantResultOptions = computed<readonly { value: CompetitionResultOutcome; label: string }[]>(() => {
+  const participant = selectedParticipant.value;
+  const eligibility = selectedParticipantEligibility.value;
+  if (!participant || !eligibility || eligibility.status === 'ineligible') return [];
+  if (eligibility.status === 'experience') return [
+    { value: 'strong-performance', label: '组织认定：表现较好' },
+    { value: 'participated', label: '已参赛，未达到后续条件' },
+  ];
+  if (selectedCompetitionStage.value === 'csp-s-semifinal' && participant.schoolStage === 'junior-high') return [
+    { value: 'first-prize', label: '一等奖' },
+    { value: 'participated', label: '已参赛，未获得体验资格' },
+  ];
+  if (selectedCompetitionStage.value === 'noip' || selectedCompetitionStage.value === 'provincial-selection') return [
+    { value: 'formal-qualification', label: '正式晋级' },
+    { value: 'strong-performance', label: '组织认定：表现较好' },
+    { value: 'participated', label: '已参赛，未晋级' },
+  ];
+  return [
+    { value: 'formal-qualification', label: '正式晋级' },
+    { value: 'participated', label: '已参赛，未晋级' },
+  ];
+});
 const onboardingStep = computed(() => {
   const tutorial = game.value?.tutorial;
   if (tutorial?.onboardingStatus !== 'in-progress') return null;
@@ -513,6 +550,50 @@ function togglePersonnelRole(personnelId: string, role: ContestPersonnelRole, en
   });
   applyResult(result, '人员岗位资格已更新。');
 }
+function registerCompetitionParticipant(): void {
+  if (!game.value) return;
+  const id = `participant-${crypto.randomUUID()}`;
+  const result = executeParticipantCommand(game.value, {
+    type: 'participant.register', id, name: participantName.value,
+    schoolStage: participantSchoolStage.value, occurredAt: now(),
+  });
+  if (applyResult(result, '选手档案已建立。')) {
+    participantName.value = '';
+    selectedParticipantId.value = id;
+  }
+}
+function recordParticipantCompetitionResult(): void {
+  if (!game.value || !selectedParticipant.value || !selectedParticipantEligibility.value ||
+      selectedParticipantEligibility.value.status === 'ineligible') return;
+  const result = executeParticipantCommand(game.value, {
+    type: 'participant.record-result',
+    id: `participant-result-${crypto.randomUUID()}`,
+    participantId: selectedParticipant.value.id,
+    competitionStage: selectedCompetitionStage.value,
+    outcome: selectedResultOutcome.value,
+    occurredAt: now(),
+  });
+  applyResult(result, '赛事结果已记录，相关资格已重新计算。');
+}
+function participantStageLabel(stage: 'junior-high' | 'senior-high'): string {
+  return stage === 'junior-high' ? '初中' : '高中';
+}
+function eligibilityTargetLabel(target: EligibilityTarget): string {
+  const labels: Record<EligibilityTarget, string> = {
+    'csp-j-preliminary': 'CSP-J 初赛',
+    'csp-j-semifinal': 'CSP-J 复赛',
+    'csp-s-preliminary': 'CSP-S 初赛',
+    'csp-s-semifinal': 'CSP-S 复赛',
+    noip: 'NOIP',
+    'provincial-selection': '省选',
+    'noi-summer-camp': 'NOI 夏令营',
+    noi: 'NOI 正式参赛',
+  };
+  return labels[target];
+}
+function eligibilityStatusLabel(status: 'formal' | 'experience' | 'ineligible'): string {
+  return status === 'formal' ? '正式资格' : status === 'experience' ? '体验资格' : '暂不具备';
+}
 function saveMaintenanceRate(poolId: string): void {
   if (!game.value) return;
   const result = executeResourceCommand(game.value, {
@@ -748,6 +829,49 @@ onMounted(async () => {
             <p class="calendar-footnote">说明：CSP-J/S、WC、国家队体系、省选、NOI 和 IOI 当前作为赛历参考展示，不代表其选手资格、考点组织或完整赛事模拟已经实现。</p>
           </section>
 
+          <section v-else-if="section === 'participants'" class="view">
+            <div class="view-heading"><div><div class="eyebrow">PARTICIPANT REGISTRY & ELIGIBILITY</div><h1>选手与参赛资格</h1><p>维护选手学段与赛事结果事实，系统据此判定正式资格和体验资格。</p></div><span class="view-tag">SEASON {{ seasonId }}</span></div>
+            <div class="dashboard-grid participant-workspace-grid">
+              <article class="panel">
+                <div class="panel-heading"><div><span class="eyebrow">NEW PARTICIPANT</span><h2>建立选手档案</h2></div><span class="panel-index">01</span></div>
+                <div class="form-field"><label for="participant-name">选手姓名</label><input id="participant-name" v-model="participantName" type="text" maxlength="40" placeholder="输入选手姓名" /></div>
+                <div class="form-field"><label for="participant-stage">当前学段</label><select id="participant-stage" v-model="participantSchoolStage"><option value="junior-high">初中</option><option value="senior-high">高中</option></select></div>
+                <div class="plan-footer"><span>档案仅记录身份与学段，不模拟选手能力。</span><button class="button button-primary" :disabled="!participantName.trim()" @click="registerCompetitionParticipant">建立档案 <span>→</span></button></div>
+              </article>
+              <article class="panel">
+                <div class="panel-heading"><div><span class="eyebrow">RESULT REGISTRATION</span><h2>记录赛事结果</h2></div><span class="panel-index">02</span></div>
+                <div class="form-field"><label for="result-participant">选手</label><select id="result-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
+                <div class="form-field"><label for="result-stage">赛事节点</label><select id="result-stage" v-model="selectedCompetitionStage"><option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option><option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option><option value="noip">NOIP</option><option value="provincial-selection">省选</option></select></div>
+                <div v-if="selectedParticipantEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedParticipantEligibility.status) }}</strong><span>{{ selectedParticipantEligibility.reason }}</span></div>
+                <div v-if="participantResultOptions.length" class="form-field"><label for="result-outcome">赛事组织确认的结果</label><select id="result-outcome" v-model="selectedResultOutcome"><option v-for="option in participantResultOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></div>
+                <div class="plan-footer"><span>仅在赛事月份到达且资格成立后可记录。</span><button class="button button-primary" :disabled="!participantResultOptions.length" @click="recordParticipantCompetitionResult">保存赛事结果</button></div>
+              </article>
+            </div>
+            <article class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">CURRENT SEASON ELIGIBILITY</span><h2>本赛季选手资格</h2></div><span class="panel-index">{{ game.participants.participants.length }} 人</span></div>
+              <div v-if="participantOverview.length" class="participant-list">
+                <article v-for="person in participantOverview" :key="person.participantId" class="participant-card">
+                  <div class="participant-card-heading"><div><strong>{{ person.name }}</strong><span>{{ participantStageLabel(person.schoolStage) }}阶段</span></div><button class="text-button" @click="selectedParticipantId = person.participantId">记录结果</button></div>
+                  <div class="participant-eligibility-list">
+                    <div v-for="eligibility in person.currentSeasonEligibility.filter((item) => item.status !== 'ineligible')" :key="eligibility.target" :class="['participant-eligibility-row', eligibility.status]">
+                      <strong>{{ eligibilityTargetLabel(eligibility.target) }}</strong><span>{{ eligibilityStatusLabel(eligibility.status) }}</span><small>{{ eligibility.reason }}</small>
+                    </div>
+                    <p v-if="!person.currentSeasonEligibility.some((item) => item.status !== 'ineligible')" class="empty-state">当前尚未取得后续赛事资格。</p>
+                  </div>
+                </article>
+              </div>
+              <div v-else class="empty-state">尚未建立选手档案。建立档案后，系统会根据学段和本赛季赛事结果展示可参加的赛事。</div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">RESULT HISTORY</span><h2>赛事结果记录</h2></div><span class="panel-index">{{ game.participants.results.length }} 条</span></div>
+              <div v-if="game.participants.results.length" class="participant-result-list">
+                <div v-for="result in [...game.participants.results].reverse()" :key="result.id" class="participant-result-row"><strong>{{ game.participants.participants.find((person) => person.id === result.participantId)?.name ?? result.participantId }}</strong><span>{{ eligibilityTargetLabel(result.competitionStage) }}</span><span>{{ result.participationType === 'formal' ? '正式参赛' : '体验参赛' }}</span><small>{{ result.outcome }} · {{ result.seasonStartYear }}—{{ result.seasonStartYear + 1 }}</small></div>
+              </div>
+              <div v-else class="empty-state">赛事组织确认的结果会保存在这里，作为后续资格判定依据。</div>
+            </article>
+            <p class="calendar-footnote">资格规则说明：CSP-J 与 CSP-S 独立；CSP-J 复赛后不连接 NOIP。初中生 CSP-S 复赛一等奖可获 NOIP 体验资格，后续体验资格仍需独立结果认定。当前“正式晋级”“表现较好”是赛事结果标记，不代表系统已实现分数线、排名或名额竞争。</p>
+          </section>
+
           <section v-else-if="section === 'contests'" class="view">
             <div class="view-heading"><div><div class="eyebrow">COMPETITION MANAGEMENT</div><h1>赛事管理</h1><p>管理具体赛事的命题、资源、人员安排和赛后结果。</p></div><span class="view-tag">OI SEASON {{ seasonId }}</span></div>
             <article v-if="canStartNoip" class="panel plan-panel">
@@ -922,7 +1046,7 @@ onMounted(async () => {
             <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="navigateToSection('contests')">前往赛事管理 →</button></div>
           </section>
 
-          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V22</span></footer>
+          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V23</span></footer>
         </section>
       </div>
       <HelpCenter v-if="showHelpCenter" @close="showHelpCenter = false" @navigate="navigateToSection" />
