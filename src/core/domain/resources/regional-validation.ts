@@ -94,7 +94,6 @@ export const isValidRegionalNetworkState = (value: unknown, contests: ContestSta
       const primaryCount = related.filter((item) => item.provinceId === provinceId && item.role === 'primary').length;
       if (primaryCount !== 1) return false;
     }
-    if (contest.status !== 'planned' && contest.status !== 'not-held' && related.length === 0) return false;
   }
   return true;
 };
