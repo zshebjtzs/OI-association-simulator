@@ -55,7 +55,7 @@ export const createNationalTeamCycle = (
       state.time.year * 12 + state.time.month >= (noi.seasonStartYear + 2) * 12 + 1) {
     return err({ code: 'noi-not-ready', message: 'NOI 正式赛缺少匹配的赛后报告。' });
   }
-  if (state.nationalTeam.cycles.some((item) => item.seasonStartYear === noi.seasonStartYear || item.id === input.id.trim())) {
+  if (state.nationalTeam.cycles.some((item) => item.seasonStartYear === noi.seasonStartYear + 1 || item.id === input.id.trim())) {
     return err({ code: 'cycle-exists', message: '该 OI 赛季已建立国家队培养周期，或周期 ID 已使用。' });
   }
   return ok({
