@@ -16,7 +16,7 @@ describe('participant overview query', () => {
     if (!created.ok) throw new Error(created.error.message);
     const registered = registerParticipant(created.value, {
       id: 'junior-1', name: '初中选手', schoolStage: 'junior-high',
-    }, '2027-09-01T00:00:00.000Z');
+    }, '2027-07-01T00:00:00.000Z');
     if (!registered.ok) throw new Error(registered.error.message);
     const definition = cspContestDefinitions.find((item) => item.id === 'csp-s-preliminary');
     if (!definition) throw new Error('CSP definition missing');
