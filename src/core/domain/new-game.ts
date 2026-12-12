@@ -6,6 +6,7 @@ import { createInitialTimeEngineState } from './time/types';
 import { createInitialEventState } from './event/types';
 import { createInitialTutorialState } from './tutorial/types';
 import { createInitialParticipantState } from './participants/types';
+import { createInitialNationalTeamState } from './national-team/types';
 import { createInitialOrganizationState, type PersonnelMember } from './organization/types';
 import { isValidOrganizationState } from './organization/validation';
 import { createInitialCompetitionState } from './competition/problem-setting/types';
@@ -92,5 +93,6 @@ export const createNewGame = (options: NewGameOptions): Result<GameState, NewGam
     events: createInitialEventState(),
     tutorial: createInitialTutorialState(),
     participants: createInitialParticipantState(),
+    nationalTeam: createInitialNationalTeamState(),
   });
 };
