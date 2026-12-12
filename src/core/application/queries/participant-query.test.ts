@@ -50,7 +50,7 @@ describe('participant overview query', () => {
           id: reportId, contestInstanceId: contestId, generatedAt: '2027-09-01T00:00:00.000Z',
         } as never],
       },
-    };
+    } as ReturnType<typeof createState>;
     const preliminary = recordCompetitionResult(completed, {
       id: 'result-1', participantId: 'junior-1',
       competitionStage: 'csp-s-preliminary', outcome: 'formal-qualification',
