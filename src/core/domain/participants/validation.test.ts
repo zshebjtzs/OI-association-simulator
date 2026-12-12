@@ -24,6 +24,20 @@ describe('participant state validation', () => {
     })).toBe(false);
   });
 
+  it('rejects a senior-high participant result recorded in the J group', () => {
+    const participant = {
+      id: 'p1', name: '选手一', schoolStage: 'senior-high',
+      registeredAt: '2027-09-01T00:00:00.000Z',
+    } as const;
+    const result = {
+      id: 'r1', participantId: 'p1', seasonStartYear: 2027,
+      competitionStage: 'csp-j-preliminary', schoolStageAtTime: 'senior-high',
+      participationType: 'formal', outcome: 'participated',
+      recordedAt: '2027-09-15T00:00:00.000Z',
+    } as const;
+    expect(isValidParticipantState({ participants: [participant], results: [result] })).toBe(false);
+  });
+
   it('rejects duplicate result records for the same stage and season', () => {
     const participant = {
       id: 'p1', name: '选手一', schoolStage: 'junior-high',
