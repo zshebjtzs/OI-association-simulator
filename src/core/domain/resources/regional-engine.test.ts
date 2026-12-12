@@ -70,10 +70,10 @@ const withContests = (...instances: ContestInstance[]): GameState => ({
   contests: { instances, reports: [] },
 });
 
-const assign = (state: GameState, contestInstanceId: string, examSiteId = 'site-a', capacity = 100, role: 'primary' | 'additional' = 'primary') =>
+const assign = (state: GameState, contestInstanceId: string, examSiteId = 'site-a', capacity = 100, role: 'primary' | 'additional' = 'primary', expectedParticipants = Math.min(80, capacity)) =>
   executeRegionalCommand(state, {
     type: 'regional.assign-site', assignmentId: `assignment-${contestInstanceId}-${examSiteId}`,
-    contestInstanceId, examSiteId, allocatedCapacity: capacity, role,
+    contestInstanceId, examSiteId, expectedParticipants, allocatedCapacity: capacity, role,
     occurredAt: '2026-12-12T11:02:00.000Z',
   });
 
