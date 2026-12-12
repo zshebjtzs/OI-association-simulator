@@ -101,7 +101,9 @@ describe('getSeasonCalendar', () => {
     expect(result.entries.find((entry) => entry.id === 'provincial-selection')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
     expect(result.entries.find((entry) => entry.id === 'noi')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
     expect(result.entries.find((entry) => entry.id === 'noi-summer-camp')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
-    expect(result.entries.filter((entry) => !['noip', 'noi', 'noi-summer-camp', 'csp-js-preliminary', 'csp-js-semifinal', 'provincial-selection'].includes(entry.id)).every((entry) =>
+    expect(result.entries.find((entry) => entry.id === 'winter-camp')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
+    expect(result.entries.find((entry) => entry.id === 'ioi')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
+    expect(result.entries.filter((entry) => !['noip', 'noi', 'noi-summer-camp', 'winter-camp', 'ioi', 'csp-js-preliminary', 'csp-js-semifinal', 'provincial-selection'].includes(entry.id)).every((entry) =>
       entry.simulationStatus === 'calendar-only' && !entry.isSimulationSupported,
     )).toBe(true);
   });
@@ -134,6 +136,36 @@ describe('getSeasonCalendar', () => {
     expect(preliminary?.simulationInstances.map((item) => item.label)).toEqual([
       'CSP-J 初赛', 'CSP-S 初赛',
     ]);
+  });
+
+
+  it('reflects WC and IOI progress from the next-season national team cycle', () => {
+    const state = createState(2028, 3);
+    const cycle = {
+      id: 'national-team-cycle-2028',
+      seasonStartYear: 2028,
+      noiContestInstanceId: 'noi-2027',
+      noiReportId: 'noi-report-2027',
+      trainingTeam: { members: [], selectedAt: null },
+      winterCamp: { scheduledAt: { year: 2029, month: 1 }, status: 'completed' as const, attendance: [], recordedAt: '2029-01-05T00:00:00.000Z' },
+      training: { participantIds: [], completedAt: null },
+      nationalTeam: { participantIds: [], selectedAt: null },
+      ioi: { scheduledAt: { year: 2029, month: 7 }, status: 'planned' as const, results: [], recordedAt: null },
+    };
+    const result = getSeasonCalendar({
+      ...state,
+      nationalTeam: { cycles: [cycle] },
+    });
+    expect(result.entries.find((entry) => entry.id === 'winter-camp')).toMatchObject({
+      isSimulationSupported: true,
+      simulationStatus: 'completed',
+      simulationInstances: [{ id: cycle.id, status: 'completed' }],
+    });
+    expect(result.entries.find((entry) => entry.id === 'ioi')).toMatchObject({
+      isSimulationSupported: true,
+      simulationStatus: 'planned',
+      simulationInstances: [{ id: cycle.id, status: 'planned' }],
+    });
   });
 
   it('does not mutate game state or RNG', () => {
