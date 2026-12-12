@@ -41,6 +41,7 @@ export interface ContestSiteAssignment {
   readonly cityName: string;
   readonly hostSchoolName: string;
   readonly supportedStage: RegionalContestStage;
+  readonly expectedParticipants: number;
   readonly allocatedCapacity: number;
   readonly siteCapacitySnapshot: number;
   readonly networkReliabilitySnapshot: number;
