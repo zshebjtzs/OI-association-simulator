@@ -50,10 +50,6 @@ const formatTimeRange = (start: GameTime, end: GameTime): string => {
 export const getSeasonCalendar = (state: GameState): SeasonCalendar => {
   const season = getSeasonIdentity(state.time);
   const currentIndex = monthIndex(state.time);
-  const noipInstance = state.contests.instances.find((instance) =>
-    instance.definitionId === 'noip' && instance.seasonStartYear === season.startYear,
-  );
-
   const entries = getCoreOiCalendar(season.startYear).map((entry): SeasonCalendarEntry => {
     const startsAt = { year: entry.year, month: entry.month };
     const endsAt = { year: entry.year, month: entry.endMonth ?? entry.month };
