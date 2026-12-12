@@ -1153,7 +1153,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v20 adds equipment/venue maintenance rates and an empty assessment history without inventing past charges;
  * v21 adds an empty event state without inventing historical notifications or decisions;
  * v22 adds per-save onboarding state and suppresses automatic onboarding for existing saves;
- * v23 adds an empty participant registry without inventing historical identities or results;\n * v24 adds the NOIP instance registration ledger; v25 adds CSP-J/S stage registration and provenance.
+ * v23 adds an empty participant registry without inventing historical identities or results;
+ * v24 adds the NOIP instance registration ledger; v25 adds CSP-J/S stage registration and provenance.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
