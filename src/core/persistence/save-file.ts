@@ -1091,6 +1091,7 @@ const isValidGameStateV23 = (value: unknown): boolean =>
     'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
   ]) &&
   isPlainRecord(value.participants) &&
+  Array.isArray(value.participants.participants) &&
   !Object.hasOwn(value.participants, 'registrations') &&
   !Object.hasOwn(value.participants, 'stageRegistrations') &&
   Array.isArray(value.participants.results) &&
@@ -1126,6 +1127,7 @@ const isValidGameStateV24 = (value: unknown): boolean =>
     'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
   ]) &&
   isPlainRecord(value.participants) &&
+  Array.isArray(value.participants.participants) &&
   hasExactKeys(value.participants, ['participants', 'results', 'registrations']) &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'registrationId')) &&
@@ -1164,6 +1166,7 @@ const isValidGameStateV25 = (value: unknown): boolean =>
     'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
   ]) &&
   isPlainRecord(value.participants) &&
+  Array.isArray(value.participants.participants) &&
   hasExactKeys(value.participants, ['participants', 'results', 'registrations', 'stageRegistrations']) &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'contestInstanceId')) &&
@@ -1201,6 +1204,7 @@ const isValidGameStateV26 = (value: unknown): boolean =>
   ]) &&
   isPlainRecord(value.resources) &&
   hasExactKeys(value.resources, ['personnelSupplyMode', 'pools', 'reservations', 'capacityOverrides', 'maintenanceAssessments']) &&
+  isPlainRecord(value.participants) && Array.isArray(value.participants.participants) &&
   isValidGameState({
     ...value,
     resources: { ...value.resources, regional: createInitialRegionalNetworkState() },
