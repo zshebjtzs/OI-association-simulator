@@ -114,6 +114,7 @@ export interface ContestInstanceInput {
   readonly id: string;
   readonly seasonStartYear: number;
   readonly problemSettingProjectId: string;
+  readonly demandRules?: ContestDemandRules;
 }
 
 export interface ContestInstance {
