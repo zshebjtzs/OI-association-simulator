@@ -844,7 +844,8 @@ const hasConsistentParticipantRegistrations = (gameState: GameState): boolean =>
   gameState.participants.results.every((result) => {
     if (result.contestInstanceId === null) return true;
     const contest = gameState.contests.instances.find((item) => item.id === result.contestInstanceId);
-    if (!contest || contest.definitionId !== result.competitionStage ||
+    if (result.registrationId === null || !result.competitionStage.startsWith('csp-') ||
+        !contest || contest.definitionId !== result.competitionStage ||
         contest.seasonStartYear !== result.seasonStartYear ||
         (contest.status !== 'completed' && contest.status !== 'degraded') ||
         !contest.resultReportId) return false;
