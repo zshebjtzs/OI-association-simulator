@@ -65,12 +65,15 @@ const buildSeasonEntries = (state: GameState, startYear: number, currentIndex: n
       instance.seasonStartYear === startYear &&
       (entry.id === 'noip'
         ? instance.definitionId === 'noip'
-        : (entry.id === 'csp-js-preliminary' || entry.id === 'csp-js-semifinal') &&
-          instance.calendarEntryId === entry.id &&
-          instance.definitionId.startsWith('csp-')),
+        : entry.id === 'provincial-selection'
+          ? instance.definitionId.startsWith('provincial-selection-')
+          : (entry.id === 'csp-js-preliminary' || entry.id === 'csp-js-semifinal') &&
+            instance.calendarEntryId === entry.id &&
+            instance.definitionId.startsWith('csp-')),
     );
     const isSimulationSupported = entry.id === 'noip' ||
-      entry.id === 'csp-js-preliminary' || entry.id === 'csp-js-semifinal';
+      entry.id === 'csp-js-preliminary' || entry.id === 'csp-js-semifinal' ||
+      entry.id === 'provincial-selection';
     const simulationInstances = matchingInstances.map((instance) => ({
       id: instance.id,
       definitionId: instance.definitionId,
@@ -81,6 +84,10 @@ const buildSeasonEntries = (state: GameState, startYear: number, currentIndex: n
     if (isSimulationSupported) {
       if (matchingInstances.length === 0) simulationStatus = 'not-created';
       else if (entry.id === 'noip') simulationStatus = matchingInstances[0]?.status ?? 'not-created';
+      else if (entry.id === 'provincial-selection') {
+        const statuses = matchingInstances.map((instance) => instance.status);
+        simulationStatus = statuses.every((status) => status === statuses[0]) ? (statuses[0] ?? 'not-created') : 'partial';
+      }
       else if (matchingInstances.length === 1) simulationStatus = 'partial';
       else {
         const statuses = matchingInstances.map((instance) => instance.status);
