@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import type { GameState } from '../core/domain/game-state';
 import { executeRegionalCommand } from '../core/application/commands/regional-command';
 import { getContestSitePlan } from '../core/domain/resources/regional-engine';
+import { getRegionalNetworkOverview } from '../core/application/queries/regional-query';
 import type { RegionalContestStage } from '../core/domain/resources/regional-types';
 
 const props = defineProps<{ game: GameState }>();
@@ -40,10 +41,8 @@ const availableSites = computed(() => props.game.resources.regional.examSites.fi
     selectedContest.value?.definitionId.endsWith('preliminary') ? 'csp-preliminary' : 'csp-semifinal',
 )));
 watch(availableSites, (items) => { if (!items.some((item) => item.id === selectedSiteId.value)) selectedSiteId.value = items[0]?.id ?? ''; }, { immediate: true });
-const assignmentRows = computed(() => props.game.resources.regional.contestAssignments.map((assignment) => ({
-  ...assignment,
-  contestName: props.game.contests.instances.find((item) => item.id === assignment.contestInstanceId)?.definitionSnapshot.name ?? assignment.contestInstanceId,
-})));
+const networkOverview = computed(() => getRegionalNetworkOverview(props.game));
+const assignmentRows = computed(() => networkOverview.value.assignments);
 const plan = computed(() => selectedContest.value ? getContestSitePlan(props.game, selectedContest.value.id) : null);
 const formatStage = (stage: RegionalContestStage) => stages.find((item) => item.value === stage)?.label ?? stage;
 
@@ -157,7 +156,7 @@ function toggleSite(siteIdValue: string): void {
     </article>
 
     <article class="panel">
-      <div class="panel-heading"><div><span class="eyebrow">CONTEST SITE ALLOCATION</span><h2>赛事考点分配</h2></div><span class="index">{{ assignmentRows.length }} 条分配</span></div>
+      <div class="panel-heading"><div><span class="eyebrow">CONTEST SITE ALLOCATION</span><h2>赛事考点分配</h2></div><span class="index">{{ assignmentRows.length }} 条分配 · {{ networkOverview.unassignedPlannedContests.length }} 场待完善</span></div>
       <div v-if="plannedContests.length" class="allocation-form">
         <label>待筹备赛事<select v-model="selectedContestId"><option v-for="contest in plannedContests" :key="contest.id" :value="contest.id">{{ contest.definitionSnapshot.name }} · {{ contest.scheduledAt.year }} 年 {{ contest.scheduledAt.month }} 月</option></select></label>
         <div v-if="selectedContest && plan" class="plan-status"><strong>需求容量：{{ plan.requiredCapacity }} 机位</strong><span>已分配：{{ plan.allocatedCapacity }} 机位</span><span>{{ plan.sufficient ? '容量与省级主考点规则已满足' : plan.reasons.join('；') }}</span></div>
