@@ -167,6 +167,13 @@ const currentFeedback = computed(() => game.value && currentReport.value
   : null);
 const playerGuidance = computed(() => game.value ? getCurrentPlayerGuidance(game.value) : null);
 const seasonCalendar = computed(() => game.value ? getSeasonCalendar(game.value) : null);
+const calendarSections = computed(() => {
+  if (!seasonCalendar.value) return [];
+  return [
+    { ...seasonCalendar.value, isNext: false },
+    ...(seasonCalendar.value.nextSeason ? [{ ...seasonCalendar.value.nextSeason, isNext: true }] : []),
+  ];
+});
 const participantOverview = computed(() => game.value ? getParticipantOverview(game.value) : []);
 const noipContests = computed(() => game.value?.contests.instances.filter((contest) => contest.definitionId === 'noip') ?? []);
 const openNoipContests = computed(() => noipContests.value.filter((contest) =>
@@ -1089,18 +1096,21 @@ onMounted(async () => {
               <div class="panel-heading"><div><span class="eyebrow">SEASON STRUCTURE</span><h2>{{ seasonCalendar?.startYear }}.09 — {{ seasonCalendar?.endYear }}.08</h2></div><span class="panel-index">09 → 08</span></div>
               <p>一个 OI 赛季从当年 9 月开始，至次年 8 月结束。日历展示已定义的赛事时间安排；只有已接入实际经营流程的赛事才会显示经营实例状态。</p>
             </article>
-            <div class="season-calendar-list">
-              <article v-for="entry in seasonCalendar?.entries ?? []" :key="entry.id" :class="['panel', 'season-calendar-item', 'period-' + entry.period]">
-                <div class="calendar-date-block"><strong>{{ entry.timeLabel }}</strong><span>{{ calendarPeriodLabel(entry.period) }}</span></div>
-                <div class="calendar-entry-main"><h2>{{ entry.label }}</h2><p v-if="entry.isSimulationSupported">当前版本已接入该日历节点对应赛事的筹备、执行和赛后报告流程。</p><p v-else>这是已定义的赛历安排；当前版本尚未接入该赛事的完整经营模拟。</p></div>
-                <div class="calendar-entry-status">
-                  <span :class="['state-pill', 'calendar-period-pill', 'period-' + entry.period]">{{ calendarPeriodLabel(entry.period) }}</span>
-                  <span :class="['calendar-simulation-status', entry.isSimulationSupported ? 'supported' : 'reference']">{{ calendarSimulationLabel(entry.simulationStatus) }}</span>
-                  <div v-if="entry.simulationInstances.length" class="calendar-instance-list"><span v-for="instance in entry.simulationInstances" :key="instance.id">{{ instance.label }} · {{ calendarSimulationLabel(instance.status) }}</span></div>
-                  <button v-if="entry.isSimulationSupported" class="inline-link" @click="navigateToSection('contests')">进入赛事管理 →</button>
-                </div>
-              </article>
-            </div>
+            <section v-for="calendarSection in calendarSections" :key="calendarSection.seasonId" class="calendar-season-section">
+              <div v-if="calendarSection.isNext" class="calendar-next-season-heading"><span class="eyebrow">UPCOMING SEASON</span><h2>下一赛季预览 · {{ calendarSection.seasonId }}</h2><p>当前处于 9 月前的筹备窗口；下一赛季的 CSP-J/S 与 NOIP 实例可提前建立。</p></div>
+              <div class="season-calendar-list">
+                <article v-for="entry in calendarSection.entries" :key="entry.id" :class="['panel', 'season-calendar-item', 'period-' + entry.period]">
+                  <div class="calendar-date-block"><strong>{{ entry.timeLabel }}</strong><span>{{ calendarPeriodLabel(entry.period) }}</span></div>
+                  <div class="calendar-entry-main"><h2>{{ entry.label }}</h2><p v-if="entry.isSimulationSupported">当前版本已接入该日历节点对应赛事的筹备、执行和赛后报告流程。</p><p v-else>这是已定义的赛历安排；当前版本尚未接入该赛事的完整经营模拟。</p></div>
+                  <div class="calendar-entry-status">
+                    <span :class="['state-pill', 'calendar-period-pill', 'period-' + entry.period]">{{ calendarPeriodLabel(entry.period) }}</span>
+                    <span :class="['calendar-simulation-status', entry.isSimulationSupported ? 'supported' : 'reference']">{{ calendarSimulationLabel(entry.simulationStatus) }}</span>
+                    <div v-if="entry.simulationInstances.length" class="calendar-instance-list"><span v-for="instance in entry.simulationInstances" :key="instance.id">{{ instance.label }} · {{ calendarSimulationLabel(instance.status) }}</span></div>
+                    <button v-if="entry.isSimulationSupported" class="inline-link" @click="navigateToSection('contests')">进入赛事管理 →</button>
+                  </div>
+                </article>
+              </div>
+            </section>
             <p class="calendar-footnote">说明：CSP-J/S 四个阶段已接入独立经营实例，但初赛/复赛的省级组织单位、地市覆盖和考点网络尚未建模；WC、国家队体系、省选、NOI 和 IOI 仍为赛历参考。</p>
           </section>
 
