@@ -59,6 +59,84 @@ describe('getCurrentPlayerGuidance', () => {
     expect(result.priority).toBe('urgent');
   });
 
+  it('guides a working project toward its scheduled monthly task', () => {
+    const state = createState();
+    const result = getCurrentPlayerGuidance({
+      ...state,
+      competition: {
+        problemSettingProjects: [{
+          id: 'noip-project-2027',
+          competitionId: 'noip',
+          title: '2027 NOIP',
+          teamMemberIds: ['personnel-coordinator'],
+          leaderId: 'personnel-coordinator',
+          durationMonths: 1,
+          rules: {} as never,
+          status: 'working',
+          startedAt: { year: 2027, month: 9 },
+          dueAt: { year: 2027, month: 10 },
+          result: null,
+          verificationStatus: 'not-started',
+          resourceCostUnits: 0,
+        }],
+      },
+    });
+    expect(result.code).toBe('advance-problem-setting');
+    expect(result.section).toBe('overview');
+  });
+
+  it('guides a generated problem set to verification', () => {
+    const state = createState(10);
+    const result = getCurrentPlayerGuidance({
+      ...state,
+      competition: {
+        problemSettingProjects: [{
+          id: 'noip-project-2027',
+          competitionId: 'noip',
+          title: '2027 NOIP',
+          teamMemberIds: ['personnel-coordinator'],
+          leaderId: 'personnel-coordinator',
+          durationMonths: 1,
+          rules: {} as never,
+          status: 'awaiting-verification',
+          startedAt: { year: 2027, month: 9 },
+          dueAt: { year: 2027, month: 10 },
+          result: { defects: [] } as never,
+          verificationStatus: 'not-started',
+          resourceCostUnits: 0,
+        }],
+      },
+    });
+    expect(result.code).toBe('verify-problem-set');
+    expect(result.section).toBe('contests');
+  });
+
+  it('guides discovered defects to correction before contest execution', () => {
+    const state = createState(10);
+    const result = getCurrentPlayerGuidance({
+      ...state,
+      competition: {
+        problemSettingProjects: [{
+          id: 'noip-project-2027',
+          competitionId: 'noip',
+          title: '2027 NOIP',
+          teamMemberIds: ['personnel-coordinator'],
+          leaderId: 'personnel-coordinator',
+          durationMonths: 1,
+          rules: {} as never,
+          status: 'awaiting-corrections',
+          startedAt: { year: 2027, month: 9 },
+          dueAt: { year: 2027, month: 10 },
+          result: { defects: [{ id: 'defect-1', status: 'discovered' }] } as never,
+          verificationStatus: 'completed',
+          resourceCostUnits: 0,
+        }],
+      },
+    });
+    expect(result.code).toBe('correct-problem-defects');
+    expect(result.description).toContain('1 项缺陷');
+  });
+
   it('does not suggest repeating a settled contest', () => {
     const state = createState();
     const result = getCurrentPlayerGuidance({
