@@ -16,7 +16,7 @@ export const executeParticipantCommand = (
   }
   const command = input as Record<string, unknown>;
   if (command.type === 'participant.register') {
-    if (Object.keys(command).length !== 6 ||
+    if (Object.keys(command).length !== 5 ||
         typeof command.id !== 'string' || typeof command.name !== 'string' ||
         (command.schoolStage !== 'junior-high' && command.schoolStage !== 'senior-high') ||
         typeof command.occurredAt !== 'string') {
