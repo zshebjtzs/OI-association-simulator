@@ -196,6 +196,11 @@ const selectedCspContest = computed(() => game.value
     item.seasonStartYear === cspPlanSeasonStartYear.value,
   ) ?? null
   : null);
+const selectedCspContestProject = computed(() => game.value
+  ? game.value.competition.problemSettingProjects.find((item) =>
+    item.id === `${selectedCspContestStage.value}-project-${cspPlanSeasonStartYear.value}`,
+  ) ?? null
+  : null);
 const canCreateCspPlan = computed(() => Boolean(
   game.value &&
   game.value.timeline.phase === 'free' &&
@@ -355,10 +360,14 @@ const selectedFeedback = computed(() => game.value && selectedReport.value
   : null);
 const canAdvanceMonth = computed(() => {
   if (!game.value || game.value.timeline.phase !== 'free' || isBlockingEventPending(game.value)) return false;
-  const contest = currentContest.value;
-  const project = currentProject.value;
-  if (contest && contest.scheduledAt.year === game.value.time.year && contest.scheduledAt.month === game.value.time.month && project && project.status !== 'ready') return false;
-  return true;
+  const dueContests = game.value.contests.instances.filter((contest) =>
+    contest.status === 'planned' &&
+    contest.scheduledAt.year === game.value?.time.year &&
+    contest.scheduledAt.month === game.value?.time.month,
+  );
+  return dueContests.every((contest) =>
+    game.value?.competition.problemSettingProjects.find((project) => project.id === contest.problemSettingProjectId)?.status === 'ready',
+  );
 });
 const canStartNoip = computed(() => Boolean(
   game.value &&
@@ -645,18 +654,18 @@ function createNoipPlan(): void {
   commit(next, `${year} 赛季 NOIP 已进入筹备：命题计划将在 ${formatMonth({ year: game.value.time.year, month: game.value.time.month + 1 > 12 ? 12 : game.value.time.month + 1 })} 完成，赛事计划于 11 月执行。`);
   completeTutorialStep('create-first-contest');
 }
-function verifyProject(shouldVerify: boolean): void {
-  if (!game.value || !currentProject.value) return;
+function verifyProject(shouldVerify: boolean, projectId = currentProject.value?.id): void {
+  if (!game.value || !projectId) return;
   const result = executeProblemSettingCommand(game.value, {
     type: 'problem-setting.verify',
-    projectId: currentProject.value.id,
+    projectId,
     shouldVerify,
     occurredAt: now(),
   });
   applyResult(result, shouldVerify ? '验题完成。请检查发现的缺陷并决定修正。' : '已跳过验题，命题项目可以进入赛事执行。');
 }
-function correctDiscoveredDefects(): void {
-  const project = currentProject.value;
+function correctDiscoveredDefects(projectId = currentProject.value?.id): void {
+  const project = game.value?.competition.problemSettingProjects.find((item) => item.id === projectId);
   if (!game.value || !project?.result) return;
   let next = game.value;
   const discovered = project.result.defects.filter((defect) => defect.status === 'discovered');
@@ -1201,12 +1210,31 @@ onMounted(async () => {
                 </div>
               </div>
               <div class="plan-footer"><span>计划举办：{{ formatMonth(cspPlanScheduledAt) }} · 可筹备 {{ cspPlanMonthsAvailable }} 个月 · 预测 {{ cspExpectedParticipants }} 人（±{{ cspDemandDeviation }}）</span><button class="button button-primary" :disabled="!canCreateCspPlan" @click="createCspPlan">启动命题并创建 CSP 实例 <span>→</span></button></div>
+            <article v-if="selectedCspContestProject" class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">CSP PROBLEM SETTING</span><h2>{{ selectedCspContestProject.title }}</h2></div><span :class="['state-pill', selectedCspContestProject.status]">{{ selectedCspContestProject.status }}</span></div>
+              <div class="project-meta"><span>团队：{{ selectedCspContestProject.teamMemberIds.length }} 人</span><span>计划完成：{{ selectedCspContestProject.dueAt ? formatMonth(selectedCspContestProject.dueAt) : '尚未开始' }}</span><span>赛事：{{ selectedCspContestDefinition?.name }}</span></div>
+              <div v-if="selectedCspContestProject.status === 'awaiting-verification'" class="action-callout">
+                <div><strong>命题结果已生成，需要质量控制决策。</strong><p>验题可以发现潜在缺陷；跳过验题会保留未处理风险。</p></div>
+                <div class="action-buttons"><button class="button button-primary" @click="verifyProject(true, selectedCspContestProject.id)">执行验题</button><button class="button button-secondary" @click="verifyProject(false, selectedCspContestProject.id)">跳过验题</button></div>
+              </div>
+              <div v-if="selectedCspContestProject.result" class="result-grid">
+                <div class="result-stat"><span>命题质量</span><strong>{{ selectedCspContestProject.result.qualityScore }}<small>/100</small></strong></div>
+                <div class="result-stat"><span>简单题</span><strong>{{ selectedCspContestProject.result.difficultyDistribution.easy }}%</strong></div>
+                <div class="result-stat"><span>中等题</span><strong>{{ selectedCspContestProject.result.difficultyDistribution.medium }}%</strong></div>
+                <div class="result-stat"><span>困难题</span><strong>{{ selectedCspContestProject.result.difficultyDistribution.hard }}%</strong></div>
+              </div>
+              <div v-if="selectedCspContestProject.status === 'awaiting-corrections'" class="action-callout">
+                <div><strong>验题发现 {{ selectedCspContestProject.result?.defects.filter((defect) => defect.status === 'discovered').length }} 项缺陷。</strong><p>完成修正后，赛事才能进入执行阶段。</p></div>
+                <button class="button button-primary" @click="correctDiscoveredDefects(selectedCspContestProject.id)">修正已发现缺陷</button>
+              </div>
+              <div v-if="selectedCspContestProject.status === 'ready'" class="success-line"><span>✓</span> 命题已就绪，赛事计划于 {{ selectedCspContest ? formatMonth(selectedCspContest.scheduledAt) : '预定月份' }} 执行。</div>
+            </article>
               <div class="participant-result-list">
                 <div v-for="contest in cspContests" :key="contest.id" class="participant-result-row">
                   <strong>{{ contest.definitionSnapshot.name }}</strong>
                   <span>{{ contest.seasonId }} · {{ formatMonth(contest.scheduledAt) }} · {{ contest.status }}</span>
                   <small>需求预测：{{ contest.definitionSnapshot.demandRules.expectedParticipants }}（±{{ contest.definitionSnapshot.demandRules.maxDeviation }}）</small>
-                  <small>{{ contest.resultReportId ? '已生成赛后报告：' + contest.resultReportId : '尚未执行' }}</small>
+                  <small>{{ contest.resultReportId ? '已生成赛后报告：' + contest.resultReportId : '尚未执行' }}</small><button v-if="contest.resultReportId" class="inline-link" @click="openReport(contest.resultReportId)">查看报告 →</button>
                 </div>
                 <div v-if="!cspContests.length" class="empty-state">尚无 CSP-J/S 经营实例。创建实例后，才能开放对应阶段的选手报名。</div>
               </div>
