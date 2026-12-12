@@ -21,7 +21,7 @@ import { createLegacyTutorialState, isValidTutorialState } from '../domain/tutor
 import { createInitialParticipantState } from '../domain/participants/types';
 import { isValidParticipantState } from '../domain/participants/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 24;
+export const CURRENT_SAVE_SCHEMA_VERSION = 25;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -1057,9 +1057,17 @@ const isValidGameStateV23 = (value: unknown): boolean =>
   ]) &&
   isPlainRecord(value.participants) &&
   !Object.hasOwn(value.participants, 'registrations') &&
+  !Object.hasOwn(value.participants, 'stageRegistrations') &&
+  Array.isArray(value.participants.results) &&
+  value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'registrationId')) &&
   isValidGameState({
     ...value,
-    participants: { ...value.participants, registrations: [] },
+    participants: {
+      ...value.participants,
+      results: value.participants.results.map((result) => ({ ...result, registrationId: null })),
+      registrations: [],
+      stageRegistrations: [],
+    },
   });
 
 const isValidSaveFileV23 = (value: unknown): boolean =>
@@ -1073,6 +1081,42 @@ const upgradeV23GameState = (value: Record<string, unknown>): Record<string, unk
     registrations: [],
   },
 });
+
+const isValidGameStateV24 = (value: unknown): boolean =>
+  isPlainRecord(value) &&
+  hasExactGameStateKeys(value, [
+    'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
+    'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
+  ]) &&
+  isPlainRecord(value.participants) &&
+  hasExactKeys(value.participants, ['participants', 'results', 'registrations']) &&
+  Array.isArray(value.participants.results) &&
+  value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'registrationId')) &&
+  isValidGameState({
+    ...value,
+    participants: {
+      ...value.participants,
+      results: value.participants.results.map((result) => ({ ...result, registrationId: null })),
+      stageRegistrations: [],
+    },
+  });
+
+const isValidSaveFileV24 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 24) &&
+  isValidGameStateV24((value as { gameState: unknown }).gameState);
+
+const upgradeV24GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const participants = value.participants as Record<string, unknown>;
+  const results = participants.results as Record<string, unknown>[];
+  return {
+    ...value,
+    participants: {
+      ...participants,
+      results: results.map((result) => ({ ...result, registrationId: null })),
+      stageRegistrations: [],
+    },
+  };
+};
 
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
   isValidSaveEnvelope(value, CURRENT_SAVE_SCHEMA_VERSION) && isValidGameState(value.gameState);
@@ -1109,7 +1153,8 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v20 adds equipment/venue maintenance rates and an empty assessment history without inventing past charges;
  * v21 adds an empty event state without inventing historical notifications or decisions;
  * v22 adds per-save onboarding state and suppresses automatic onboarding for existing saves;
- * v23 adds an empty participant registry without inventing historical identities or results.
+ * v23 adds an empty participant registry without inventing historical identities or results;
+ * v24 adds the NOIP instance registration ledger; v25 adds CSP-J/S stage registration and provenance.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -1357,6 +1402,11 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
   if (isPlainRecord(current) && current.schemaVersion === 23) {
     if (!isValidSaveFileV23(current)) return err({ code: 'invalid-save', message: 'Version 23 save data does not match its schema.' });
     current = { schemaVersion: 24, savedAt: current.savedAt, gameState: upgradeV23GameState(current.gameState as Record<string, unknown>) };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 24) {
+    if (!isValidSaveFileV24(current)) return err({ code: 'invalid-save', message: 'Version 24 save data does not match its schema.' });
+    current = { schemaVersion: 25, savedAt: current.savedAt, gameState: upgradeV24GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {

@@ -8,10 +8,11 @@ import {
   SCHOOL_STAGES,
   type CompetitionResultOutcome,
   type CompetitionStage,
+  type CspCompetitionStage,
   type EligibilityTarget,
   type SchoolStage,
 } from './types';
-import type { ParticipantContestRegistration } from './types';
+import type { ParticipantContestRegistration, ParticipantStageRegistration } from './types';
 
 export type ParticipantError =
   | { readonly code: 'time-not-free'; readonly message: string }
@@ -24,7 +25,9 @@ export type ParticipantError =
   | { readonly code: 'competition-not-reached'; readonly message: string }
   | { readonly code: 'contest-not-found'; readonly message: string }
   | { readonly code: 'contest-not-open'; readonly message: string }
-  | { readonly code: 'duplicate-registration'; readonly message: string };
+  | { readonly code: 'duplicate-registration'; readonly message: string }
+  | { readonly code: 'stage-not-open'; readonly message: string }
+  | { readonly code: 'not-registered'; readonly message: string };
 
 export interface RegisterParticipantInput {
   readonly id: string;
@@ -58,6 +61,10 @@ const stageMonth = (stage: CompetitionStage, seasonStartYear: number): { year: n
       return { year: seasonStartYear + 1, month: 3 };
   }
 };
+
+const isCspStage = (stage: CompetitionStage): stage is CspCompetitionStage =>
+  stage === 'csp-j-preliminary' || stage === 'csp-j-semifinal' ||
+  stage === 'csp-s-preliminary' || stage === 'csp-s-semifinal';
 
 const isOutcomeAllowed = (
   stage: CompetitionStage,
@@ -117,6 +124,77 @@ export const registerParticipant = (
   });
 };
 
+export interface RegisterParticipantForStageInput {
+  readonly id: string;
+  readonly participantId: string;
+  readonly competitionStage: CspCompetitionStage;
+}
+
+export const registerParticipantForStage = (
+  state: GameState,
+  input: RegisterParticipantForStageInput,
+  occurredAt: string,
+): Result<GameState, ParticipantError> => {
+  if (state.timeline.phase !== 'free') {
+    return err({ code: 'time-not-free', message: 'CSP registrations can only be managed during free management.' });
+  }
+  if (!input || typeof input.id !== 'string' || input.id.trim().length === 0 ||
+      typeof input.participantId !== 'string' || input.participantId.trim().length === 0 ||
+      !isCspStage(input.competitionStage) || !isIsoTimestamp(occurredAt)) {
+    return err({ code: 'invalid-input', message: 'A CSP registration requires IDs, a CSP-J/S stage, and a valid timestamp.' });
+  }
+  const participant = state.participants.participants.find((item) => item.id === input.participantId.trim());
+  if (!participant) return err({ code: 'participant-not-found', message: 'The participant does not exist.' });
+
+  const seasonStartYear = getSeasonIdentity(state.time).startYear;
+  const scheduledAt = stageMonth(input.competitionStage, seasonStartYear);
+  if (state.time.year * 12 + state.time.month > scheduledAt.year * 12 + scheduledAt.month) {
+    return err({ code: 'stage-not-open', message: 'Registration is closed after the scheduled CSP stage month.' });
+  }
+  if (state.participants.results.some((item) =>
+    item.participantId === participant.id &&
+    item.seasonStartYear === seasonStartYear &&
+    item.competitionStage === input.competitionStage,
+  )) {
+    return err({ code: 'stage-not-open', message: 'A result has already been recorded for this participant and stage.' });
+  }
+
+  const eligibility = getParticipantEligibility(state, participant.id, input.competitionStage, seasonStartYear);
+  if (!eligibility || eligibility.status !== 'formal') {
+    return err({ code: 'not-eligible', message: eligibility?.reason ?? 'The participant is not eligible for this CSP stage.' });
+  }
+  if (
+    state.participants.registrations.some((item) => item.id === input.id.trim()) ||
+    state.participants.stageRegistrations.some((item) =>
+      item.id === input.id.trim() ||
+      (item.participantId === participant.id &&
+        item.seasonStartYear === seasonStartYear &&
+        item.competitionStage === input.competitionStage),
+    )
+  ) {
+    return err({ code: 'duplicate-registration', message: 'This participant is already registered for the CSP stage, or the registration ID is already used.' });
+  }
+
+  const registration: ParticipantStageRegistration = {
+    id: input.id.trim(),
+    participantId: participant.id,
+    competitionStage: input.competitionStage,
+    seasonStartYear,
+    schoolStageAtRegistration: participant.schoolStage,
+    participationType: 'formal',
+    eligibilityEvidenceResultId: eligibility.evidenceResultId,
+    registeredAt: occurredAt,
+  };
+  return ok({
+    ...state,
+    meta: { ...state.meta, updatedAt: occurredAt },
+    participants: {
+      ...state.participants,
+      stageRegistrations: [...state.participants.stageRegistrations, registration],
+    },
+  });
+};
+
 export const recordCompetitionResult = (
   state: GameState,
   input: RecordCompetitionResultInput,
@@ -157,6 +235,19 @@ export const recordCompetitionResult = (
   )) {
     return err({ code: 'duplicate-result', message: 'A result for this participant, season, and competition stage already exists.' });
   }
+  const stageRegistration = isCspStage(input.competitionStage)
+    ? state.participants.stageRegistrations.find((item) =>
+      item.participantId === participant.id &&
+      item.seasonStartYear === seasonStartYear &&
+      item.competitionStage === input.competitionStage,
+    )
+    : undefined;
+  if (isCspStage(input.competitionStage) && !stageRegistration) {
+    return err({ code: 'not-registered', message: 'A CSP-J/S result can only be recorded for a participant registered in the corresponding group and stage.' });
+  }
+  if (stageRegistration && Date.parse(occurredAt) < Date.parse(stageRegistration.registeredAt)) {
+    return err({ code: 'invalid-result', message: 'A competition result cannot predate the participant stage registration.' });
+  }
   return ok({
     ...state,
     meta: { ...state.meta, updatedAt: occurredAt },
@@ -170,6 +261,7 @@ export const recordCompetitionResult = (
         schoolStageAtTime: participant.schoolStage,
         participationType: eligibility.status,
         outcome: input.outcome,
+        registrationId: stageRegistration?.id ?? null,
         recordedAt: occurredAt,
       }],
     },
@@ -214,8 +306,13 @@ export const registerParticipantForContest = (
   if (!eligibility || eligibility.status === 'ineligible' || !eligibility.evidenceResultId) {
     return err({ code: 'not-eligible', message: eligibility?.reason ?? 'The participant is not eligible for this NOIP instance.' });
   }
-  if (state.participants.registrations.some((item) => item.id === input.id.trim() ||
-      (item.participantId === participant.id && item.contestInstanceId === contest.id))) {
+  if (
+    state.participants.stageRegistrations.some((item) => item.id === input.id.trim()) ||
+    state.participants.registrations.some((item) =>
+      item.id === input.id.trim() ||
+      (item.participantId === participant.id && item.contestInstanceId === contest.id),
+    )
+  ) {
     return err({ code: 'duplicate-registration', message: 'This participant is already registered for the contest, or the registration ID is already used.' });
   }
   const registration: ParticipantContestRegistration = {

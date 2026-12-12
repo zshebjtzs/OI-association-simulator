@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { createStarterGame } from '../../application/scenarios/starter-game';
-import { registerParticipant, recordCompetitionResult } from './engine';
+import { registerParticipant, registerParticipantForStage, recordCompetitionResult } from './engine';
 import { getParticipantEligibility } from './eligibility';
 
-const createState = (year = 2028, month = 8) => {
+const createState = (year = 2027, month = 9) => {
   const result = createStarterGame({
     id: 'participant-eligibility-test',
     createdAt: '2026-12-12T00:00:00.000Z',
@@ -28,7 +28,23 @@ const record = (
   competitionStage: 'csp-j-preliminary' | 'csp-j-semifinal' | 'csp-s-preliminary' | 'csp-s-semifinal' | 'noip' | 'provincial-selection',
   outcome: 'formal-qualification' | 'first-prize' | 'strong-performance' | 'participated',
 ) => {
-  const result = recordCompetitionResult(state, { id, participantId, competitionStage, outcome }, '2028-08-01T00:00:00.000Z');
+  const seasonStartYear = state.time.month >= 9 ? state.time.year : state.time.year - 1;
+  const month = competitionStage.includes('preliminary') ? 9
+    : competitionStage.includes('semifinal') ? 10
+      : competitionStage === 'noip' ? 11 : 3;
+  const year = competitionStage === 'provincial-selection' ? seasonStartYear + 1 : seasonStartYear;
+  const eventState = { ...state, time: { year, month } };
+  const timestamp = `${year}-${String(month).padStart(2, '0')}-01T00:00:00.000Z`;
+  let ready = eventState;
+  if (competitionStage === 'csp-j-preliminary' || competitionStage === 'csp-j-semifinal' ||
+      competitionStage === 'csp-s-preliminary' || competitionStage === 'csp-s-semifinal') {
+    const registration = registerParticipantForStage(ready, {
+      id: `${id}-registration`, participantId, competitionStage,
+    }, timestamp);
+    if (!registration.ok) throw new Error(registration.error.message);
+    ready = registration.value;
+  }
+  const result = recordCompetitionResult(ready, { id, participantId, competitionStage, outcome }, `${year}-${String(month).padStart(2, '0')}-01T00:01:00.000Z`);
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
 };
@@ -103,6 +119,57 @@ describe('participant eligibility', () => {
       outcome: 'formal-qualification',
     }, '2028-08-02T00:00:00.000Z');
     expect(result).toMatchObject({ ok: false, error: { code: 'competition-not-reached' } });
+  });
+
+  it('requires a matching CSP registration before recording a new result and freezes its evidence', () => {
+    let state = register(createState(), 'junior', 'junior-high');
+    expect(recordCompetitionResult(state, {
+      id: 'unregistered-result', participantId: 'junior',
+      competitionStage: 'csp-j-preliminary', outcome: 'formal-qualification',
+    }, '2027-09-02T00:00:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'not-registered' },
+    });
+
+    const registration = registerParticipantForStage(state, {
+      id: 'j-pre-registration', participantId: 'junior', competitionStage: 'csp-j-preliminary',
+    }, '2027-09-01T00:00:00.000Z');
+    expect(registration.ok).toBe(true);
+    if (!registration.ok) return;
+    state = registration.value;
+    expect(registerParticipantForStage(state, {
+      id: 'j-pre-registration-duplicate', participantId: 'junior', competitionStage: 'csp-j-preliminary',
+    }, '2027-09-01T00:01:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'duplicate-registration' },
+    });
+    const result = recordCompetitionResult(state, {
+      id: 'j-pre-result', participantId: 'junior',
+      competitionStage: 'csp-j-preliminary', outcome: 'formal-qualification',
+    }, '2027-09-02T00:00:00.000Z');
+    expect(result).toMatchObject({
+      ok: true,
+      value: { participants: { results: [{ registrationId: 'j-pre-registration' }] } },
+    });
+  });
+
+  it('requires the matching preliminary qualification and closes stage registration after its month', () => {
+    const junior = register(createState(), 'junior', 'junior-high');
+    expect(registerParticipantForStage(junior, {
+      id: 'j-semifinal-no-evidence', participantId: 'junior', competitionStage: 'csp-j-semifinal',
+    }, '2027-09-01T00:00:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'not-eligible' },
+    });
+    const senior = register(createState(), 'senior', 'senior-high');
+    expect(registerParticipantForStage(senior, {
+      id: 'j-pre-senior', participantId: 'senior', competitionStage: 'csp-j-preliminary',
+    }, '2027-09-01T00:00:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'not-eligible' },
+    });
+    const closed = { ...junior, time: { year: 2027, month: 10 } };
+    expect(registerParticipantForStage(closed, {
+      id: 'late-j-pre', participantId: 'junior', competitionStage: 'csp-j-preliminary',
+    }, '2027-10-01T00:00:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'stage-not-open' },
+    });
   });
 
   it('returns null for an unknown participant and does not mutate state', () => {

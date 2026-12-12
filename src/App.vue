@@ -16,9 +16,9 @@ import { getEventCenterSnapshot } from './core/application/queries/event-query';
 import { getEventCategoryLabel, isBlockingEventPending } from './core/domain/event/engine';
 import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from './core/application/queries/contest-query';
 import { getCurrentPlayerGuidance } from './core/application/queries/player-guidance';
-import { getParticipantOverview, getContestRegistrationOverview } from './core/application/queries/participant-query';
+import { getParticipantOverview, getContestRegistrationOverview, getCspStageRegistrationOverview } from './core/application/queries/participant-query';
 import { getParticipantEligibility } from './core/domain/participants/eligibility';
-import type { CompetitionStage, CompetitionResultOutcome, EligibilityTarget } from './core/domain/participants/types';
+import type { CompetitionStage, CspCompetitionStage, CompetitionResultOutcome, EligibilityTarget } from './core/domain/participants/types';
 import { getSeasonCalendar, type ContestSimulationStatus, type SeasonCalendarPeriod } from './core/application/queries/season-calendar-query';
 import { completeOnboardingStep, dismissOnboarding, startOnboarding } from './core/domain/tutorial/commands';
 import type { GameState } from './core/domain/game-state';
@@ -59,6 +59,7 @@ const selectedParticipantId = ref('');
 const selectedCompetitionStage = ref<CompetitionStage>('csp-s-preliminary');
 const selectedResultOutcome = ref<CompetitionResultOutcome>('formal-qualification');
 const selectedNoipContestId = ref('');
+const selectedCspRegistrationStage = ref<CspCompetitionStage>('csp-s-preliminary');
 
 const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
   { value: 'event-coordinator', label: '赛事协调' },
@@ -167,14 +168,48 @@ const selectedNoipEligibility = computed(() => game.value && selectedParticipant
 const noipRegistrationRoster = computed(() => game.value && selectedNoipContest.value
   ? getContestRegistrationOverview(game.value, selectedNoipContest.value.id)
   : []);
+const cspStageRegistrationRoster = computed(() => game.value ? getCspStageRegistrationOverview(game.value) : []);
+const selectedCspStageEligibility = computed(() => game.value && selectedParticipant.value
+  ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCspRegistrationStage.value)
+  : null);
+const selectedCspStageRegistration = computed(() => game.value && selectedParticipant.value
+  ? game.value.participants.stageRegistrations.find((item) =>
+    item.participantId === selectedParticipant.value?.id &&
+    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.competitionStage === selectedCspRegistrationStage.value,
+  ) ?? null
+  : null);
+const canRegisterForCspStage = computed(() => Boolean(
+  selectedCspStageEligibility.value?.status === 'formal' &&
+  !selectedCspStageRegistration.value &&
+  !game.value?.participants.results.some((item) =>
+    item.participantId === selectedParticipant.value?.id &&
+    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.competitionStage === selectedCspRegistrationStage.value,
+  ),
+));
 const selectedParticipant = computed(() => game.value?.participants.participants.find((item) => item.id === selectedParticipantId.value) ?? null);
 const selectedParticipantEligibility = computed(() => game.value && selectedParticipant.value
   ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCompetitionStage.value)
+  : null);
+const selectedCspResultRegistration = computed(() => game.value && selectedParticipant.value &&
+  selectedCompetitionStage.value.startsWith('csp-')
+  ? game.value.participants.stageRegistrations.find((item) =>
+    item.participantId === selectedParticipant.value?.id &&
+    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.competitionStage === selectedCompetitionStage.value,
+  ) ?? null
   : null);
 const participantResultOptions = computed<readonly { value: CompetitionResultOutcome; label: string }[]>(() => {
   const participant = selectedParticipant.value;
   const eligibility = selectedParticipantEligibility.value;
   if (!participant || !eligibility || eligibility.status === 'ineligible') return [];
+  if (selectedCompetitionStage.value.startsWith('csp-') && !selectedCspResultRegistration.value) return [];
+  if (game.value?.participants.results.some((item) =>
+    item.participantId === participant.id &&
+    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.competitionStage === selectedCompetitionStage.value,
+  )) return [];
   if (eligibility.status === 'experience') return [
     { value: 'strong-performance', label: '组织认定：表现较好' },
     { value: 'participated', label: '已参赛，未达到后续条件' },
@@ -584,6 +619,17 @@ function registerCompetitionParticipant(): void {
     selectedParticipantId.value = id;
   }
 }
+function registerParticipantForCspStage(): void {
+  if (!game.value || !selectedParticipant.value || !canRegisterForCspStage.value) return;
+  const result = executeParticipantCommand(game.value, {
+    type: 'participant.register-for-stage',
+    id: `csp-stage-registration-${crypto.randomUUID()}`,
+    participantId: selectedParticipant.value.id,
+    competitionStage: selectedCspRegistrationStage.value,
+    occurredAt: now(),
+  });
+  applyResult(result, `${eligibilityTargetLabel(selectedCspRegistrationStage.value)}报名已登记，学段与资格证据已冻结。`);
+}
 function registerParticipantForNoip(): void {
   if (!game.value || !selectedParticipant.value || !selectedNoipContest.value ||
       !selectedNoipEligibility.value || selectedNoipEligibility.value.status === 'ineligible') return;
@@ -869,7 +915,7 @@ onMounted(async () => {
                 </div>
               </article>
             </div>
-            <p class="calendar-footnote">说明：CSP-J/S、WC、国家队体系、省选、NOI 和 IOI 当前作为赛历参考展示，不代表其选手资格、考点组织或完整赛事模拟已经实现。</p>
+            <p class="calendar-footnote">说明：CSP-J/S 已接入选手资格与分组报名台账，但仍作为赛历参考展示，尚未接入考点组织和完整赛事经营模拟；WC、国家队体系、省选、NOI 和 IOI 也仍为赛历参考。</p>
           </section>
 
           <section v-else-if="section === 'participants'" class="view">
@@ -886,6 +932,8 @@ onMounted(async () => {
                 <div class="form-field"><label for="result-participant">选手</label><select id="result-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
                 <div class="form-field"><label for="result-stage">赛事节点</label><select id="result-stage" v-model="selectedCompetitionStage"><option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option><option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option><option value="noip">NOIP</option><option value="provincial-selection">省选</option></select></div>
                 <div v-if="selectedParticipantEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedParticipantEligibility.status) }}</strong><span>{{ selectedParticipantEligibility.reason }}</span></div>
+                <div v-if="selectedCompetitionStage.startsWith('csp-') && !selectedCspResultRegistration" class="eligibility-explanation"><strong>尚未报名</strong><span>请先在上方 CSP-J/S 分组报名中完成对应组别和轮次的报名。</span></div>
+                <div v-else-if="selectedCompetitionStage.startsWith('csp-') && game.participants.results.some((item) => item.participantId === selectedParticipant?.id && item.seasonStartYear === currentSeasonStartYear && item.competitionStage === selectedCompetitionStage)" class="eligibility-explanation"><strong>结果已录入</strong><span>该选手本赛季该组别和轮次已有结果，不能重复录入。</span></div>
                 <div v-if="participantResultOptions.length" class="form-field"><label for="result-outcome">赛事组织确认的结果</label><select id="result-outcome" v-model="selectedResultOutcome"><option v-for="option in participantResultOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></div>
                 <div class="plan-footer"><span>仅在赛事月份到达且资格成立后可记录。</span><button class="button button-primary" :disabled="!participantResultOptions.length" @click="recordParticipantCompetitionResult">保存赛事结果</button></div>
               </article>
@@ -904,6 +952,24 @@ onMounted(async () => {
                 </article>
               </div>
               <div v-else class="empty-state">尚未建立选手档案。建立档案后，系统会根据学段和本赛季赛事结果展示可参加的赛事。</div>
+            </article>
+            <article class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">CSP-J/S STAGE REGISTRATION</span><h2>CSP-J/S 分组报名</h2></div><span class="panel-index">{{ game.participants.stageRegistrations.length }} 人次</span></div>
+              <div class="dashboard-grid participant-workspace-grid">
+                <div class="form-field"><label for="csp-registration-stage">赛事组别与轮次</label><select id="csp-registration-stage" v-model="selectedCspRegistrationStage"><option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option><option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option></select></div>
+                <div class="form-field"><label for="csp-registration-participant">选手</label><select id="csp-registration-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
+                <div v-if="selectedCspStageEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedCspStageEligibility.status) }}</strong><span>{{ selectedCspStageEligibility.reason }}</span></div>
+                <div class="plan-footer"><span>报名截止于对应赛事月份结束后；复赛报名需要对应初赛正式晋级记录。</span><button class="button button-primary" :disabled="!canRegisterForCspStage" @click="registerParticipantForCspStage">确认报名</button></div>
+              </div>
+              <div class="participant-result-list">
+                <div v-for="registration in cspStageRegistrationRoster.filter((item) => item.competitionStage === selectedCspRegistrationStage)" :key="registration.registrationId" class="participant-result-row">
+                  <strong>{{ registration.participantName }}</strong>
+                  <span>{{ participantStageLabel(registration.schoolStage) }} · 正式报名</span>
+                  <small>资格依据：{{ registration.eligibilityEvidenceResultId ?? '初赛学段资格' }}</small>
+                  <small>报名时间：{{ registration.registeredAt }}</small>
+                </div>
+                <div v-if="!cspStageRegistrationRoster.some((item) => item.competitionStage === selectedCspRegistrationStage)" class="empty-state">该组别和轮次尚无报名记录。</div>
+              </div>
             </article>
             <article class="panel">
               <div class="panel-heading"><div><span class="eyebrow">NOIP INSTANCE REGISTRATION</span><h2>NOIP 赛事实例报名</h2></div><span class="panel-index">{{ game.participants.registrations.length }} 人次</span></div>
@@ -1109,7 +1175,7 @@ onMounted(async () => {
             <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="navigateToSection('contests')">前往赛事管理 →</button></div>
           </section>
 
-          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V23</span></footer>
+          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V25</span></footer>
         </section>
       </div>
       <HelpCenter v-if="showHelpCenter" @close="showHelpCenter = false" @navigate="navigateToSection" />
