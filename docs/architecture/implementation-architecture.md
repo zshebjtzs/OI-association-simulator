@@ -467,3 +467,16 @@ WC records attendance for every training-team member. Only attendees can enter t
 The workflow intentionally does not implement score thresholds, ranking, fixed 50/4 roster limits, selection weights, training-quality conversion or IOI performance prediction. Those require separate design decisions and validated inputs.
 
 SaveFile v29 adds `nationalTeam.cycles`, including a separately frozen `ioi.participantIds` delegation snapshot. Migration v28 → v29 initializes an empty cycle list only; it does not infer historical NOI candidates, winter-camp attendance, training, national-team selection, IOI delegation or awards.
+
+
+## M3.16 — Regional site operations and organization readiness
+
+The regional ledger now distinguishes declared site capacity from currently available capacity. Each site has an operational profile with a condition (`unassessed`, `ready`, `restricted`, `suspended`), an available-capacity value, a field-staffing readiness assessment and a timestamped note. New sites begin unassessed; v29 → v30 marks existing sites unassessed and initializes their available-capacity baseline from their previously declared capacity without inventing historical inspections.
+
+Formal cooperation is a separate optional relationship (`active` / `paused`). No relationship remains explicitly unconfirmed. A paused relationship, suspended operating condition or declared staffing shortfall blocks new contest allocation. Planned assignments freeze available capacity, operational condition, staffing readiness and partnership state in addition to the pre-existing site and province details. Operation/partnership changes are rejected while a planned contest depends on the site, preventing silent changes to the execution contract.
+
+The regional query aggregates observed outcomes by province: hosted contests, successful/degraded outcomes, multi-site coordination and contests with personnel staffing assignments. These are counts of recorded activity, not an inferred single capability score. The management UI exposes operation assessment, available capacity, cooperation state and the operation log.
+
+The staffing-readiness field is currently a player-entered assessment; it is not automatically inferred from personnel-pool reservations because the existing staffing assignments are contest-scoped rather than site-scoped. There is no automatic monthly deterioration or random site failure. Site-specific maintenance-resource mapping and calibrated condition transitions remain deferred; the existing M3.2.16 resource-maintenance ledger remains the sole source of recurring resource maintenance charges.
+
+SaveFile v30 adds site operation profiles, partnership records, operation history and assignment readiness snapshots. Migration v29 → v30 initializes existing sites as unassessed, creates no historical partnerships or operation events, and preserves prior assignment facts with explicitly unassessed/unconfirmed readiness snapshots.

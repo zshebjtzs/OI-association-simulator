@@ -6,16 +6,16 @@
 
 ## 当前状态
 
-- **阶段：** M3.15 国家队培养与 IOI 派队闭环已完成；下一阶段为 M3.16 考点运营与区域组织能力深化
+- **阶段：** M3.15 已完成；M3.16 考点运营与区域组织能力深化开发中
 - **前端：** Vue 3 + TypeScript + Vite
 - **桌面端：** Tauri 2（Windows 优先）
 - **运行原则：** 离线优先；Web 与桌面端共享前端和游戏核心
 - **当前可玩流程：** 新生协会开局 → CSP-J/S、NOIP 与分省省选 → NOI 正式赛 / 夏令营体验赛 → 国家集训队 → WC → 后续训练与国家队选拔 → IOI 派队与结果归档 → 人员排班、资源与考点分配 → 月度推进 → 赛事执行 → 赛后结果与资格更新 → 财务结算
-- **存档：** SaveFile v29；Web 端使用 LocalStorage 自动保存、手动保存和读取
+- **存档：** SaveFile v30；Web 端使用 LocalStorage 自动保存、手动保存和读取
 - **开局引导：** 可跳过背景介绍；新游戏提供可中止的首次经营引导，进度按存档保存
 - **帮助中心：** 工作台提供常驻入口，可回看开局、经营模块、事件、时间推进与赛事复盘说明
 - **赛季日历：** 展示核心 OI 赛历与下一赛季预览；CSP-J/S、NOIP、省选已接入赛事经营实例；NOI 正式赛与夏令营体验赛已分别接入独立实例和日历节点；两者共用命题项目，但独立管理报名、排班、考点、执行与报告
-- **省级组织与考点：** 可建立省级组织与省特派员档案，登记地市承办考点，并按 CSP 初赛、CSP 复赛、NOIP、省选、NOI 正式赛和夏令营体验赛的组织规则分配赛事机位；两场国家赛事分别维护考点方案；国家队周期绑定上一赛季 NOI 正式赛，体验路线不进入国家队；省选实例只能使用所属省份的考点；网络/设备可靠性暂作档案记录，不直接转化为事故概率。
+- **省级组织与考点：** 在既有省级组织/考点网络上，新增考点运营状态、当前可用机位、现场考务保障评估、正式合作关系及变更记录；赛事分配冻结运营与合作快照，历史赛事不随档案变化而改写。省级经验从真实承办、跨考点协调和人员排班记录聚合展示，不折算为单一等级。
 - **选手与资格：** 维护选手学段、省份归属与赛事结果；CSP-J/S 分阶段报名，NOIP、省选、NOI 正式赛与夏令营体验赛实例报名分别管理；正式 NOI 承接省选正式资格，夏令营承接省选体验强表现；国家集训队只接收 NOI 正式参赛的高中选手；报名冻结身份和资格证据
 - **质量保障：** TypeScript strict、ESLint、Prettier、Vitest、GitHub Actions
 
@@ -56,7 +56,7 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 
 - `src/core/domain`：平台无关的游戏规则、状态与领域计算。
 - `src/core/application`：Commands、Queries、任务执行与场景初始化。
-- `src/core/persistence`：SaveFile v29、校验、迁移与存档接口。
+- `src/core/persistence`：SaveFile v30、校验、迁移与存档接口。
 - `src/adapters/web`：浏览器 LocalStorage 存档适配器。
 - `src/data`：赛事定义与首发场景数据。
 - `src/App.vue`：Vue 经营工作台；通过 application Commands 与核心交互。
@@ -107,7 +107,7 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 - 后续训练完成后，由玩家明确选拔最终国家队；训练与选拔必须在 IOI 派队前完成。
 - IOI 在次年 6—8 月选择具体月份；派队时冻结独立成员快照，成员与最终国家队名单一致；结果逐名录入实际奖项并归档。
 - “约 50 人 / 通常 4 人”不转化为硬编码名额；不自动排名、不引入分数线、积分、选拔权重、训练质量换算或 IOI 表现预测。
-- SaveFile v29；v28 → v29 仅新增空国家队周期，不推断历史候选、WC 出席、训练、选拔、IOI 派队或奖项。
+- SaveFile v29 → v30 为既有考点初始化“未评估”运营档案，历史合作关系与运营记录保持为空，不推断历史运营事实。
 - PR CI Run [#48997162205](https://github.com/zshebjtzs/OI-association-simulator/actions/runs/48997162205)：36/36 Vitest 测试文件、223/223 测试通过；TypeScript、ESLint 和 Pages Build 全部通过。
 - 合并后 main CI Run [#48997311019](https://github.com/zshebjtzs/OI-association-simulator/actions/runs/48997311019) 与 GitHub Pages Deploy Run [#48997311035](https://github.com/zshebjtzs/OI-association-simulator/actions/runs/48997311035) 均 success。
 - Tauri 桌面专项验收继续暂缓。
