@@ -208,6 +208,8 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
           registration.participantId !== result.participantId ||
           registration.seasonStartYear !== result.seasonStartYear ||
           registration.competitionStage !== result.competitionStage ||
+          registration.schoolStageAtRegistration !== result.schoolStageAtTime ||
+          registration.participationType !== result.participationType ||
           Date.parse(result.recordedAt) < Date.parse(registration.registeredAt);
       })) return false;
 
