@@ -9,7 +9,7 @@ describe('participant state validation', () => {
 
   it('rejects duplicate participant IDs and dangling result references', () => {
     const participant = {
-      id: 'p1', name: '选手一', schoolStage: 'junior-high',
+      id: 'p1', name: '选手一', schoolStage: 'junior-high', provinceId: null,
       registeredAt: '2027-09-01T00:00:00.000Z',
     } as const;
     expect(isValidParticipantState({ participants: [participant, participant], results: [], registrations: [], stageRegistrations: [] })).toBe(false);
@@ -22,13 +22,13 @@ describe('participant state validation', () => {
         recordedAt: '2027-11-01T00:00:00.000Z',
       }],
       registrations: [],
-      stageRegistrations: [],
+      stageRegistrations: [], provincialRegistrations: [],
     })).toBe(false);
   });
 
   it('rejects a senior-high participant result recorded in the J group', () => {
     const participant = {
-      id: 'p1', name: '选手一', schoolStage: 'senior-high',
+      id: 'p1', name: '选手一', schoolStage: 'senior-high', provinceId: null,
       registeredAt: '2027-09-01T00:00:00.000Z',
     } as const;
     const result = {
@@ -42,7 +42,7 @@ describe('participant state validation', () => {
 
   it('requires new CSP result provenance to match its frozen stage registration', () => {
     const participant = {
-      id: 'p1', name: '选手一', schoolStage: 'junior-high',
+      id: 'p1', name: '选手一', schoolStage: 'junior-high', provinceId: null,
       registeredAt: '2027-09-01T00:00:00.000Z',
     } as const;
     const registration = {
@@ -71,7 +71,7 @@ describe('participant state validation', () => {
 
   it('rejects duplicate result records for the same stage and season', () => {
     const participant = {
-      id: 'p1', name: '选手一', schoolStage: 'junior-high',
+      id: 'p1', name: '选手一', schoolStage: 'junior-high', provinceId: null,
       registeredAt: '2027-09-01T00:00:00.000Z',
     } as const;
     const result = {
