@@ -57,7 +57,8 @@ const participantName = ref('');
 const participantSchoolStage = ref<'junior-high' | 'senior-high'>('junior-high');
 const selectedParticipantId = ref('');
 const selectedCompetitionStage = ref<CompetitionStage>('csp-s-preliminary');
-const selectedResultOutcome = ref<CompetitionResultOutcome>('formal-qualification');\nconst selectedNoipContestId = ref('');
+const selectedResultOutcome = ref<CompetitionResultOutcome>('formal-qualification');
+const selectedNoipContestId = ref('');
 
 const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
   { value: 'event-coordinator', label: '赛事协调' },
@@ -152,7 +153,18 @@ const currentFeedback = computed(() => game.value && currentReport.value
   : null);
 const playerGuidance = computed(() => game.value ? getCurrentPlayerGuidance(game.value) : null);
 const seasonCalendar = computed(() => game.value ? getSeasonCalendar(game.value) : null);
-const participantOverview = computed(() => game.value ? getParticipantOverview(game.value) : []);\nconst openNoipContests = computed(() => game.value?.contests.instances.filter((contest) =>\n  contest.definitionId === 'noip' && contest.status === 'planned' &&\n  game.value && game.value.time.year * 12 + game.value.time.month < contest.scheduledAt.year * 12 + contest.scheduledAt.month,\n) ?? []);\nconst selectedNoipContest = computed(() => openNoipContests.value.find((contest) => contest.id === selectedNoipContestId.value) ?? openNoipContests.value[0] ?? null);\nconst selectedNoipEligibility = computed(() => game.value && selectedParticipant.value && selectedNoipContest.value\n  ? getParticipantEligibility(game.value, selectedParticipant.value.id, 'noip', selectedNoipContest.value.seasonStartYear)\n  : null);\nconst noipRegistrationRoster = computed(() => game.value && selectedNoipContest.value\n  ? getContestRegistrationOverview(game.value, selectedNoipContest.value.id)\n  : []);
+const participantOverview = computed(() => game.value ? getParticipantOverview(game.value) : []);
+const openNoipContests = computed(() => game.value?.contests.instances.filter((contest) =>
+  contest.definitionId === 'noip' && contest.status === 'planned' &&
+  game.value && game.value.time.year * 12 + game.value.time.month < contest.scheduledAt.year * 12 + contest.scheduledAt.month,
+) ?? []);
+const selectedNoipContest = computed(() => openNoipContests.value.find((contest) => contest.id === selectedNoipContestId.value) ?? openNoipContests.value[0] ?? null);
+const selectedNoipEligibility = computed(() => game.value && selectedParticipant.value && selectedNoipContest.value
+  ? getParticipantEligibility(game.value, selectedParticipant.value.id, 'noip', selectedNoipContest.value.seasonStartYear)
+  : null);
+const noipRegistrationRoster = computed(() => game.value && selectedNoipContest.value
+  ? getContestRegistrationOverview(game.value, selectedNoipContest.value.id)
+  : []);
 const selectedParticipant = computed(() => game.value?.participants.participants.find((item) => item.id === selectedParticipantId.value) ?? null);
 const selectedParticipantEligibility = computed(() => game.value && selectedParticipant.value
   ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCompetitionStage.value)
@@ -570,7 +582,19 @@ function registerCompetitionParticipant(): void {
     selectedParticipantId.value = id;
   }
 }
-function registerParticipantForNoip(): void {\n  if (!game.value || !selectedParticipant.value || !selectedNoipContest.value ||\n      !selectedNoipEligibility.value || selectedNoipEligibility.value.status === 'ineligible') return;\n  const result = executeParticipantCommand(game.value, {\n    type: 'participant.register-for-contest',\n    id: `noip-registration-${crypto.randomUUID()}`,\n    participantId: selectedParticipant.value.id,\n    contestInstanceId: selectedNoipContest.value.id,\n    occurredAt: now(),\n  });\n  applyResult(result, 'NOIP 报名已登记，正式/体验身份与资格证据已冻结。');\n}\nfunction recordParticipantCompetitionResult(): void {
+function registerParticipantForNoip(): void {
+  if (!game.value || !selectedParticipant.value || !selectedNoipContest.value ||
+      !selectedNoipEligibility.value || selectedNoipEligibility.value.status === 'ineligible') return;
+  const result = executeParticipantCommand(game.value, {
+    type: 'participant.register-for-contest',
+    id: `noip-registration-${crypto.randomUUID()}`,
+    participantId: selectedParticipant.value.id,
+    contestInstanceId: selectedNoipContest.value.id,
+    occurredAt: now(),
+  });
+  applyResult(result, 'NOIP 报名已登记，正式/体验身份与资格证据已冻结。');
+}
+function recordParticipantCompetitionResult(): void {
   if (!game.value || !selectedParticipant.value || !selectedParticipantEligibility.value ||
       selectedParticipantEligibility.value.status === 'ineligible') return;
   const result = executeParticipantCommand(game.value, {
