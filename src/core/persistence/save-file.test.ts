@@ -616,7 +616,8 @@ describe('versioned save file', () => {
 
 
   it('migrates version twenty-eight saves by adding an empty national-team workflow without inventing history', () => {
-    const { nationalTeam: _nationalTeam, ...legacyState } = createState();
+    const legacyState = { ...createState() } as Record<string, unknown>;
+    delete legacyState.nationalTeam;
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 28,
       savedAt: '2026-12-12T12:00:00.000Z',
