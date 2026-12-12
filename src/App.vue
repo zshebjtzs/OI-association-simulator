@@ -138,6 +138,7 @@ function calendarSimulationLabel(status: ContestSimulationStatus): string {
     completed: '已完成',
     degraded: '降级完成',
     'not-held': '未能举办',
+    partial: '部分阶段已建立 / 执行',
   };
   return labels[status];
 }
@@ -1069,15 +1070,16 @@ onMounted(async () => {
             <div class="season-calendar-list">
               <article v-for="entry in seasonCalendar?.entries ?? []" :key="entry.id" :class="['panel', 'season-calendar-item', 'period-' + entry.period]">
                 <div class="calendar-date-block"><strong>{{ entry.timeLabel }}</strong><span>{{ calendarPeriodLabel(entry.period) }}</span></div>
-                <div class="calendar-entry-main"><h2>{{ entry.label }}</h2><p v-if="entry.isSimulationSupported">当前版本已接入该赛事的筹备、执行和赛后结算流程。</p><p v-else>这是已定义的赛历安排；当前版本尚未接入该赛事的完整经营模拟。</p></div>
+                <div class="calendar-entry-main"><h2>{{ entry.label }}</h2><p v-if="entry.isSimulationSupported">当前版本已接入该日历节点对应赛事的筹备、执行和赛后报告流程。</p><p v-else>这是已定义的赛历安排；当前版本尚未接入该赛事的完整经营模拟。</p></div>
                 <div class="calendar-entry-status">
                   <span :class="['state-pill', 'calendar-period-pill', 'period-' + entry.period]">{{ calendarPeriodLabel(entry.period) }}</span>
                   <span :class="['calendar-simulation-status', entry.isSimulationSupported ? 'supported' : 'reference']">{{ calendarSimulationLabel(entry.simulationStatus) }}</span>
+                  <div v-if="entry.simulationInstances.length" class="calendar-instance-list"><span v-for="instance in entry.simulationInstances" :key="instance.id">{{ instance.label }} · {{ calendarSimulationLabel(instance.status) }}</span></div>
                   <button v-if="entry.isSimulationSupported" class="inline-link" @click="navigateToSection('contests')">进入赛事管理 →</button>
                 </div>
               </article>
             </div>
-            <p class="calendar-footnote">说明：CSP-J/S 已接入选手资格与分组报名台账，但仍作为赛历参考展示，尚未接入考点组织和完整赛事经营模拟；WC、国家队体系、省选、NOI 和 IOI 也仍为赛历参考。</p>
+            <p class="calendar-footnote">说明：CSP-J/S 四个阶段已接入独立经营实例，但初赛/复赛的省级组织单位、地市覆盖和考点网络尚未建模；WC、国家队体系、省选、NOI 和 IOI 仍为赛历参考。</p>
           </section>
 
           <section v-else-if="section === 'participants'" class="view">
