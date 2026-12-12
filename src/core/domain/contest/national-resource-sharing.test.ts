@@ -8,7 +8,7 @@ import { createProblemSettingTaskExecutor } from '../../application/tasks/proble
 import { createProblemSettingProject, startProblemSettingProject, verifyProblemSettingProject } from '../competition/problem-setting/engine';
 import { advanceMonth } from '../time/engine';
 import { executeContestInstance } from './engine';
-import { noiContestDefinition } from '../../../data/competitions/noi';
+import { noiContestDefinition, noiSummerCampContestDefinition } from '../../../data/competitions/noi';
 
 describe('paired NOI resource reservations', () => {
   it('keeps shared reservations available until both independent events resolve', () => {
@@ -131,12 +131,12 @@ describe('paired NOI resource reservations', () => {
       meta: { ...verified.value.meta, updatedAt: '2028-07-01T00:00:00.000Z' },
     };
 
-    const formal = executeContestInstance(state, 'noi-2027', '2028-07-02T00:00:00.000Z');
+    const formal = executeContestInstance(state, 'noi-2027', noiContestDefinition, '2028-07-02T00:00:00.000Z');
     expect(formal.ok).toBe(true);
     if (!formal.ok) return;
     expect(formal.value.resources.reservations.every((item) => item.status === 'reserved')).toBe(true);
 
-    const experience = executeContestInstance(formal.value, 'noi-summer-camp-2027', '2028-07-03T00:00:00.000Z');
+    const experience = executeContestInstance(formal.value, 'noi-summer-camp-2027', noiSummerCampContestDefinition, '2028-07-03T00:00:00.000Z');
     expect(experience.ok).toBe(true);
     if (!experience.ok) return;
     expect(experience.value.contests.instances.find((item) => item.id === 'noi-2027')?.status).toMatch(/completed|degraded/);
