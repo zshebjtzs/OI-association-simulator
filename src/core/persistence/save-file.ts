@@ -856,6 +856,7 @@ const hasConsistentParticipantRegistrations = (gameState: GameState): boolean =>
       ? contest.definitionId.slice('provincial-selection-'.length)
       : null;
     return contest !== undefined && provinceId === registration.provinceId &&
+      gameState.resources.regional.provinces.some((province) => province.id === registration.provinceId) &&
       contest.seasonStartYear === registration.seasonStartYear &&
       Date.parse(registration.registeredAt) < Date.UTC(contest.scheduledAt.year, contest.scheduledAt.month - 1, 1);
   }) &&
