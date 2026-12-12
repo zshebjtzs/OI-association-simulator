@@ -183,6 +183,7 @@ describe('cooperation opportunity commands', () => {
     void tutorial;
     void participants;
     void nationalTeam;
+    void nationalTeam;
     const { partnerships, personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = state.organization;
     void partnerships;
     void personnelServiceProfiles;
@@ -238,7 +239,7 @@ describe('cooperation opportunity commands', () => {
     const pursued = decide(state, 'pursue');
     expect(pursued.ok).toBe(true);
     if (!pursued.ok) return;
-    const { finance, resources, tutorial, participants, ...legacyGameState } = pursued.value;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = pursued.value;
     void finance;
     void resources;
     void tutorial;
