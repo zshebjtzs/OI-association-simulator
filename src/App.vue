@@ -224,6 +224,8 @@ const completedNoiInstances = computed(() => game.value?.contests.instances.filt
 const nationalTeamCycles = computed(() => game.value ? getNationalTeamOverview(game.value) : []);
 const selectedNationalTeamCycle = computed(() => nationalTeamCycles.value.find((item) => item.cycle.id === selectedNationalTeamCycleId.value) ?? nationalTeamCycles.value[0] ?? null);
 const canRecordIoiResults = computed(() => Boolean(selectedNationalTeamCycle.value && selectedNationalTeamCycle.value.nationalTeam.length > 0 && selectedNationalTeamCycle.value.nationalTeam.every((member) => Boolean(ioiAwardDraft[member.participantId]))));
+const canScheduleIoi = computed(() => Boolean(game.value && selectedNationalTeamCycle.value &&
+  game.value.time.year * 12 + game.value.time.month < (selectedNationalTeamCycle.value.cycle.seasonStartYear + 1) * 12 + selectedIoiMonth.value));
 const availableNationalTeamCandidates = computed(() => game.value && selectedNationalTeamCycle.value
   ? getNationalTeamCandidates(game.value, selectedNationalTeamCycle.value.cycle.noiContestInstanceId)
   : game.value && selectedNationalTeamNoiInstanceId.value
@@ -1616,7 +1618,7 @@ onMounted(async () => {
                   <h3>04 · 记录后续训练完成情况</h3>
                   <p>只有实际参加 WC 的集训队成员可以进入训练完成名单。</p>
                   <div class="check-list"><label v-for="member in selectedNationalTeamCycle.winterCampAttendees" :key="member.participantId" class="check-row"><input v-model="trainingCompletionSelection" type="checkbox" :value="member.participantId" /><span>{{ member.name }}</span><small>WC 已出席</small></label></div>
-                  <div class="plan-footer"><span>训练完成 {{ trainingCompletionSelection.length }} 人</span><button class="button button-primary" :disabled="!trainingCompletionSelection.length" @click="saveNationalTrainingCompletion">确认训练完成</button></div>
+                  <div class="plan-footer"><span>训练完成 {{ trainingCompletionSelection.length }} 人</span><button class="button button-primary" :disabled="!trainingCompletionSelection.length || game.time.year !== selectedNationalTeamCycle.cycle.seasonStartYear + 1 || game.time.month < 2 || game.time.month > 7" @click="saveNationalTrainingCompletion">确认训练完成</button></div>
                 </div>
                 <div v-else-if="selectedNationalTeamCycle.cycle.training.completedAt" class="national-team-stage">
                   <h3>后续训练 · 已完成</h3><p>{{ selectedNationalTeamCycle.trainingParticipants.map((member) => member.name).join('、') }}</p>
@@ -1624,9 +1626,9 @@ onMounted(async () => {
 
                 <div v-if="selectedNationalTeamCycle.cycle.training.completedAt && !selectedNationalTeamCycle.cycle.nationalTeam.selectedAt" class="national-team-stage">
                   <h3>05 · 国家队最终选拔</h3>
-                  <p>从完成训练的成员中由玩家明确确认最终国家队名单；不硬编码 4 人名额。</p>
+                  <p>从完成训练的成员中由玩家明确确认最终国家队名单；需在次年 2—7 月完成，不硬编码 4 人名额。</p>
                   <div class="check-list"><label v-for="member in selectedNationalTeamCycle.trainingParticipants" :key="member.participantId" class="check-row"><input v-model="finalNationalTeamSelection" type="checkbox" :value="member.participantId" /><span>{{ member.name }}</span><small>已完成训练</small></label></div>
-                  <div class="plan-footer"><span>最终名单 {{ finalNationalTeamSelection.length }} 人</span><button class="button button-primary" :disabled="!finalNationalTeamSelection.length" @click="saveFinalNationalTeam">确认国家队</button></div>
+                  <div class="plan-footer"><span>最终名单 {{ finalNationalTeamSelection.length }} 人</span><button class="button button-primary" :disabled="!finalNationalTeamSelection.length || game.time.year !== selectedNationalTeamCycle.cycle.seasonStartYear + 1 || game.time.month < 2 || game.time.month > 7" @click="saveFinalNationalTeam">确认国家队</button></div>
                 </div>
                 <div v-else-if="selectedNationalTeamCycle.cycle.nationalTeam.selectedAt" class="national-team-stage">
                   <h3>最终国家队 · {{ selectedNationalTeamCycle.nationalTeam.length }} 人</h3>
@@ -1637,7 +1639,7 @@ onMounted(async () => {
                   <h3>06 · IOI 派队安排</h3>
                   <p>IOI 比赛月份在赛季次年 6—8 月窗口中选择，派队成员固定为最终国家队名单。</p>
                   <div class="form-field"><label for="ioi-month">IOI 举办月份</label><select id="ioi-month" v-model.number="selectedIoiMonth"><option :value="6">6 月</option><option :value="7">7 月</option><option :value="8">8 月</option></select></div>
-                  <div class="plan-footer"><span>计划时间：{{ formatMonth({ year: selectedNationalTeamCycle.cycle.seasonStartYear + 1, month: selectedIoiMonth }) }}</span><button class="button button-primary" @click="scheduleIoi">确认 IOI 派队</button></div>
+                  <div class="plan-footer"><span>计划时间：{{ formatMonth({ year: selectedNationalTeamCycle.cycle.seasonStartYear + 1, month: selectedIoiMonth }) }}</span><button class="button button-primary" :disabled="!canScheduleIoi" @click="scheduleIoi">确认 IOI 派队</button></div>
                 </div>
                 <div v-if="selectedNationalTeamCycle.cycle.ioi.status === 'planned'" class="national-team-stage">
                   <h3>07 · IOI 结果归档 · {{ formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt ?? { year: selectedNationalTeamCycle.cycle.seasonStartYear + 1, month: 6 }) }}</h3>
