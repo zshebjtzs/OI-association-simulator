@@ -36,6 +36,7 @@ export interface CompetitionResultRecord {
   readonly participationType: ParticipationType;
   readonly outcome: CompetitionResultOutcome;
   readonly registrationId: string | null;
+  readonly contestInstanceId: string | null;
   readonly recordedAt: string;
 }
 
