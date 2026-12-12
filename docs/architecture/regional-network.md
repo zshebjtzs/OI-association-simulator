@@ -17,6 +17,7 @@ A provincial commissioner and a host school are deliberately separate entities. 
 | CSP-J/S preliminary | Multiple city sites may be assigned; J and S can reuse a site record but maintain separate contest allocations. |
 | CSP-J/S semifinal | One or more concentration sites may be assigned within each participating province. |
 | NOIP | Each participating province has exactly one primary site; additional sites are permitted. |
+| Provincial selection | Each province-scoped instance can use only sites belonging to its own province; its site allocation is independent from every other province's instance. |
 
 Every participating province must have exactly one primary site. The player chooses which provinces participate; the simulator does not fabricate a nationwide province list or force every province to host a site.
 
@@ -32,7 +33,7 @@ Every participating province must have exactly one primary site. The player choo
 
 ## Persistence
 
-SaveFile v27 adds resources.regional with empty provinces, examSites, and contestAssignments arrays. The v26 migration adds only this empty state. It does not infer historical sites or attach old contests to invented locations.
+SaveFile v27 introduced resources.regional with empty provinces, examSites, and contestAssignments arrays. M3.13 advances the overall save schema to v28 for participant province snapshots and provincial-selection registration provenance; v27 → v28 assigns null to legacy participant provinces and an empty provincial registration ledger. No historical province or registration is inferred.
 
 ## Explicitly deferred
 
