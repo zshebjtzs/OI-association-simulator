@@ -183,11 +183,11 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 22,
       savedAt: '2026-12-12T01:00:00.000Z',
-      gameState: legacyState,
+      gameState: { ...legacyState, resources: legacyResourcesOf(state) },
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(26);
+    expect(migrated.value.schemaVersion).toBe(27);
     expect(migrated.value.gameState.participants).toEqual({ participants: [], results: [], registrations: [], stageRegistrations: [] });
   });
 
