@@ -180,7 +180,7 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
         const expectedPreliminary = registration.competitionStage === 'csp-j-semifinal'
           ? 'csp-j-preliminary'
           : 'csp-s-preliminary';
-        return !participant ||
+        return !participant || participant.schoolStage !== registration.schoolStageAtRegistration ||
           Date.parse(registration.registeredAt) < Date.parse(participant.registeredAt) ||
           (registration.competitionStage === 'csp-j-preliminary' && participant.schoolStage !== 'junior-high') ||
           (registration.competitionStage === 'csp-j-semifinal' && registration.schoolStageAtRegistration !== 'junior-high') ||
