@@ -249,6 +249,16 @@ export const recordCompetitionResult = (
   )) {
     return err({ code: 'duplicate-result', message: 'A result for this participant, season, and competition stage already exists.' });
   }
+  const stageRegistration = isCspStage(input.competitionStage)
+    ? state.participants.stageRegistrations.find((item) =>
+      item.participantId === participant.id &&
+      item.seasonStartYear === seasonStartYear &&
+      item.competitionStage === input.competitionStage,
+    )
+    : undefined;
+  if (isCspStage(input.competitionStage) && !stageRegistration) {
+    return err({ code: 'not-registered', message: 'A CSP-J/S result can only be recorded for a participant registered in the corresponding group and stage.' });
+  }
   if (isCspStage(input.competitionStage)) {
     if (typeof input.contestInstanceId !== 'string' || input.contestInstanceId.trim().length === 0 ||
         !cspContest || (cspContest.status !== 'completed' && cspContest.status !== 'degraded') ||
@@ -259,16 +269,6 @@ export const recordCompetitionResult = (
     }
   } else if (input.contestInstanceId !== undefined) {
     return err({ code: 'invalid-result', message: 'Only CSP-J/S result records accept a contest instance binding in this workflow.' });
-  }
-  const stageRegistration = isCspStage(input.competitionStage)
-    ? state.participants.stageRegistrations.find((item) =>
-      item.participantId === participant.id &&
-      item.seasonStartYear === seasonStartYear &&
-      item.competitionStage === input.competitionStage,
-    )
-    : undefined;
-  if (isCspStage(input.competitionStage) && !stageRegistration) {
-    return err({ code: 'not-registered', message: 'A CSP-J/S result can only be recorded for a participant registered in the corresponding group and stage.' });
   }
   if (stageRegistration && Date.parse(occurredAt) < Date.parse(stageRegistration.registeredAt)) {
     return err({ code: 'invalid-result', message: 'A competition result cannot predate the participant stage registration.' });
