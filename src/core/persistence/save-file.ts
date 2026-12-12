@@ -1074,7 +1074,7 @@ const isValidGameStateV23 = (value: unknown): boolean =>
     ...value,
     participants: {
       ...value.participants,
-      results: value.participants.results.map((result) => ({ ...result, registrationId: null })),
+      results: value.participants.results.map((result) => ({ ...result, registrationId: null, contestInstanceId: null })),
       registrations: [],
       stageRegistrations: [],
     },
@@ -1106,7 +1106,7 @@ const isValidGameStateV24 = (value: unknown): boolean =>
     ...value,
     participants: {
       ...value.participants,
-      results: value.participants.results.map((result) => ({ ...result, registrationId: null })),
+      results: value.participants.results.map((result) => ({ ...result, registrationId: null, contestInstanceId: null })),
       stageRegistrations: [],
     },
   });
@@ -1122,7 +1122,7 @@ const upgradeV24GameState = (value: Record<string, unknown>): Record<string, unk
     ...value,
     participants: {
       ...participants,
-      results: results.map((result) => ({ ...result, registrationId: null })),
+      results: results.map((result) => ({ ...result, registrationId: null, contestInstanceId: null })),
       stageRegistrations: [],
     },
   };
