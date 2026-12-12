@@ -26,27 +26,27 @@ const rules: ProblemSettingRules = {
   },
 };
 
-const createState = () => {
+const createState = (definitionId = 'noip', initialTime = { year: 2027, month: 9 }) => {
   const game = createNewGame({
     id: 'contest-command-test',
     createdAt: '2026-12-06T00:00:00.000Z',
-    initialTime: { year: 2027, month: 9 },
+    initialTime,
     associationName: '赛事命令测试协会',
     rngSeed: 123,
     initialPersonnel: [{ id: 'setter', name: '命题人', problemSettingSkill: 80, stability: 85 }],
   });
   if (!game.ok) throw new Error('Test fixture creation failed.');
   const project = createProblemSettingProject(game.value, {
-    id: 'noip-project',
-    competitionId: 'noip',
-    title: 'NOIP 命题项目',
+    id: `${definitionId}-project`,
+    competitionId: definitionId,
+    title: `${definitionId} 命题项目`,
     teamMemberIds: ['setter'],
     leaderId: 'setter',
     durationMonths: 1,
     rules,
   }, '2026-12-06T01:00:00.000Z');
   if (!project.ok) throw new Error(project.error.message);
-  const started = startProblemSettingProject(project.value, 'noip-project', '2026-12-06T01:01:00.000Z');
+  const started = startProblemSettingProject(project.value, `${definitionId}-project`, '2026-12-06T01:01:00.000Z');
   if (!started.ok) throw new Error(started.error.message);
   return started.value;
 };
@@ -71,6 +71,38 @@ describe('contest application commands', () => {
     expect(result.value.timeline.scheduledTasks.find((task) => task.kind === 'system.contest.execute')?.dependencies).toEqual([
       { taskId: 'problem-setting:noip-project', kind: 'hard' },
     ]);
+  });
+
+  it('creates separate CSP-J/S instances with an explicit player-entered demand forecast', () => {
+    const state = createState('csp-j-preliminary', { year: 2027, month: 7 });
+    const result = executeContestCommand(state, {
+      type: 'contest.create-instance',
+      definitionId: 'csp-j-preliminary',
+      instance: {
+        id: 'csp-j-preliminary-2027',
+        seasonStartYear: 2027,
+        problemSettingProjectId: 'csp-j-preliminary-project',
+        demandRules: { expectedParticipants: 420, maxDeviation: 35 },
+      },
+      occurredAt: '2027-07-02T01:03:00.000Z',
+    });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.value.contests.instances[0]).toMatchObject({
+      definitionId: 'csp-j-preliminary',
+      scheduledAt: { year: 2027, month: 9 },
+      definitionSnapshot: { demandRules: { expectedParticipants: 420, maxDeviation: 35 } },
+    });
+    expect(executeContestCommand(state, {
+      type: 'contest.create-instance',
+      definitionId: 'csp-j-preliminary',
+      instance: {
+        id: 'csp-j-preliminary-missing-forecast',
+        seasonStartYear: 2027,
+        problemSettingProjectId: 'csp-j-preliminary-project',
+      },
+      occurredAt: '2027-07-02T01:03:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'invalid-command' } });
   });
 
   it('rejects malformed commands and unknown definitions', () => {
