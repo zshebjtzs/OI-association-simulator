@@ -3,6 +3,7 @@ import { createStarterGame } from '../scenarios/starter-game';
 import { registerParticipant, registerParticipantForStage, recordCompetitionResult } from '../../domain/participants/engine';
 import { getCspStageRegistrationOverview, getParticipantOverview } from './participant-query';
 import { cspContestDefinitions } from '../../../data/competitions/csp';
+import type { GameState } from '../../domain/game-state';
 
 describe('participant overview query', () => {
   it('summarizes current-season eligibility without mutating game state', () => {
@@ -50,7 +51,7 @@ describe('participant overview query', () => {
           id: reportId, contestInstanceId: contestId, generatedAt: '2027-09-01T00:00:00.000Z',
         } as never],
       },
-    } as ReturnType<typeof createState>;
+    } as GameState;
     const preliminary = recordCompetitionResult(completed, {
       id: 'result-1', participantId: 'junior-1',
       competitionStage: 'csp-s-preliminary', outcome: 'formal-qualification',
