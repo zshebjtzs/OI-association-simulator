@@ -77,7 +77,7 @@ describe('getSeasonCalendar', () => {
     const instance = {
       id: 'noip-2027',
       definitionId: 'noip',
-      definitionSnapshot: {} as never,
+      definitionSnapshot: { name: 'NOIP' } as never,
       seasonId: '2027-2028',
       seasonStartYear: 2027,
       calendarEntryId: 'noip',
