@@ -17,6 +17,7 @@ export const executeParticipantCommand = (
   const command = input as Record<string, unknown>;
   if (command.type === 'participant.register') {
     if ((Object.keys(command).length !== 5 && Object.keys(command).length !== 6) ||
+        !Object.keys(command).every((key) => ['type', 'id', 'name', 'schoolStage', 'provinceId', 'occurredAt'].includes(key)) ||
         typeof command.id !== 'string' || typeof command.name !== 'string' ||
         (command.schoolStage !== 'junior-high' && command.schoolStage !== 'senior-high') ||
         (command.provinceId !== undefined && command.provinceId !== null && typeof command.provinceId !== 'string') ||
