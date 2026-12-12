@@ -78,8 +78,8 @@ export const isValidRegionalNetworkState = (value: unknown, contests: ContestSta
       new Set(assignments.map((item) => `${item.contestInstanceId}:${item.examSiteId}`)).size !== assignments.length) return false;
 
   if (sites.some((site) => !provinces.some((province) => province.id === site.provinceId))) return false;
-  if (sites.some((site) => { const operation = operations.find((item) => item.siteId === site.id); return !operation || operation.availableCapacity > site.operationalCapacity || Date.parse(operation.updatedAt) < Date.parse(site.createdAt); })) return false;
-  if (operations.some((item) => !sites.some((site) => site.id === item.siteId)) || partnerships.some((item) => !sites.some((site) => site.id === item.siteId)) || history.some((item) => !sites.some((site) => site.id === item.siteId && site.provinceId === item.provinceId))) return false;
+  if (sites.some((site) => { const operation = operations.find((item) => item.siteId === site.id); return !operation || operation.availableCapacity > site.operationalCapacity || Date.parse(operation.updatedAt) < Date.parse(site.updatedAt); })) return false;
+  if (operations.some((item) => !sites.some((site) => site.id === item.siteId)) || partnerships.some((item) => !sites.some((site) => site.id === item.siteId && Date.parse(item.establishedAt) >= Date.parse(site.createdAt))) || history.some((item) => !sites.some((site) => site.id === item.siteId && site.provinceId === item.provinceId && Date.parse(item.occurredAt) >= Date.parse(site.createdAt)))) return false;
 
   const monthlyLoads = new Map<string, number>();
   for (const assignment of assignments) {
