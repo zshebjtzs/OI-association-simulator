@@ -7,6 +7,7 @@ import type { TimeEngineState } from './time/types';
 import type { GameTime } from './shared/game-time';
 import type { RngState } from './shared/rng';
 import type { EventState } from './event/types';
+import type { TutorialState } from './tutorial/types';
 
 export interface GameMeta {
   readonly id: string;
@@ -30,4 +31,5 @@ export interface GameState {
   readonly contests: ContestState;
   readonly rng: RngState;
   readonly events: EventState;
+  readonly tutorial: TutorialState;
 }
