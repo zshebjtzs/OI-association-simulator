@@ -436,3 +436,21 @@ The regional network recognizes provincial selection as a supported contest stag
 SaveFile v28 adds nullable participant province assignments and the provincial-selection registration ledger. v27 → v28 sets all legacy participant provinces to null and adds an empty provincial registration array. It does not infer historical provinces, registrations, or provincial contest-instance links. Earlier save versions normalize through their original schemas before the v28 migration.
 
 This milestone does not implement score thresholds, rankings, quotas, automatic advancement sampling, real province datasets/GIS, NOI or NOI summer-camp contest execution, national-team selection, IOI, or calibrated regional reliability-to-incident formulas. Result categories remain explicit organization-adjudicated facts.
+
+
+## M3.14 — NOI formal contest and NOI summer-camp experience workflow
+
+NOI and the NOI summer-camp experience event are represented by two separate contest definitions and two separate July calendar entries in the same OI season. Each instance freezes its own player-entered demand forecast, staffing assignments, regional site plan, execution status, postmortem report and settlement path.
+
+Both instances must use the same NOI problem-setting project. The summer-camp instance can only be created after the same-season NOI instance exists and references that same project. This models the shared problem set without duplicating problem-setting work or allowing the experience event to drift onto a different set of problems.
+
+Common resource reservations are associated with the NOI instance and are shared by the two national instances through their shared project and scheduled month. Both instances independently verify the shared reservation coverage. The reservation group remains active while either instance is still planned and is fulfilled/released only after both executions have resolved. Personnel assignments remain independent per event and continue to consume each person's shared monthly service capacity. Exam-site assignments are independent, so each event must have its own sufficient regional site plan.
+
+Participant registration reuses the existing contest-registration ledger; no new persisted fields are introduced and SaveFile remains v28. The ledger now supports three contest stages:
+- NOIP: existing CSP-S formal / junior-high experience eligibility.
+- NOI: same-season provincial-selection formal qualification, senior-high participant, formal registration.
+- NOI summer camp: same-season provincial-selection strong-performance, junior-high participant, experience registration.
+
+Registration snapshots the stage, season, school stage, participation identity, evidence result, contest instance and timestamp. Results for NOI and the summer camp are only recordable after the corresponding instance is completed/degraded and its postmortem report exists; the result must reference that registration, instance and report timeline. Both national-event result outcomes are participation-only. Summer-camp participation does not create formal NOI qualification or any national-team eligibility.
+
+No score thresholds, quotas, ranking competition, automatic qualification formula, national-team selection or IOI delegation rules are introduced here; those remain outside M3.14 and are handled by the subsequent national-team/IOI design milestone.
