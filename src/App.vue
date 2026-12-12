@@ -28,6 +28,7 @@ import type { ResourceKind } from './core/domain/resources/types';
 import { calculateCashBalance } from './core/domain/finance/ledger';
 import { noipContestDefinition } from './data/competitions/noip';
 import { cspContestDefinitions } from './data/competitions/csp';
+import { createProvincialSelectionContestDefinition } from './data/competitions/provincial-selection';
 import { createSaveFile } from './core/persistence/save-file';
 import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
 import HelpCenter from './components/HelpCenter.vue';
@@ -70,6 +71,9 @@ const cspTeam = ref<string[]>(STARTER_PERSONNEL.map((person) => person.id));
 const cspLeader = ref<string>(STARTER_PERSONNEL[0]?.id ?? '');
 const cspCoordinator = ref<string>(STARTER_PERSONNEL[0]?.id ?? '');
 const cspJudge = ref<string>(STARTER_PERSONNEL[1]?.id ?? '');
+const selectedProvincialProvinceId = ref('');
+const provincialExpectedParticipants = ref(0);
+const provincialDemandDeviation = ref(0);
 
 const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
   { value: 'event-coordinator', label: '赛事协调' },
@@ -205,6 +209,34 @@ const cspPlanMonthsAvailable = computed(() => game.value
   ? (cspPlanScheduledAt.value.year - game.value.time.year) * 12 + cspPlanScheduledAt.value.month - game.value.time.month
   : 0);
 const selectedCspContestDefinition = computed(() => cspContestDefinitions.find((item) => item.id === selectedCspContestStage.value) ?? null);
+const activeProvinces = computed(() => game.value?.resources.regional.provinces.filter((item) => item.status === 'active') ?? []);
+const selectedProvincialProvince = computed(() => activeProvinces.value.find((item) => item.id === selectedProvincialProvinceId.value) ?? activeProvinces.value[0] ?? null);
+const provincialSeasonStartYear = computed(() => game.value
+  ? (game.value.time.month < 3 ? game.value.time.year - 1 : game.value.time.year)
+  : 2027);
+const provincialScheduledAt = computed(() => ({ year: provincialSeasonStartYear.value + 1, month: 3 }));
+const provincialMonthsAvailable = computed(() => game.value
+  ? (provincialScheduledAt.value.year - game.value.time.year) * 12 + provincialScheduledAt.value.month - game.value.time.month
+  : 0);
+const selectedProvincialDefinition = computed(() => selectedProvincialProvince.value
+  ? createProvincialSelectionContestDefinition(selectedProvincialProvince.value.id, selectedProvincialProvince.value.name)
+  : null);
+const selectedProvincialContestId = computed(() => selectedProvincialDefinition.value
+  ? `${selectedProvincialDefinition.value.id}-${provincialSeasonStartYear.value}`
+  : '');
+const selectedProvincialContest = computed(() => game.value && selectedProvincialDefinition.value
+  ? game.value.contests.instances.find((item) => item.definitionId === selectedProvincialDefinition.value?.id && item.seasonStartYear === provincialSeasonStartYear.value) ?? null
+  : null);
+const selectedProvincialProject = computed(() => game.value && selectedProvincialDefinition.value
+  ? game.value.competition.problemSettingProjects.find((item) => item.id === `${selectedProvincialContestId.value}-project`) ?? null
+  : null);
+const canCreateProvincialPlan = computed(() => Boolean(
+  game.value && game.value.timeline.phase === 'free' && selectedProvincialProvince.value &&
+  !selectedProvincialContest.value && provincialMonthsAvailable.value >= 1 &&
+  Number.isSafeInteger(provincialExpectedParticipants.value) && provincialExpectedParticipants.value > 0 &&
+  Number.isSafeInteger(provincialDemandDeviation.value) && provincialDemandDeviation.value >= 0 &&
+  provincialExpectedParticipants.value + provincialDemandDeviation.value <= 1_000_000
+));
 const selectedCspContest = computed(() => game.value
   ? game.value.contests.instances.find((item) =>
     item.definitionId === selectedCspContestStage.value &&
@@ -577,6 +609,89 @@ function createCspPlan(): void {
   }
   commit(next, `${seasonYear} 赛季 ${selectedCspContestDefinition.value.name} 已进入筹备，需求预测 ${cspExpectedParticipants.value} 人（±${cspDemandDeviation.value}）。`);
   completeTutorialStep('create-first-contest');
+}
+
+function createProvincialSelectionPlan(): void {
+  if (!game.value || !selectedProvincialProvince.value || !selectedProvincialDefinition.value || !canCreateProvincialPlan.value) return;
+  if (cspTeam.value.length === 0 || !cspTeam.value.includes(cspLeader.value)) {
+    showMessage('命题团队至少需要一名成员，负责人必须属于该团队。', true);
+    return;
+  }
+  if (cspCoordinator.value === cspJudge.value) {
+    showMessage('赛事协调与裁判岗位请选择不同人员。', true);
+    return;
+  }
+  const timestamp = now();
+  const definition = selectedProvincialDefinition.value;
+  const seasonYear = provincialSeasonStartYear.value;
+  const contestId = selectedProvincialContestId.value;
+  const projectId = `${contestId}-project`;
+  const durationMonths = Math.min(2, provincialMonthsAvailable.value);
+  let next = game.value;
+  const created = executeProblemSettingCommand(next, {
+    type: 'problem-setting.create',
+    project: {
+      id: projectId,
+      competitionId: definition.id,
+      title: `${seasonYear} 赛季 ${selectedProvincialProvince.value.name} 省选命题项目`,
+      teamMemberIds: cspTeam.value,
+      leaderId: cspLeader.value,
+      durationMonths,
+      rules: STARTER_PROBLEM_SETTING_RULES,
+    },
+    occurredAt: timestamp,
+  });
+  if (!created.ok) { showMessage(created.error.message, true); return; }
+  const started = executeProblemSettingCommand(created.value, {
+    type: 'problem-setting.start', projectId, occurredAt: timestamp,
+  });
+  if (!started.ok) { showMessage(started.error.message, true); return; }
+  const instance = executeContestCommand(started.value, {
+    type: 'contest.create-instance',
+    definitionId: definition.id,
+    instance: {
+      id: contestId,
+      seasonStartYear: seasonYear,
+      problemSettingProjectId: projectId,
+      demandRules: {
+        expectedParticipants: provincialExpectedParticipants.value,
+        maxDeviation: provincialDemandDeviation.value,
+      },
+    },
+    occurredAt: timestamp,
+  });
+  if (!instance.ok) { showMessage(instance.error.message, true); return; }
+  next = instance.value;
+  for (const requirement of definition.resourceRequirements) {
+    const pool = next.resources.pools.find((item) => item.kind === requirement.kind);
+    if (!pool) { showMessage(`缺少${resourceLabel[requirement.kind]}资源池。`, true); return; }
+    const reserved = executeResourceCommand(next, {
+      type: 'resource.reserve-for-contest',
+      reservationId: `${contestId}-${requirement.kind}`,
+      resourcePoolId: pool.id,
+      contestInstanceId: contestId,
+      units: requirement.units,
+      occurredAt: timestamp,
+    });
+    if (!reserved.ok) { showMessage(reserved.error.message, true); return; }
+    next = reserved.value;
+  }
+  for (const assignment of [
+    { personnelId: cspCoordinator.value, role: 'event-coordinator' as const },
+    { personnelId: cspJudge.value, role: 'judge' as const },
+  ]) {
+    const assigned = executeContestCommand(next, {
+      type: 'contest.assign-personnel',
+      contestInstanceId: contestId,
+      personnelId: assignment.personnelId,
+      role: assignment.role,
+      units: 1,
+      occurredAt: timestamp,
+    });
+    if (!assigned.ok) { showMessage(assigned.error.message, true); return; }
+    next = assigned.value;
+  }
+  commit(next, `${selectedProvincialProvince.value.name} ${seasonYear} 赛季省选已进入筹备，需求预测 ${provincialExpectedParticipants.value} 人（±${provincialDemandDeviation.value}）。`);
 }
 function createNoipPlan(): void {
   if (!game.value || !canStartNoip.value) return;
@@ -1265,7 +1380,51 @@ onMounted(async () => {
                 <div v-if="!cspContests.length" class="empty-state">尚无 CSP-J/S 经营实例。创建实例后，才能开放对应阶段的选手报名。</div>
               </div>
             </article>
-            <article v-if="canStartNoip" class="panel plan-panel">
+            
+            <article class="panel plan-panel">
+              <div class="panel-heading"><div><span class="eyebrow">PROVINCIAL SELECTION</span><h2>省选分省筹备</h2></div><span class="panel-index">03</span></div>
+              <p class="panel-description">每个省份独立建立省选实例，固定安排在对应 OI 赛季次年 3 月。总需求由玩家输入，选手追踪名单不替代总报名规模。</p>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="provincial-province">省级组织</label>
+                  <select id="provincial-province" v-model="selectedProvincialProvinceId">
+                    <option value="" disabled>选择省级组织</option>
+                    <option v-for="province in activeProvinces" :key="province.id" :value="province.id">{{ province.name }} · {{ province.commissionerName }}</option>
+                  </select>
+                  <label class="sub-label" for="provincial-demand-expected">总报名需求预测</label>
+                  <input id="provincial-demand-expected" v-model.number="provincialExpectedParticipants" type="number" min="1" max="1000000" step="1" />
+                  <label class="sub-label" for="provincial-demand-deviation">需求波动范围（±人）</label>
+                  <input id="provincial-demand-deviation" v-model.number="provincialDemandDeviation" type="number" min="0" max="250000" step="1" />
+                </div>
+                <div class="form-field">
+                  <label>命题团队</label>
+                  <div class="check-list">
+                    <label v-for="person in game.organization.personnel" :key="person.id" class="check-row"><input v-model="cspTeam" type="checkbox" :value="person.id" /><span>{{ person.name }}</span><small>命题 {{ person.problemSettingSkill }} · 稳定 {{ person.stability }}</small></label>
+                  </div>
+                  <label class="sub-label">命题负责人</label><select v-model="cspLeader"><option v-for="person in game.organization.personnel.filter((item) => cspTeam.includes(item.id))" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                  <label class="sub-label">赛事协调</label><select v-model="cspCoordinator"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                  <label class="sub-label">评测 / 裁判</label><select v-model="cspJudge"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                </div>
+              </div>
+              <div class="plan-footer">
+                <span>计划举办：{{ formatMonth(provincialScheduledAt) }} · 可筹备 {{ provincialMonthsAvailable }} 个月 · 预测 {{ provincialExpectedParticipants }} 人（±{{ provincialDemandDeviation }}）</span>
+                <button class="button button-primary" :disabled="!canCreateProvincialPlan" @click="createProvincialSelectionPlan">启动省选命题并创建实例 <span>→</span></button>
+              </div>
+              <div v-if="selectedProvincialContest" class="project-meta">
+                <span>{{ selectedProvincialContest.definitionSnapshot.name }}</span>
+                <span>{{ selectedProvincialContest.status }}</span>
+                <span>{{ selectedProvincialContest.resultReportId ? '已生成赛后报告' : '等待赛事执行' }}</span>
+              </div>
+              <div v-if="selectedProvincialProject" class="action-callout">
+                <div><strong>命题项目：{{ selectedProvincialProject.status }}</strong><p>命题完成后按现有流程验题或修正缺陷。</p></div>
+                <div class="action-buttons">
+                  <button v-if="selectedProvincialProject.status === 'awaiting-verification'" class="button button-primary" @click="verifyProject(true, selectedProvincialProject.id)">执行验题</button>
+                  <button v-if="selectedProvincialProject.status === 'awaiting-verification'" class="button button-secondary" @click="verifyProject(false, selectedProvincialProject.id)">跳过验题</button>
+                  <button v-if="selectedProvincialProject.status === 'awaiting-corrections'" class="button button-primary" @click="correctDiscoveredDefects(selectedProvincialProject.id)">修正已发现缺陷</button>
+                </div>
+              </div>
+            </article>
+<article v-if="canStartNoip" class="panel plan-panel">
               <div class="panel-heading"><div><span class="eyebrow">NEW CONTEST PLAN</span><h2>创建 {{ noipPlanSeasonStartYear }} 赛季 NOIP 筹备方案</h2></div><span class="panel-index">01</span></div>
               <p class="panel-description">赛事固定安排在 11 月。命题工作需要提前一个月启动，完成后再进行验题和赛事执行。</p>
               <div class="form-grid">
