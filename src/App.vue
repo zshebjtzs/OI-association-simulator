@@ -341,13 +341,18 @@ const selectedProvincialRegistration = computed(() => game.value && selectedPart
 const selectedProvincialEligibility = computed(() => game.value && selectedParticipant.value && selectedProvincialRegistrationContest.value
   ? getParticipantEligibility(game.value, selectedParticipant.value.id, 'provincial-selection', selectedProvincialRegistrationContest.value.seasonStartYear)
   : null);
-const canRegisterForProvincialSelection = computed(() => Boolean(
-  game.value && selectedParticipant.value && selectedProvincialRegistrationContest.value?.status === 'planned' &&
-  game.value.time.year * 12 + game.value.time.month < selectedProvincialRegistrationContest.value.scheduledAt.year * 12 + selectedProvincialRegistrationContest.value.scheduledAt.month &&
-  selectedProvincialEligibility.value && selectedProvincialEligibility.value.status !== 'ineligible' &&
-  selectedProvincialEligibility.value.evidenceResultId && !selectedProvincialRegistration.value &&
-  selectedParticipant.value.provinceId === selectedProvincialRegistrationContest.value.definitionId.slice('provincial-selection-'.length),
-));
+const canRegisterForProvincialSelection = computed(() => {
+  const participant = selectedParticipant.value;
+  const contest = selectedProvincialRegistrationContest.value;
+  const eligibility = selectedProvincialEligibility.value;
+  return Boolean(
+    game.value && participant && contest?.status === 'planned' &&
+    game.value.time.year * 12 + game.value.time.month < contest.scheduledAt.year * 12 + contest.scheduledAt.month &&
+    eligibility && eligibility.status !== 'ineligible' && eligibility.evidenceResultId &&
+    !selectedProvincialRegistration.value &&
+    participant.provinceId === contest.definitionId.slice('provincial-selection-'.length),
+  );
+});
 const selectedProvincialResultRegistration = computed(() => {
   if (!game.value || !selectedParticipant.value || selectedCompetitionStage.value !== 'provincial-selection') return null;
   const candidates = game.value.participants.provincialRegistrations
@@ -406,7 +411,7 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
     { value: 'first-prize', label: '一等奖' },
     { value: 'participated', label: '已参赛，未获得体验资格' },
   ];
-  if (selectedCompetitionStage.value === 'noip' || selectedCompetitionStage.value === 'provincial-selection') return [
+  if (selectedCompetitionStage.value === 'noip') return [
     { value: 'formal-qualification', label: '正式晋级' },
     { value: 'strong-performance', label: '组织认定：表现较好' },
     { value: 'participated', label: '已参赛，未晋级' },
