@@ -92,12 +92,13 @@ export const updateExamSite = (
 
 export const assignExamSiteToContest = (
   state: GameState,
-  input: { assignmentId: string; contestInstanceId: string; examSiteId: string; allocatedCapacity: number; role: ExamSiteRole },
+  input: { assignmentId: string; contestInstanceId: string; examSiteId: string; expectedParticipants: number; allocatedCapacity: number; role: ExamSiteRole },
   occurredAt: string,
 ): Result<GameState, RegionalError> => {
   if (state.timeline.phase !== 'free') return err({ code: 'invalid-input', message: '赛事考点分配只能在自由经营阶段进行。' });
   if (!safeName(input.assignmentId) || !safeName(input.contestInstanceId) || !safeName(input.examSiteId) ||
-      !Number.isSafeInteger(input.allocatedCapacity) || input.allocatedCapacity <= 0 ||
+      !Number.isSafeInteger(input.expectedParticipants) || input.expectedParticipants < 0 ||
+      !Number.isSafeInteger(input.allocatedCapacity) || input.allocatedCapacity <= 0 || input.expectedParticipants > input.allocatedCapacity ||
       (input.role !== 'primary' && input.role !== 'additional') || !iso(occurredAt)) return err({ code: 'invalid-input', message: '赛事考点分配参数无效。' });
   const contest = state.contests.instances.find((item) => item.id === input.contestInstanceId);
   if (!contest) return err({ code: 'contest-not-found', message: '赛事实例不存在。' });
@@ -131,7 +132,7 @@ export const assignExamSiteToContest = (
     id: existing?.id ?? input.assignmentId.trim(), contestInstanceId: contest.id, examSiteId: site.id,
     provinceId: province.id, provinceName: province.name, commissionerName: province.commissionerName,
     cityId: site.cityId, cityName: site.cityName, hostSchoolName: site.hostSchoolName, supportedStage: stage,
-    allocatedCapacity: input.allocatedCapacity, siteCapacitySnapshot: site.operationalCapacity,
+    expectedParticipants: input.expectedParticipants, allocatedCapacity: input.allocatedCapacity, siteCapacitySnapshot: site.operationalCapacity,
     networkReliabilitySnapshot: site.networkReliability, equipmentReliabilitySnapshot: site.equipmentReliability,
     role: input.role, assignedAt: occurredAt,
   };
@@ -160,6 +161,8 @@ export const removeExamSiteAssignment = (
 export interface ContestSitePlan {
   readonly stage: RegionalContestStage;
   readonly assignments: readonly ContestSiteAssignment[];
+  readonly expectedParticipants: number;
+  readonly requiredParticipants: number;
   readonly allocatedCapacity: number;
   readonly requiredCapacity: number;
   readonly sufficient: boolean;
@@ -172,15 +175,18 @@ export const getContestSitePlan = (state: GameState, contestInstanceId: string):
   const stage = getRegionalContestStage(contest.definitionId);
   if (!stage) return null;
   const assignments = state.resources.regional.contestAssignments.filter((item) => item.contestInstanceId === contest.id);
+  const expectedParticipants = assignments.reduce((sum, item) => sum + item.expectedParticipants, 0);
+  const requiredParticipants = contest.definitionSnapshot.demandRules.expectedParticipants;
   const allocatedCapacity = assignments.reduce((sum, item) => sum + item.allocatedCapacity, 0);
   const requiredCapacity = contest.definitionSnapshot.demandRules.expectedParticipants + contest.definitionSnapshot.demandRules.maxDeviation;
   const reasons: string[] = [];
   if (assignments.length === 0) reasons.push('尚未分配考点。');
+  if (expectedParticipants !== requiredParticipants) reasons.push(`地区预计参赛人数合计 ${expectedParticipants}，必须与赛事总需求预测 ${requiredParticipants} 一致。`);
   if (allocatedCapacity < requiredCapacity) reasons.push(`考点容量合计 ${allocatedCapacity}，低于最大需求 ${requiredCapacity}。`);
   const provinceIds = new Set(assignments.map((item) => item.provinceId));
   for (const provinceId of provinceIds) {
     const primaryCount = assignments.filter((item) => item.provinceId === provinceId && item.role === 'primary').length;
     if (primaryCount !== 1) reasons.push(`省份 ${provinceId} 必须且只能设置一个主考点。`);
   }
-  return { stage, assignments, allocatedCapacity, requiredCapacity, sufficient: reasons.length === 0, reasons };
+  return { stage, assignments, expectedParticipants, requiredParticipants, allocatedCapacity, requiredCapacity, sufficient: reasons.length === 0, reasons };
 };
