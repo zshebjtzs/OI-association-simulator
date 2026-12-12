@@ -62,10 +62,11 @@ const isOutcomeAllowed = (
   outcome: CompetitionResultOutcome,
 ): boolean => {
   if (outcome === 'formal-qualification') {
-    return participationType === 'formal' &&
-      (stage === 'csp-j-preliminary' || stage === 'csp-j-semifinal' ||
-        stage === 'csp-s-preliminary' || stage === 'csp-s-semifinal' ||
-        (schoolStage === 'senior-high' && (stage === 'noip' || stage === 'provincial-selection')));
+    if (participationType !== 'formal') return false;
+    if (stage === 'csp-j-preliminary' || stage === 'csp-j-semifinal') return schoolStage === 'junior-high';
+    if (stage === 'csp-s-preliminary') return true;
+    return schoolStage === 'senior-high' &&
+      (stage === 'csp-s-semifinal' || stage === 'noip' || stage === 'provincial-selection');
   }
   if (outcome === 'first-prize') {
     return stage === 'csp-s-semifinal' && schoolStage === 'junior-high' && participationType === 'formal';
