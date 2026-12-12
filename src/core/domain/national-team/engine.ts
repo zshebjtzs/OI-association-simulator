@@ -51,7 +51,8 @@ export const createNationalTeamCycle = (
     return err({ code: 'noi-not-ready', message: '必须先完成同赛季 NOI 正式赛并生成赛后报告。' });
   }
   const report = state.contests.reports.find((item) => item.id === noi.resultReportId);
-  if (!report || report.contestInstanceId !== noi.id || Date.parse(occurredAt) < Date.parse(report.generatedAt)) {
+  if (!report || report.contestInstanceId !== noi.id || Date.parse(occurredAt) < Date.parse(report.generatedAt) ||
+      state.time.year * 12 + state.time.month >= (noi.seasonStartYear + 2) * 12 + 1) {
     return err({ code: 'noi-not-ready', message: 'NOI 正式赛缺少匹配的赛后报告。' });
   }
   if (state.nationalTeam.cycles.some((item) => item.seasonStartYear === noi.seasonStartYear || item.id === input.id.trim())) {
@@ -138,8 +139,6 @@ export const recordWinterCamp = (
     return err({ code: 'stage-not-ready', message: '必须先确认国家集训队名单，且冬令营尚未记录。' });
   }
   if (state.time.year !== cycle.winterCamp.scheduledAt.year || state.time.month !== 1 ||
-      new Date(occurredAt).getUTCFullYear() !== cycle.winterCamp.scheduledAt.year ||
-      new Date(occurredAt).getUTCMonth() !== 0 ||
       Date.parse(occurredAt) < Date.parse(cycle.trainingTeam.selectedAt)) {
     return err({ code: 'invalid-schedule', message: 'WC 只能在赛季次年 1 月记录。' });
   }
@@ -263,7 +262,7 @@ export const recordIoiOutcome = (
     return err({ code: 'stage-not-ready', message: '必须先完成 IOI 派队安排，且该周期尚未归档。' });
   }
   if (state.time.year !== cycle.ioi.scheduledAt.year || state.time.month !== cycle.ioi.scheduledAt.month ||
-      Date.parse(occurredAt) < Date.UTC(cycle.ioi.scheduledAt.year, cycle.ioi.scheduledAt.month - 1, 1)) {
+      Date.parse(occurredAt) < Date.parse(cycle.nationalTeam.selectedAt ?? '')) {
     return err({ code: 'invalid-schedule', message: 'IOI 结果只能在计划举办月份录入。' });
   }
   const results = input.results ?? [];
