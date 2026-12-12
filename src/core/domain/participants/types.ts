@@ -35,6 +35,7 @@ export interface CompetitionResultRecord {
   readonly schoolStageAtTime: SchoolStage;
   readonly participationType: ParticipationType;
   readonly outcome: CompetitionResultOutcome;
+  readonly registrationId: string | null;
   readonly recordedAt: string;
 }
 
@@ -50,10 +51,28 @@ export interface ParticipantContestRegistration {
   readonly registeredAt: string;
 }
 
+export type CspCompetitionStage =
+  | 'csp-j-preliminary'
+  | 'csp-j-semifinal'
+  | 'csp-s-preliminary'
+  | 'csp-s-semifinal';
+
+export interface ParticipantStageRegistration {
+  readonly id: string;
+  readonly participantId: string;
+  readonly competitionStage: CspCompetitionStage;
+  readonly seasonStartYear: number;
+  readonly schoolStageAtRegistration: SchoolStage;
+  readonly participationType: 'formal';
+  readonly eligibilityEvidenceResultId: string | null;
+  readonly registeredAt: string;
+}
+
 export interface ParticipantState {
   readonly participants: readonly CompetitionParticipant[];
   readonly results: readonly CompetitionResultRecord[];
   readonly registrations: readonly ParticipantContestRegistration[];
+  readonly stageRegistrations: readonly ParticipantStageRegistration[];
 }
 
 export const createInitialParticipantState = (): ParticipantState => ({
