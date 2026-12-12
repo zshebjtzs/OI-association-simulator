@@ -170,7 +170,9 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
           Date.parse(registration.registeredAt) < Date.parse(participant.registeredAt);
       })) return false;
 
-  if (new Set(stageRegistrations.map((registration) => registration.id)).size !== stageRegistrations.length ||
+  const allRegistrationIds = [...registrations, ...stageRegistrations].map((registration) => registration.id);
+  if (new Set(allRegistrationIds).size !== allRegistrationIds.length ||
+      new Set(stageRegistrations.map((registration) => registration.id)).size !== stageRegistrations.length ||
       new Set(stageRegistrations.map((registration) =>
         `${registration.participantId}:${registration.seasonStartYear}:${registration.competitionStage}`,
       )).size !== stageRegistrations.length ||
