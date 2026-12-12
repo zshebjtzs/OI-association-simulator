@@ -714,6 +714,7 @@ export const executeContestInstance = (
         item.scheduledAt.year === instance.scheduledAt.year &&
         item.scheduledAt.month === instance.scheduledAt.month,
       );
+      if (sharedInstances.length === 0) return resolveContestResourceReservations(state.resources, instance.id, status, occurredAt);
       const pendingSibling = sharedInstances.some((item) => item.id !== instance.id && item.status === 'planned');
       if (pendingSibling) return state.resources;
       const groupOutcome: 'completed' | 'degraded' | 'not-held' = status === 'not-held' &&
