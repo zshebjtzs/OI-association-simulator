@@ -45,7 +45,7 @@ describe('participant eligibility', () => {
   it('keeps J group terminal and does not let its result unlock NOIP', () => {
     let state = register(createState(), 'junior', 'junior-high');
     state = record(state, 'j-pre', 'junior', 'csp-j-preliminary', 'formal-qualification');
-    state = record(state, 'j-final', 'junior', 'csp-j-semifinal', 'formal-qualification');
+    state = record(state, 'j-final', 'junior', 'csp-j-semifinal', 'participated');
     expect(getParticipantEligibility(state, 'junior', 'noip')?.status).toBe('ineligible');
   });
 
