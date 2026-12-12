@@ -43,6 +43,7 @@ export const updateProvincialOrganization = (
   if (!safeName(input.provinceId) || !safeName(input.name) || !safeName(input.commissionerName) || !['active', 'inactive'].includes(input.status) || !iso(occurredAt)) return err({ code: 'invalid-input', message: '省级组织更新参数无效。' });
   const province = state.resources.regional.provinces.find((item) => item.id === input.provinceId);
   if (!province) return err({ code: 'province-not-found', message: '省级组织不存在。' });
+  if (state.resources.regional.contestAssignments.some((assignment) => assignment.provinceId === province.id && state.contests.instances.some((contest) => contest.id === assignment.contestInstanceId && contest.status === 'planned'))) return err({ code: 'province-has-sites', message: '该省仍有未执行赛事分配，不能修改省级组织信息。' });
   if (input.status === 'inactive' && state.resources.regional.examSites.some((site) => site.provinceId === province.id && site.status === 'active')) return err({ code: 'province-has-sites', message: '请先停用该省所有启用考点，再停用省级组织。' });
   const updated = { ...province, name: input.name.trim(), commissionerName: input.commissionerName.trim(), appointedAt: input.commissionerName.trim() === province.commissionerName ? province.appointedAt : occurredAt, status: input.status };
   return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: { ...state.resources.regional, provinces: state.resources.regional.provinces.map((item) => item.id === province.id ? updated : item) } } });
@@ -117,7 +118,7 @@ export const assignExamSiteToContest = (
 
   const provinceAssignments = state.resources.regional.contestAssignments.filter((item) => item.contestInstanceId === contest.id && item.provinceId === province.id && item.id !== existing?.id);
   if (input.role === 'primary' && provinceAssignments.some((item) => item.role === 'primary')) return err({ code: 'assignment-conflict', message: '同一省份在同一场赛事中只能设置一个主考点。' });
-  if (input.role === 'additional' && provinceAssignments.length > 0 && !provinceAssignments.some((item) => item.role === 'primary')) return err({ code: 'assignment-conflict', message: '请先为该省份设置主考点，再添加附加考点。' });
+  if (input.role === 'additional' && !provinceAssignments.some((item) => item.role === 'primary')) return err({ code: 'assignment-conflict', message: '请先为该省份设置主考点，再添加附加考点。' });
 
   const assignment: ContestSiteAssignment = {
     id: existing?.id ?? input.assignmentId.trim(), contestInstanceId: contest.id, examSiteId: site.id,
