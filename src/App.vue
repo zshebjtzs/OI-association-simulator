@@ -5,6 +5,9 @@ import { executeContestCommand } from './core/application/commands/contest-comma
 import { executeContestFinancialSettlementCommand } from './core/application/commands/contest-finance-command';
 import { executePersonnelCommand } from './core/application/commands/personnel-command';
 import { executeParticipantCommand } from './core/application/commands/participant-command';
+import { executeNationalTeamCommand } from './core/application/commands/national-team-command';
+import { getNationalTeamCandidates, getNationalTeamOverview } from './core/application/queries/national-team-query';
+import type { NationalTeamIoiAward } from './core/domain/national-team/types';
 import { executeProblemSettingCommand } from './core/application/commands/problem-setting-command';
 import { executeResourceCommand } from './core/application/commands/resource-command';
 import { executeTimeCommand } from './core/application/commands/time-command';
@@ -35,7 +38,7 @@ import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-re
 import HelpCenter from './components/HelpCenter.vue';
 import RegionalManagement from './components/RegionalManagement.vue';
 
-type Section = 'overview' | 'calendar' | 'participants' | 'contests' | 'regions' | 'people' | 'finance' | 'events' | 'archive';
+type Section = 'overview' | 'calendar' | 'national-team' | 'participants' | 'contests' | 'regions' | 'people' | 'finance' | 'events' | 'archive';
 const SAVE_SLOT = 'autosave';
 const repository = new LocalStorageSaveRepository(window.localStorage);
 const game = shallowRef<GameState | null>(null);
@@ -68,6 +71,14 @@ const selectedCompetitionStage = ref<CompetitionStage>('csp-s-preliminary');
 const selectedResultOutcome = ref<CompetitionResultOutcome>('formal-qualification');
 const selectedNoipContestId = ref('');
 const selectedNationalRegistrationContestId = ref('');
+const selectedNationalTeamCycleId = ref('');
+const selectedNationalTeamNoiInstanceId = ref('');
+const trainingTeamSelection = ref<string[]>([]);
+const winterCampAttendanceSelection = ref<string[]>([]);
+const trainingCompletionSelection = ref<string[]>([]);
+const finalNationalTeamSelection = ref<string[]>([]);
+const selectedIoiMonth = ref(6);
+const ioiAwardDraft = reactive<Record<string, NationalTeamIoiAward>>({});
 const noiExpectedParticipants = ref(0);
 const noiDemandDeviation = ref(0);
 const noiSummerCampExpectedParticipants = ref(0);
@@ -93,6 +104,7 @@ const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
 const sections: readonly { id: Section; label: string; en: string }[] = [
   { id: 'overview', label: '经营总览', en: 'OVERVIEW' },
   { id: 'calendar', label: '赛季日历', en: 'SEASON CALENDAR' },
+  { id: 'national-team', label: '国家队体系', en: 'NATIONAL TEAM' },
   { id: 'participants', label: '选手与资格', en: 'PARTICIPANTS' },
   { id: 'contests', label: '赛事管理', en: 'COMPETITIONS' },
   { id: 'regions', label: '省级组织与考点', en: 'PROVINCIAL NETWORK' },
@@ -206,6 +218,34 @@ const noiPlanExists = computed(() => Boolean(game.value?.contests.instances.some
 const noiSummerCampPlanExists = computed(() => Boolean(game.value?.contests.instances.some((item) => item.definitionId === 'noi-summer-camp' && item.seasonStartYear === noiPlanSeasonStartYear.value)));
 const canCreateNoiPlans = computed(() => Boolean(game.value && game.value.timeline.phase === 'free' && !noiPlanExists.value && !noiSummerCampPlanExists.value && noiMonthsAvailable.value >= 1 && cspTeam.value.length > 0 && cspTeam.value.includes(cspLeader.value) && cspCoordinator.value !== cspJudge.value && Number.isSafeInteger(noiExpectedParticipants.value) && noiExpectedParticipants.value > 0 && Number.isSafeInteger(noiDemandDeviation.value) && noiDemandDeviation.value >= 0 && noiExpectedParticipants.value + noiDemandDeviation.value <= 1_000_000 && Number.isSafeInteger(noiSummerCampExpectedParticipants.value) && noiSummerCampExpectedParticipants.value > 0 && Number.isSafeInteger(noiSummerCampDemandDeviation.value) && noiSummerCampDemandDeviation.value >= 0 && noiSummerCampExpectedParticipants.value + noiSummerCampDemandDeviation.value <= 1_000_000));
 const nationalContests = computed(() => game.value?.contests.instances.filter((contest) => contest.definitionId === 'noi' || contest.definitionId === 'noi-summer-camp').sort((a, b) => a.scheduledAt.year - b.scheduledAt.year || a.definitionId.localeCompare(b.definitionId)) ?? []);
+const completedNoiInstances = computed(() => game.value?.contests.instances.filter((contest) =>
+  contest.definitionId === 'noi' && (contest.status === 'completed' || contest.status === 'degraded') && contest.resultReportId,
+).sort((a, b) => b.scheduledAt.year - a.scheduledAt.year || b.scheduledAt.month - a.scheduledAt.month) ?? []);
+const nationalTeamCycles = computed(() => game.value ? getNationalTeamOverview(game.value) : []);
+const selectedNationalTeamCycle = computed(() => nationalTeamCycles.value.find((item) => item.cycle.id === selectedNationalTeamCycleId.value) ?? nationalTeamCycles.value[0] ?? null);
+const availableNationalTeamCandidates = computed(() => game.value && selectedNationalTeamCycle.value
+  ? getNationalTeamCandidates(game.value, selectedNationalTeamCycle.value.cycle.noiContestInstanceId)
+  : game.value && selectedNationalTeamNoiInstanceId.value
+    ? getNationalTeamCandidates(game.value, selectedNationalTeamNoiInstanceId.value)
+    : []);
+const unprocessedNoiInstances = computed(() => completedNoiInstances.value.filter((contest) =>
+  !game.value?.nationalTeam.cycles.some((cycle) => cycle.noiContestInstanceId === contest.id),
+));
+const canCreateNationalTeamCycle = computed(() => Boolean(game.value && game.value.timeline.phase === 'free' && selectedNationalTeamNoiInstanceId.value && unprocessedNoiInstances.value.some((contest) => contest.id === selectedNationalTeamNoiInstanceId.value)));
+watch(unprocessedNoiInstances, (items) => {
+  if (!items.some((item) => item.id === selectedNationalTeamNoiInstanceId.value)) selectedNationalTeamNoiInstanceId.value = items[0]?.id ?? '';
+}, { immediate: true });
+watch(nationalTeamCycles, (items) => {
+  if (!items.some((item) => item.cycle.id === selectedNationalTeamCycleId.value)) selectedNationalTeamCycleId.value = items[0]?.cycle.id ?? '';
+}, { immediate: true });
+watch(selectedNationalTeamCycle, (item) => {
+  trainingTeamSelection.value = item?.cycle.trainingTeam.members.map((member) => member.participantId) ?? [];
+  winterCampAttendanceSelection.value = item?.winterCampAttendees.map((member) => member.participantId) ?? item?.trainingTeam.map((member) => member.participantId) ?? [];
+  trainingCompletionSelection.value = item?.trainingParticipants.map((member) => member.participantId) ?? [];
+  finalNationalTeamSelection.value = item?.nationalTeam.map((member) => member.participantId) ?? [];
+  for (const result of item?.ioiResults ?? []) ioiAwardDraft[result.participantId] = result.award as NationalTeamIoiAward;
+}, { immediate: true });
+
 watch(nationalContests, (items) => { if (!items.some((item) => item.id === selectedNationalRegistrationContestId.value)) selectedNationalRegistrationContestId.value = items[0]?.id ?? ''; }, { immediate: true });
 const selectedNationalRegistrationContest = computed(() => nationalContests.value.find((contest) => contest.id === selectedNationalRegistrationContestId.value) ?? nationalContests.value[0] ?? null);
 const selectedNationalEligibilityTarget = computed<EligibilityTarget | null>(() => selectedNationalRegistrationContest.value?.definitionId === 'noi' ? 'noi' : selectedNationalRegistrationContest.value?.definitionId === 'noi-summer-camp' ? 'noi-summer-camp' : null);
@@ -1133,6 +1173,117 @@ function recordParticipantCompetitionResult(): void {
   });
   applyResult(result, '赛事结果已记录，相关资格已重新计算。');
 }
+
+function runNationalTeamCommand(command: Record<string, unknown>, successMessage: string): void {
+  if (!game.value) return;
+  const result = executeNationalTeamCommand(game.value, { ...command, occurredAt: now() });
+  applyResult(result, successMessage);
+}
+function createNationalTeamCycle(): void {
+  if (!game.value || !canCreateNationalTeamCycle.value) return;
+  const noi = completedNoiInstances.value.find((item) => item.id === selectedNationalTeamNoiInstanceId.value);
+  if (!noi) return;
+  runNationalTeamCommand({
+    type: 'national-team.create-cycle',
+    id: `national-team-cycle-${noi.seasonStartYear + 1}`,
+    noiContestInstanceId: noi.id,
+  }, '国家队培养周期已建立，来源绑定到上一赛季 NOI 正式赛。');
+}
+function saveNationalTrainingTeam(): void {
+  if (!selectedNationalTeamCycle.value) return;
+  runNationalTeamCommand({
+    type: 'national-team.set-training-team',
+    cycleId: selectedNationalTeamCycle.value.cycle.id,
+    participantIds: trainingTeamSelection.value,
+  }, '国家集训队名单已确认；成员来源均保留 NOI 正式报名和结果记录。');
+}
+function saveWinterCamp(): void {
+  if (!selectedNationalTeamCycle.value) return;
+  const members = selectedNationalTeamCycle.value.trainingTeam;
+  const attendance = members.map((member) => ({
+    participantId: member.participantId,
+    attendance: winterCampAttendanceSelection.value.includes(member.participantId) ? 'attended' : 'absent',
+  }));
+  runNationalTeamCommand({
+    type: 'national-team.record-winter-camp',
+    cycleId: selectedNationalTeamCycle.value.cycle.id,
+    status: 'completed',
+    attendance,
+  }, 'WC 冬令营出席记录已保存。');
+}
+function markWinterCampNotHeld(): void {
+  if (!selectedNationalTeamCycle.value) return;
+  runNationalTeamCommand({
+    type: 'national-team.record-winter-camp',
+    cycleId: selectedNationalTeamCycle.value.cycle.id,
+    status: 'not-held',
+    attendance: [],
+  }, 'WC 冬令营已记录为未能举办。');
+}
+function saveNationalTrainingCompletion(): void {
+  if (!selectedNationalTeamCycle.value) return;
+  runNationalTeamCommand({
+    type: 'national-team.complete-training',
+    cycleId: selectedNationalTeamCycle.value.cycle.id,
+    participantIds: trainingCompletionSelection.value,
+  }, '国家队训练阶段已记录完成。');
+}
+function saveFinalNationalTeam(): void {
+  if (!selectedNationalTeamCycle.value) return;
+  runNationalTeamCommand({
+    type: 'national-team.select-final-team',
+    cycleId: selectedNationalTeamCycle.value.cycle.id,
+    participantIds: finalNationalTeamSelection.value,
+  }, '最终国家队名单已确认。');
+}
+function scheduleIoi(): void {
+  if (!selectedNationalTeamCycle.value) return;
+  runNationalTeamCommand({
+    type: 'national-team.schedule-ioi',
+    cycleId: selectedNationalTeamCycle.value.cycle.id,
+    month: selectedIoiMonth.value,
+  }, 'IOI 派队已安排，比赛月份位于既定 6—8 月窗口。');
+}
+function recordIoiResults(): void {
+  if (!selectedNationalTeamCycle.value) return;
+  const results = selectedNationalTeamCycle.value.nationalTeam.map((member) => ({
+    participantId: member.participantId,
+    award: ioiAwardDraft[member.participantId] ?? 'no-award',
+  }));
+  runNationalTeamCommand({
+    type: 'national-team.record-ioi',
+    cycleId: selectedNationalTeamCycle.value.cycle.id,
+    status: 'completed',
+    results,
+  }, 'IOI 奖项结果已逐名归档。');
+}
+function markIoiNotHeld(): void {
+  if (!selectedNationalTeamCycle.value) return;
+  runNationalTeamCommand({
+    type: 'national-team.record-ioi',
+    cycleId: selectedNationalTeamCycle.value.cycle.id,
+    status: 'not-held',
+    results: [],
+  }, 'IOI 已记录为未能参赛，周期归档。');
+}
+function nationalTeamStageLabel(cycle: NonNullable<typeof selectedNationalTeamCycle.value>['cycle']): string {
+  if (cycle.ioi.status === 'completed' || cycle.ioi.status === 'not-held') return '已归档';
+  if (cycle.ioi.status === 'planned') return 'IOI 派队已安排';
+  if (cycle.nationalTeam.selectedAt) return '最终国家队已选拔';
+  if (cycle.training.completedAt) return '训练已完成';
+  if (cycle.winterCamp.status === 'completed') return '冬令营已完成';
+  if (cycle.winterCamp.status === 'not-held') return '冬令营未能举办';
+  if (cycle.trainingTeam.selectedAt) return '国家集训队已确认';
+  return '待建立集训队';
+}
+function nationalTeamAwardLabel(award: NationalTeamIoiAward): string {
+  const labels: Record<NationalTeamIoiAward, string> = {
+    gold: '金牌', silver: '银牌', bronze: '铜牌',
+    'honorable-mention': '荣誉奖', 'no-award': '未获奖',
+  };
+  return labels[award];
+}
+
 function participantStageLabel(stage: 'junior-high' | 'senior-high'): string {
   return stage === 'junior-high' ? '初中' : '高中';
 }
