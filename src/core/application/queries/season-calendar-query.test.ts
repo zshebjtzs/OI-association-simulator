@@ -99,7 +99,9 @@ describe('getSeasonCalendar', () => {
     const result = getSeasonCalendar(withNoip);
     expect(result.entries.find((entry) => entry.id === 'noip')?.simulationStatus).toBe('planned');
     expect(result.entries.find((entry) => entry.id === 'provincial-selection')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
-    expect(result.entries.filter((entry) => !['noip', 'csp-js-preliminary', 'csp-js-semifinal', 'provincial-selection'].includes(entry.id)).every((entry) =>
+    expect(result.entries.find((entry) => entry.id === 'noi')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
+    expect(result.entries.find((entry) => entry.id === 'noi-summer-camp')).toMatchObject({ isSimulationSupported: true, simulationStatus: 'not-created' });
+    expect(result.entries.filter((entry) => !['noip', 'noi', 'noi-summer-camp', 'csp-js-preliminary', 'csp-js-semifinal', 'provincial-selection'].includes(entry.id)).every((entry) =>
       entry.simulationStatus === 'calendar-only' && !entry.isSimulationSupported,
     )).toBe(true);
   });
