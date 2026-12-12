@@ -1294,7 +1294,7 @@ onMounted(async () => {
                 </article>
               </div>
             </section>
-            <p class="calendar-footnote">说明：CSP-J/S 四个阶段与 NOIP 已接入经营实例；省级组织与考点网络可独立维护并分配至赛事。WC、国家队体系、省选、NOI 和 IOI 仍为赛历参考。</p>
+            <p class="calendar-footnote">说明：CSP-J/S 四个阶段与 NOIP 已接入经营实例；省级组织与考点网络可独立维护并分配至赛事。省选已接入按省份独立的经营实例；WC、国家队体系、NOI 和 IOI 仍为赛历参考。</p>
           </section>
 
           <section v-else-if="section === 'participants'" class="view">
