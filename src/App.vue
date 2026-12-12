@@ -205,6 +205,11 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
   const eligibility = selectedParticipantEligibility.value;
   if (!participant || !eligibility || eligibility.status === 'ineligible') return [];
   if (selectedCompetitionStage.value.startsWith('csp-') && !selectedCspResultRegistration.value) return [];
+  if (game.value?.participants.results.some((item) =>
+    item.participantId === participant.id &&
+    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.competitionStage === selectedCompetitionStage.value,
+  )) return [];
   if (eligibility.status === 'experience') return [
     { value: 'strong-performance', label: '组织认定：表现较好' },
     { value: 'participated', label: '已参赛，未达到后续条件' },
@@ -928,6 +933,7 @@ onMounted(async () => {
                 <div class="form-field"><label for="result-stage">赛事节点</label><select id="result-stage" v-model="selectedCompetitionStage"><option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option><option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option><option value="noip">NOIP</option><option value="provincial-selection">省选</option></select></div>
                 <div v-if="selectedParticipantEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedParticipantEligibility.status) }}</strong><span>{{ selectedParticipantEligibility.reason }}</span></div>
                 <div v-if="selectedCompetitionStage.startsWith('csp-') && !selectedCspResultRegistration" class="eligibility-explanation"><strong>尚未报名</strong><span>请先在上方 CSP-J/S 分组报名中完成对应组别和轮次的报名。</span></div>
+                <div v-else-if="selectedCompetitionStage.startsWith('csp-') && game.participants.results.some((item) => item.participantId === selectedParticipant?.id && item.seasonStartYear === currentSeasonStartYear && item.competitionStage === selectedCompetitionStage)" class="eligibility-explanation"><strong>结果已录入</strong><span>该选手本赛季该组别和轮次已有结果，不能重复录入。</span></div>
                 <div v-if="participantResultOptions.length" class="form-field"><label for="result-outcome">赛事组织确认的结果</label><select id="result-outcome" v-model="selectedResultOutcome"><option v-for="option in participantResultOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></div>
                 <div class="plan-footer"><span>仅在赛事月份到达且资格成立后可记录。</span><button class="button button-primary" :disabled="!participantResultOptions.length" @click="recordParticipantCompetitionResult">保存赛事结果</button></div>
               </article>
