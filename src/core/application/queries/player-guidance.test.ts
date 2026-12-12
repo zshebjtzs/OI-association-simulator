@@ -22,7 +22,7 @@ describe('getCurrentPlayerGuidance', () => {
     expect(result.section).toBe('contests');
   });
 
-  it('suggests organization maintenance outside the NOIP preparation window', () => {
+  it('plans the next NOIP season after the current year preparation window has passed', () => {
     const result = getCurrentPlayerGuidance(createState(10));
     expect(result.code).toBe('prepare-organization');
     expect(result.section).toBe('people');
