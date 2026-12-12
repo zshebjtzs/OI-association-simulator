@@ -204,7 +204,7 @@ const noiContestId = computed(() => `noi-${noiPlanSeasonStartYear.value}`);
 const noiSummerCampContestId = computed(() => `noi-summer-camp-${noiPlanSeasonStartYear.value}`);
 const noiPlanExists = computed(() => Boolean(game.value?.contests.instances.some((item) => item.definitionId === 'noi' && item.seasonStartYear === noiPlanSeasonStartYear.value)));
 const noiSummerCampPlanExists = computed(() => Boolean(game.value?.contests.instances.some((item) => item.definitionId === 'noi-summer-camp' && item.seasonStartYear === noiPlanSeasonStartYear.value)));
-const canCreateNoiPlans = computed(() => Boolean(game.value && game.value.timeline.phase === 'free' && !noiPlanExists.value && !noiSummerCampPlanExists.value && noiMonthsAvailable.value >= 1 && cspTeam.value.length > 0 && cspTeam.value.includes(cspLeader.value) && Number.isSafeInteger(noiExpectedParticipants.value) && noiExpectedParticipants.value > 0 && Number.isSafeInteger(noiDemandDeviation.value) && noiDemandDeviation.value >= 0 && noiExpectedParticipants.value + noiDemandDeviation.value <= 1_000_000 && Number.isSafeInteger(noiSummerCampExpectedParticipants.value) && noiSummerCampExpectedParticipants.value > 0 && Number.isSafeInteger(noiSummerCampDemandDeviation.value) && noiSummerCampDemandDeviation.value >= 0 && noiSummerCampExpectedParticipants.value + noiSummerCampDemandDeviation.value <= 1_000_000));
+const canCreateNoiPlans = computed(() => Boolean(game.value && game.value.timeline.phase === 'free' && !noiPlanExists.value && !noiSummerCampPlanExists.value && noiMonthsAvailable.value >= 1 && cspTeam.value.length > 0 && cspTeam.value.includes(cspLeader.value) && cspCoordinator.value !== cspJudge.value && Number.isSafeInteger(noiExpectedParticipants.value) && noiExpectedParticipants.value > 0 && Number.isSafeInteger(noiDemandDeviation.value) && noiDemandDeviation.value >= 0 && noiExpectedParticipants.value + noiDemandDeviation.value <= 1_000_000 && Number.isSafeInteger(noiSummerCampExpectedParticipants.value) && noiSummerCampExpectedParticipants.value > 0 && Number.isSafeInteger(noiSummerCampDemandDeviation.value) && noiSummerCampDemandDeviation.value >= 0 && noiSummerCampExpectedParticipants.value + noiSummerCampDemandDeviation.value <= 1_000_000));
 const nationalContests = computed(() => game.value?.contests.instances.filter((contest) => contest.definitionId === 'noi' || contest.definitionId === 'noi-summer-camp').sort((a, b) => a.scheduledAt.year - b.scheduledAt.year || a.definitionId.localeCompare(b.definitionId)) ?? []);
 watch(nationalContests, (items) => { if (!items.some((item) => item.id === selectedNationalRegistrationContestId.value)) selectedNationalRegistrationContestId.value = items[0]?.id ?? ''; }, { immediate: true });
 const selectedNationalRegistrationContest = computed(() => nationalContests.value.find((contest) => contest.id === selectedNationalRegistrationContestId.value) ?? nationalContests.value[0] ?? null);
@@ -724,12 +724,22 @@ function createNoiPlans(): void {
     const created = executeContestCommand(next, { type: 'contest.create-instance', definitionId: item.definition.id, instance: { id: item.id, seasonStartYear: seasonYear, problemSettingProjectId: projectId, demandRules: { expectedParticipants: item.expected, maxDeviation: item.deviation } }, occurredAt: timestamp });
     if (!created.ok) { showMessage(created.error.message, true); return; }
     next = created.value;
-    for (const requirement of item.definition.resourceRequirements) {
-      const pool = next.resources.pools.find((resource) => resource.kind === requirement.kind);
-      if (!pool) { showMessage(`缺少${resourceLabel[requirement.kind]}资源池。`, true); return; }
-      const reserved = executeResourceCommand(next, { type: 'resource.reserve-for-contest', reservationId: `${item.id}-${requirement.kind}`, resourcePoolId: pool.id, contestInstanceId: item.id, units: requirement.units, occurredAt: timestamp });
-      if (!reserved.ok) { showMessage(reserved.error.message, true); return; }
-      next = reserved.value;
+    if (item.definition.id === 'noi') {
+      for (const requirement of item.definition.resourceRequirements) {
+        const pool = next.resources.pools.find((resource) => resource.kind === requirement.kind);
+        if (!pool) { showMessage(`缺少${resourceLabel[requirement.kind]}资源池。`, true); return; }
+        const reserved = executeResourceCommand(next, { type: 'resource.reserve-for-contest', reservationId: `${item.id}-${requirement.kind}`, resourcePoolId: pool.id, contestInstanceId: item.id, units: requirement.units, occurredAt: timestamp });
+        if (!reserved.ok) { showMessage(reserved.error.message, true); return; }
+        next = reserved.value;
+      }
+    }
+    for (const assignment of [
+      { personnelId: cspCoordinator.value, role: 'event-coordinator' as const },
+      { personnelId: cspJudge.value, role: 'judge' as const },
+    ]) {
+      const assigned = executeContestCommand(next, { type: 'contest.assign-personnel', contestInstanceId: item.id, personnelId: assignment.personnelId, role: assignment.role, units: 1, occurredAt: timestamp });
+      if (!assigned.ok) { showMessage(assigned.error.message, true); return; }
+      next = assigned.value;
     }
   }
   commit(next, `${seasonYear} 赛季 NOI 正式赛与夏令营体验赛已分别建立独立实例，共用同一命题项目；请继续配置两场赛事各自的考点与执行安排。`);
