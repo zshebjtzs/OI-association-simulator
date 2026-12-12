@@ -47,7 +47,7 @@ describe('getSeasonCalendar', () => {
     expect(result.seasonId).toBe('2027-2028');
     expect(result.startYear).toBe(2027);
     expect(result.endYear).toBe(2028);
-    expect(result.nextSeason).toBeNull();
+    expect(result.nextSeason?.seasonId).toBe('2028-2029');
   });
 
   it('starts a new season at September and resets its calendar positions', () => {
