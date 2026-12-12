@@ -9,7 +9,8 @@ export type ContestSimulationStatus =
   | 'planned'
   | 'completed'
   | 'degraded'
-  | 'not-held';
+  | 'not-held'
+  | 'partial';
 
 export interface SeasonCalendarEntry {
   readonly id: string;
@@ -20,13 +21,18 @@ export interface SeasonCalendarEntry {
   readonly period: SeasonCalendarPeriod;
   readonly simulationStatus: ContestSimulationStatus;
   readonly isSimulationSupported: boolean;
+  readonly simulationInstances: readonly { readonly id: string; readonly definitionId: string; readonly label: string; readonly status: Exclude<ContestSimulationStatus, 'calendar-only' | 'not-created' | 'partial'> }[];
 }
 
-export interface SeasonCalendar {
+export interface SeasonCalendarPeriodView {
   readonly seasonId: string;
   readonly startYear: number;
   readonly endYear: number;
   readonly entries: readonly SeasonCalendarEntry[];
+}
+
+export interface SeasonCalendar extends SeasonCalendarPeriodView {
+  readonly nextSeason: SeasonCalendarPeriodView | null;
 }
 
 const monthIndex = (time: GameTime): number => time.year * 12 + time.month;
@@ -41,18 +47,11 @@ const formatTimeRange = (start: GameTime, end: GameTime): string => {
 };
 
 /**
- * Derives the current season's official calendar positions and the real NOIP
- * instance state. Other entries remain calendar references until their
- * gameplay systems are implemented.
+ * Derives current and next-season calendar positions plus the independent
+ * CSP-J/S and NOIP instance states. Unsupported events remain calendar-only.
  */
-export const getSeasonCalendar = (state: GameState): SeasonCalendar => {
-  const season = getSeasonIdentity(state.time);
-  const currentIndex = monthIndex(state.time);
-  const noipInstance = state.contests.instances.find((instance) =>
-    instance.definitionId === 'noip' && instance.seasonStartYear === season.startYear,
-  );
-
-  const entries = getCoreOiCalendar(season.startYear).map((entry): SeasonCalendarEntry => {
+const buildSeasonEntries = (state: GameState, startYear: number, currentIndex: number): readonly SeasonCalendarEntry[] =>
+  getCoreOiCalendar(startYear).map((entry): SeasonCalendarEntry => {
     const startsAt = { year: entry.year, month: entry.month };
     const endsAt = { year: entry.year, month: entry.endMonth ?? entry.month };
     const startIndex = monthIndex(startsAt);
@@ -62,10 +61,36 @@ export const getSeasonCalendar = (state: GameState): SeasonCalendar => {
       : currentIndex > endIndex
         ? 'past'
         : 'current';
-    const isSimulationSupported = entry.id === 'noip';
-    const simulationStatus: ContestSimulationStatus = !isSimulationSupported
-      ? 'calendar-only'
-      : noipInstance?.status ?? 'not-created';
+    const matchingInstances = state.contests.instances.filter((instance) =>
+      instance.seasonStartYear === startYear &&
+      (entry.id === 'noip'
+        ? instance.definitionId === 'noip'
+        : (entry.id === 'csp-js-preliminary' || entry.id === 'csp-js-semifinal') &&
+          instance.calendarEntryId === entry.id &&
+          instance.definitionId.startsWith('csp-')),
+    );
+    const isSimulationSupported = entry.id === 'noip' ||
+      entry.id === 'csp-js-preliminary' || entry.id === 'csp-js-semifinal';
+    const simulationInstances = matchingInstances.map((instance) => ({
+      id: instance.id,
+      definitionId: instance.definitionId,
+      label: instance.definitionSnapshot.name,
+      status: instance.status,
+    }));
+    let simulationStatus: ContestSimulationStatus = 'calendar-only';
+    if (isSimulationSupported) {
+      if (matchingInstances.length === 0) simulationStatus = 'not-created';
+      else if (entry.id === 'noip') simulationStatus = matchingInstances[0]?.status ?? 'not-created';
+      else if (matchingInstances.length === 1) simulationStatus = 'partial';
+      else {
+        const statuses = matchingInstances.map((instance) => instance.status);
+        simulationStatus = statuses.every((status) => status === 'completed') ? 'completed'
+          : statuses.every((status) => status === 'not-held') ? 'not-held'
+            : statuses.every((status) => status === 'planned') ? 'planned'
+              : statuses.every((status) => status === 'degraded') ? 'degraded'
+                : 'partial';
+      }
+    }
 
     return {
       id: entry.id,
@@ -76,13 +101,24 @@ export const getSeasonCalendar = (state: GameState): SeasonCalendar => {
       period,
       simulationStatus,
       isSimulationSupported,
+      simulationInstances,
     };
   });
 
+export const getSeasonCalendar = (state: GameState): SeasonCalendar => {
+  const season = getSeasonIdentity(state.time);
+  const currentIndex = monthIndex(state.time);
+  const nextStartYear = state.time.month < 9 ? state.time.year : null;
   return {
     seasonId: season.id,
     startYear: season.startYear,
     endYear: season.endYear,
-    entries,
+    entries: buildSeasonEntries(state, season.startYear, currentIndex),
+    nextSeason: nextStartYear === null ? null : {
+      seasonId: `${nextStartYear}-${nextStartYear + 1}`,
+      startYear: nextStartYear,
+      endYear: nextStartYear + 1,
+      entries: buildSeasonEntries(state, nextStartYear, currentIndex),
+    },
   };
 };

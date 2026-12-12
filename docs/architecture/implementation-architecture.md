@@ -153,7 +153,7 @@ The concrete schema may evolve, but:
 - Migrations are explicit, ordered, and independently tested.
 - Web and desktop share the same serialized format and validation/migration logic.
 - Storage mechanics live behind an adapter; the domain core does not know whether bytes are stored in browser storage or a desktop file.
-- Web currently uses `LocalStorageSaveRepository` in `src/adapters/web`; it delegates serialization, schema validation, and migration to the shared SaveFile v25 implementation. The adapter does not own game rules. The Tauri-specific file adapter remains a separate platform task and must reuse the same SaveFile contract.
+- Web currently uses `LocalStorageSaveRepository` in `src/adapters/web`; it delegates serialization, schema validation, and migration to the shared SaveFile v26 implementation. The adapter does not own game rules. The Tauri-specific file adapter remains a separate platform task and must reuse the same SaveFile contract.
 - A save/load round trip must preserve all gameplay-relevant state, including RNG and in-progress monthly resolution context.
 
 MVP storage adapters: choose the simplest reliable offline browser implementation and Tauri file implementation when their respective slices are implemented. Do not couple the save schema to either storage technology.
@@ -378,3 +378,20 @@ The participant workspace now provides stage-specific registration and roster vi
 This milestone deliberately does not create CSP-J/S contest instances or introduce demand values, quotas, ranking, cutoffs, resource reservations, finances, problem-setting tasks, or contest quality settlement. Those require separate design and a future end-to-end contest-planning workflow.
 
 SaveFile v25 adds `stageRegistrations` and result `registrationId`. v24 → v25 adds an empty CSP ledger and null provenance to historical results; v23 and earlier migrations flow through the v24 schema first. No historic CSP registrations are invented.
+
+
+## M3.11 — CSP-J/S contest instances and execution workflow
+
+Four independent contest definitions are registered: CSP-J preliminary/semifinal and CSP-S preliminary/semifinal. The two preliminary definitions share the September calendar entry; the two semifinal definitions share the October entry. Their contest instances, demand snapshots, staffing, resource reservations, execution outcomes and reports remain independent.
+
+CSP instance creation requires a player-entered demand forecast and deviation range. These values are frozen into the existing contest definition snapshot and are used by the existing demand simulation/report pipeline. The tracked CSP participant roster is not used as the total demand estimate. CSP definitions reuse the current generic contest evaluation/risk/cost configuration; no new unverified regional pricing or cost formulas are introduced.
+
+The CSP planning workspace reuses problem-setting projects, verification/correction, staffing assignments, resource reservations, scheduled execution, postmortem reports and the existing financial settlement path. The new-game opening month moves from September to July to provide a real preparation window for the first September CSP preliminary stage; existing saves retain their saved game time.
+
+New CSP stage registration requires a planned instance for the matching stage and season and closes before the scheduled month begins. New CSP results require the corresponding completed/degraded instance and its postmortem report. Each new result stores `contestInstanceId`; GameState validation cross-checks the result against the contest definition, season, final status and report timestamp.
+
+SaveFile v26 adds nullable `contestInstanceId` to participant results. v25 → v26 sets this field to null for historical results; it does not infer past contest instances or retroactively attach old results. Older migrations flow through v25 first.
+
+The season calendar now exposes the two shared CSP calendar entries as supported gameplay and lists the independent J/S instances under each entry. During January–August it also exposes the next September–August season as a separate preview, so preseason CSP/NOIP instances are visible without changing the active in-game season identity.
+
+Not included: provincial organizations/commissioners, city coverage, geographic center allocation, per-center capacity and equipment, real cutoffs/rankings/quota competition, automatic promotion sampling, and detailed regional cost models. The current CSP workflow uses abstract shared resource pools and player-entered total-demand forecasts; it does not claim to simulate the real provincial test-center network.

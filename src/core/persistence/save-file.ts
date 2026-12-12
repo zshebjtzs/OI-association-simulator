@@ -21,7 +21,7 @@ import { createLegacyTutorialState, isValidTutorialState } from '../domain/tutor
 import { createInitialParticipantState } from '../domain/participants/types';
 import { isValidParticipantState } from '../domain/participants/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 25;
+export const CURRENT_SAVE_SCHEMA_VERSION = 26;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -840,6 +840,17 @@ const hasConsistentParticipantRegistrations = (gameState: GameState): boolean =>
     return contest !== undefined && contest.definitionId === 'noip' &&
       contest.seasonStartYear === registration.seasonStartYear &&
       Date.parse(registration.registeredAt) < Date.UTC(contest.scheduledAt.year, contest.scheduledAt.month - 1, 1);
+  }) &&
+  gameState.participants.results.every((result) => {
+    if (result.contestInstanceId === null) return true;
+    const contest = gameState.contests.instances.find((item) => item.id === result.contestInstanceId);
+    if (result.registrationId === null || !result.competitionStage.startsWith('csp-') ||
+        !contest || contest.definitionId !== result.competitionStage ||
+        contest.seasonStartYear !== result.seasonStartYear ||
+        (contest.status !== 'completed' && contest.status !== 'degraded') ||
+        !contest.resultReportId) return false;
+    const report = gameState.contests.reports.find((item) => item.id === contest.resultReportId);
+    return report !== undefined && Date.parse(result.recordedAt) >= Date.parse(report.generatedAt);
   });
 
 export const isValidGameState = (value: unknown): value is GameState => {
@@ -1064,7 +1075,7 @@ const isValidGameStateV23 = (value: unknown): boolean =>
     ...value,
     participants: {
       ...value.participants,
-      results: value.participants.results.map((result) => ({ ...result, registrationId: null })),
+      results: value.participants.results.map((result) => ({ ...result, registrationId: null, contestInstanceId: null })),
       registrations: [],
       stageRegistrations: [],
     },
@@ -1096,7 +1107,7 @@ const isValidGameStateV24 = (value: unknown): boolean =>
     ...value,
     participants: {
       ...value.participants,
-      results: value.participants.results.map((result) => ({ ...result, registrationId: null })),
+      results: value.participants.results.map((result) => ({ ...result, registrationId: null, contestInstanceId: null })),
       stageRegistrations: [],
     },
   });
@@ -1114,6 +1125,40 @@ const upgradeV24GameState = (value: Record<string, unknown>): Record<string, unk
       ...participants,
       results: results.map((result) => ({ ...result, registrationId: null })),
       stageRegistrations: [],
+    },
+  };
+};
+
+const isValidGameStateV25 = (value: unknown): boolean =>
+  isPlainRecord(value) &&
+  hasExactGameStateKeys(value, [
+    'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
+    'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
+  ]) &&
+  isPlainRecord(value.participants) &&
+  hasExactKeys(value.participants, ['participants', 'results', 'registrations', 'stageRegistrations']) &&
+  Array.isArray(value.participants.results) &&
+  value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'contestInstanceId')) &&
+  isValidGameState({
+    ...value,
+    participants: {
+      ...value.participants,
+      results: value.participants.results.map((result) => ({ ...result, contestInstanceId: null })),
+    },
+  });
+
+const isValidSaveFileV25 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 25) &&
+  isValidGameStateV25((value as { gameState: unknown }).gameState);
+
+const upgradeV25GameState = (value: Record<string, unknown>): Record<string, unknown> => {
+  const participants = value.participants as Record<string, unknown>;
+  const results = participants.results as Record<string, unknown>[];
+  return {
+    ...value,
+    participants: {
+      ...participants,
+      results: results.map((result) => ({ ...result, contestInstanceId: null })),
     },
   };
 };
@@ -1407,6 +1452,11 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
   if (isPlainRecord(current) && current.schemaVersion === 24) {
     if (!isValidSaveFileV24(current)) return err({ code: 'invalid-save', message: 'Version 24 save data does not match its schema.' });
     current = { schemaVersion: 25, savedAt: current.savedAt, gameState: upgradeV24GameState(current.gameState as Record<string, unknown>) };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 25) {
+    if (!isValidSaveFileV25(current)) return err({ code: 'invalid-save', message: 'Version 25 save data does not match its schema.' });
+    current = { schemaVersion: 26, savedAt: current.savedAt, gameState: upgradeV25GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {

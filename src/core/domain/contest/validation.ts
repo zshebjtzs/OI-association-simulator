@@ -98,7 +98,7 @@ const isValidExperienceRules = (value: unknown): boolean =>
   typeof value.maxRiskReduction === 'number' && Number.isFinite(value.maxRiskReduction) &&
   value.maxRiskReduction >= 0 && value.maxRiskReduction <= 0.5;
 
-const isValidDemandRules = (value: unknown): boolean =>
+export const isValidContestDemandRules = (value: unknown): boolean =>
   isRecord(value) && hasExactKeys(value, ['expectedParticipants', 'maxDeviation']) &&
   typeof value.expectedParticipants === 'number' && Number.isSafeInteger(value.expectedParticipants) &&
   value.expectedParticipants >= 0 && value.expectedParticipants <= 1_000_000 &&
@@ -199,7 +199,7 @@ export const isValidContestDefinition = (value: unknown): value is ContestDefini
     !isNonEmptyString(value.id) ||
     !isNonEmptyString(value.name) ||
     !isNonEmptyString(value.calendarEntryId) ||
-    !isValidDemandRules(value.demandRules) ||
+    !isValidContestDemandRules(value.demandRules) ||
     !isValidOperatingCostRules(value.operatingCostRules) ||
     !isValidRiskRules(value.riskRules) ||
     !isValidExperienceRules(value.experienceRules) ||

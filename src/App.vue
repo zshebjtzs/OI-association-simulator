@@ -18,6 +18,7 @@ import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from '.
 import { getCurrentPlayerGuidance } from './core/application/queries/player-guidance';
 import { getParticipantOverview, getContestRegistrationOverview, getCspStageRegistrationOverview } from './core/application/queries/participant-query';
 import { getParticipantEligibility } from './core/domain/participants/eligibility';
+import { getCspSeasonStartYear } from './core/domain/participants/types';
 import type { CompetitionStage, CspCompetitionStage, CompetitionResultOutcome, EligibilityTarget } from './core/domain/participants/types';
 import { getSeasonCalendar, type ContestSimulationStatus, type SeasonCalendarPeriod } from './core/application/queries/season-calendar-query';
 import { completeOnboardingStep, dismissOnboarding, startOnboarding } from './core/domain/tutorial/commands';
@@ -26,6 +27,7 @@ import type { ContestPersonnelRole } from './core/domain/organization/types';
 import type { ResourceKind } from './core/domain/resources/types';
 import { calculateCashBalance } from './core/domain/finance/ledger';
 import { noipContestDefinition } from './data/competitions/noip';
+import { cspContestDefinitions } from './data/competitions/csp';
 import { createSaveFile } from './core/persistence/save-file';
 import { LocalStorageSaveRepository } from './adapters/web/local-storage-save-repository';
 import HelpCenter from './components/HelpCenter.vue';
@@ -60,6 +62,13 @@ const selectedCompetitionStage = ref<CompetitionStage>('csp-s-preliminary');
 const selectedResultOutcome = ref<CompetitionResultOutcome>('formal-qualification');
 const selectedNoipContestId = ref('');
 const selectedCspRegistrationStage = ref<CspCompetitionStage>('csp-s-preliminary');
+const selectedCspContestStage = ref<CspCompetitionStage>('csp-j-preliminary');
+const cspExpectedParticipants = ref(0);
+const cspDemandDeviation = ref(0);
+const cspTeam = ref<string[]>(STARTER_PERSONNEL.map((person) => person.id));
+const cspLeader = ref<string>(STARTER_PERSONNEL[0]?.id ?? '');
+const cspCoordinator = ref<string>(STARTER_PERSONNEL[0]?.id ?? '');
+const cspJudge = ref<string>(STARTER_PERSONNEL[1]?.id ?? '');
 
 const roleOptions: readonly { value: ContestPersonnelRole; label: string }[] = [
   { value: 'event-coordinator', label: '赛事协调' },
@@ -129,6 +138,7 @@ function calendarSimulationLabel(status: ContestSimulationStatus): string {
     completed: '已完成',
     degraded: '降级完成',
     'not-held': '未能举办',
+    partial: '部分阶段已建立 / 执行',
   };
   return labels[status];
 }
@@ -139,11 +149,20 @@ const currentSeasonStartYear = computed(() => {
   return game.value.time.month >= 9 ? game.value.time.year : game.value.time.year - 1;
 });
 const seasonId = computed(() => `${currentSeasonStartYear.value}-${currentSeasonStartYear.value + 1}`);
+const noipPlanSeasonStartYear = computed(() => {
+  if (!game.value) return 2027;
+  const currentYearInstance = game.value.contests.instances.some((item) =>
+    item.definitionId === 'noip' && item.seasonStartYear === game.value?.time.year,
+  );
+  return game.value.time.month >= 11 && !currentYearInstance
+    ? game.value.time.year + 1
+    : game.value.time.year;
+});
 const currentProject = computed(() => game.value?.competition.problemSettingProjects.find(
-  (project) => project.id === `noip-project-${currentSeasonStartYear.value}`,
+  (project) => project.id === `noip-project-${noipPlanSeasonStartYear.value}`,
 ) ?? null);
 const currentContest = computed(() => game.value?.contests.instances.find(
-  (contest) => contest.id === `noip-${currentSeasonStartYear.value}`,
+  (contest) => contest.id === `noip-${noipPlanSeasonStartYear.value}`,
 ) ?? null);
 const currentReport = computed(() => {
   if (!game.value || !currentContest.value?.resultReportId) return null;
@@ -154,6 +173,13 @@ const currentFeedback = computed(() => game.value && currentReport.value
   : null);
 const playerGuidance = computed(() => game.value ? getCurrentPlayerGuidance(game.value) : null);
 const seasonCalendar = computed(() => game.value ? getSeasonCalendar(game.value) : null);
+const calendarSections = computed(() => {
+  if (!seasonCalendar.value) return [];
+  return [
+    { ...seasonCalendar.value, isNext: false },
+    ...(seasonCalendar.value.nextSeason ? [{ ...seasonCalendar.value.nextSeason, isNext: true }] : []),
+  ];
+});
 const participantOverview = computed(() => game.value ? getParticipantOverview(game.value) : []);
 const noipContests = computed(() => game.value?.contests.instances.filter((contest) => contest.definitionId === 'noip') ?? []);
 const openNoipContests = computed(() => noipContests.value.filter((contest) =>
@@ -168,26 +194,89 @@ const selectedNoipEligibility = computed(() => game.value && selectedParticipant
 const noipRegistrationRoster = computed(() => game.value && selectedNoipContest.value
   ? getContestRegistrationOverview(game.value, selectedNoipContest.value.id)
   : []);
-const cspStageRegistrationRoster = computed(() => game.value ? getCspStageRegistrationOverview(game.value) : []);
+const cspPlanMonth = computed(() => selectedCspContestStage.value.endsWith('preliminary') ? 9 : 10);
+const cspPlanSeasonStartYear = computed(() => !game.value
+  ? 2027
+  : game.value.time.month < cspPlanMonth.value ? game.value.time.year : game.value.time.year + 1);
+const cspPlanScheduledAt = computed(() => ({ year: cspPlanSeasonStartYear.value, month: cspPlanMonth.value }));
+const cspPlanMonthsAvailable = computed(() => game.value
+  ? (cspPlanScheduledAt.value.year - game.value.time.year) * 12 + cspPlanScheduledAt.value.month - game.value.time.month
+  : 0);
+const selectedCspContestDefinition = computed(() => cspContestDefinitions.find((item) => item.id === selectedCspContestStage.value) ?? null);
+const selectedCspContest = computed(() => game.value
+  ? game.value.contests.instances.find((item) =>
+    item.definitionId === selectedCspContestStage.value &&
+    item.seasonStartYear === cspPlanSeasonStartYear.value,
+  ) ?? null
+  : null);
+const selectedCspContestProject = computed(() => game.value
+  ? game.value.competition.problemSettingProjects.find((item) =>
+    item.id === `${selectedCspContestStage.value}-project-${cspPlanSeasonStartYear.value}`,
+  ) ?? null
+  : null);
+const canCreateCspPlan = computed(() => Boolean(
+  game.value &&
+  game.value.timeline.phase === 'free' &&
+  !selectedCspContest.value &&
+  cspPlanMonthsAvailable.value >= 1 &&
+  Number.isSafeInteger(cspExpectedParticipants.value) &&
+  cspExpectedParticipants.value > 0 &&
+  Number.isSafeInteger(cspDemandDeviation.value) &&
+  cspDemandDeviation.value >= 0 &&
+  cspExpectedParticipants.value + cspDemandDeviation.value <= 1_000_000
+));
+const cspContests = computed(() => game.value
+  ? game.value.contests.instances.filter((item) => item.definitionId.startsWith('csp-')).sort((a, b) =>
+    a.scheduledAt.year - b.scheduledAt.year || a.scheduledAt.month - b.scheduledAt.month || a.definitionId.localeCompare(b.definitionId),
+  )
+  : []);
+const selectedCspRegistrationSeasonStartYear = computed(() => {
+  if (!game.value) return 2027;
+  const currentInstance = game.value.contests.instances.find((item) =>
+    item.definitionId === selectedCspRegistrationStage.value &&
+    item.seasonStartYear === currentSeasonStartYear.value,
+  );
+  return currentInstance
+    ? currentSeasonStartYear.value
+    : getCspSeasonStartYear(game.value.time, selectedCspRegistrationStage.value);
+});
+const selectedCspRegistrationContest = computed(() => game.value
+  ? game.value.contests.instances.find((item) =>
+    item.definitionId === selectedCspRegistrationStage.value &&
+    item.seasonStartYear === selectedCspRegistrationSeasonStartYear.value,
+  ) ?? null
+  : null);
+const cspStageRegistrationRoster = computed(() => game.value
+  ? getCspStageRegistrationOverview(game.value, selectedCspRegistrationSeasonStartYear.value)
+  : []);
 const selectedCspStageEligibility = computed(() => game.value && selectedParticipant.value
-  ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCspRegistrationStage.value)
+  ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCspRegistrationStage.value, selectedCspRegistrationSeasonStartYear.value)
   : null);
 const selectedCspStageRegistration = computed(() => game.value && selectedParticipant.value
   ? game.value.participants.stageRegistrations.find((item) =>
     item.participantId === selectedParticipant.value?.id &&
-    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.seasonStartYear === selectedCspRegistrationSeasonStartYear.value &&
     item.competitionStage === selectedCspRegistrationStage.value,
   ) ?? null
   : null);
 const canRegisterForCspStage = computed(() => Boolean(
+  selectedCspRegistrationContest.value?.status === 'planned' &&
+  game.value &&
+  game.value.time.year * 12 + game.value.time.month < selectedCspRegistrationContest.value.scheduledAt.year * 12 + selectedCspRegistrationContest.value.scheduledAt.month &&
   selectedCspStageEligibility.value?.status === 'formal' &&
   !selectedCspStageRegistration.value &&
-  !game.value?.participants.results.some((item) =>
+  !game.value.participants.results.some((item) =>
     item.participantId === selectedParticipant.value?.id &&
-    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.seasonStartYear === selectedCspRegistrationSeasonStartYear.value &&
     item.competitionStage === selectedCspRegistrationStage.value,
   ),
 ));
+const selectedCspResultContest = computed(() => game.value
+  ? game.value.contests.instances.find((item) =>
+    item.definitionId === selectedCompetitionStage.value &&
+    item.seasonStartYear === currentSeasonStartYear.value,
+  ) ?? null
+  : null);
 const selectedParticipant = computed(() => game.value?.participants.participants.find((item) => item.id === selectedParticipantId.value) ?? null);
 const selectedParticipantEligibility = computed(() => game.value && selectedParticipant.value
   ? getParticipantEligibility(game.value, selectedParticipant.value.id, selectedCompetitionStage.value)
@@ -204,7 +293,9 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
   const participant = selectedParticipant.value;
   const eligibility = selectedParticipantEligibility.value;
   if (!participant || !eligibility || eligibility.status === 'ineligible') return [];
-  if (selectedCompetitionStage.value.startsWith('csp-') && !selectedCspResultRegistration.value) return [];
+  if (selectedCompetitionStage.value.startsWith('csp-') && (!selectedCspResultRegistration.value ||
+      !selectedCspResultContest.value || (selectedCspResultContest.value.status !== 'completed' && selectedCspResultContest.value.status !== 'degraded') ||
+      !selectedCspResultContest.value.resultReportId)) return [];
   if (game.value?.participants.results.some((item) =>
     item.participantId === participant.id &&
     item.seasonStartYear === currentSeasonStartYear.value &&
@@ -282,14 +373,18 @@ const selectedFeedback = computed(() => game.value && selectedReport.value
   : null);
 const canAdvanceMonth = computed(() => {
   if (!game.value || game.value.timeline.phase !== 'free' || isBlockingEventPending(game.value)) return false;
-  const contest = currentContest.value;
-  const project = currentProject.value;
-  if (contest && contest.scheduledAt.year === game.value.time.year && contest.scheduledAt.month === game.value.time.month && project && project.status !== 'ready') return false;
-  return true;
+  const dueContests = game.value.contests.instances.filter((contest) =>
+    contest.status === 'planned' &&
+    contest.scheduledAt.year === game.value?.time.year &&
+    contest.scheduledAt.month === game.value?.time.month,
+  );
+  return dueContests.every((contest) =>
+    game.value?.competition.problemSettingProjects.find((project) => project.id === contest.problemSettingProjectId)?.status === 'ready',
+  );
 });
 const canStartNoip = computed(() => Boolean(
   game.value &&
-  game.value.time.month === 9 &&
+  game.value.time.year * 12 + game.value.time.month < noipPlanSeasonStartYear.value * 12 + 11 &&
   !currentContest.value &&
   !currentProject.value,
 ));
@@ -319,6 +414,14 @@ async function persist(): Promise<void> {
 function syncDrafts(next: GameState): void {
   for (const person of next.organization.personnel) {
     personnelCapacityDraft[person.id] = next.organization.personnelServiceProfiles.find((profile) => profile.personnelId === person.id)?.contestSupportCapacityUnits ?? 0;
+  }
+  const personnelIds = next.organization.personnel.map((person) => person.id);
+  cspTeam.value = cspTeam.value.filter((id) => personnelIds.includes(id));
+  if (!cspTeam.value.length) cspTeam.value = personnelIds.slice(0, 2);
+  if (!cspTeam.value.includes(cspLeader.value)) cspLeader.value = cspTeam.value[0] ?? '';
+  if (!personnelIds.includes(cspCoordinator.value)) cspCoordinator.value = personnelIds[0] ?? '';
+  if (!personnelIds.includes(cspJudge.value) || cspJudge.value === cspCoordinator.value) {
+    cspJudge.value = personnelIds.find((id) => id !== cspCoordinator.value) ?? cspCoordinator.value;
   }
   for (const pool of next.resources.pools) maintenanceDraft[pool.id] = pool.monthlyMaintenanceCostPerUnit;
 }
@@ -365,7 +468,7 @@ function beginNewGame(): void {
   const result = createStarterGame({
     id: `association-${crypto.randomUUID()}`,
     createdAt,
-    initialTime: { year: 2027, month: 9 },
+    initialTime: { year: 2027, month: 7 },
     associationName: associationName.value.trim(),
     rngSeed: crypto.getRandomValues(new Uint32Array(1))[0] ?? 20261207,
     initialFunds: Math.max(0, Math.floor(initialFunds.value)),
@@ -379,7 +482,7 @@ function beginNewGame(): void {
   section.value = 'overview';
   selectedReportId.value = '';
   const initialState = { ...result.value, tutorial: startOnboarding(result.value.tutorial) };
-  commit(initialState, '协会已成立。当前是 2027 年 9 月，可以开始安排本赛季 NOIP。');
+  commit(initialState, '协会已成立。当前是 2027 年 7 月，可以提前筹备 9 月 CSP-J/S 初赛与 11 月 NOIP。');
 }
 async function manualSave(): Promise<void> {
   await persist();
@@ -389,6 +492,89 @@ async function reloadSave(): Promise<void> {
   if (!window.confirm('重新读取自动存档将丢弃当前尚未保存的内存状态。继续吗？')) return;
   const loaded = await loadGame();
   showMessage(loaded ? '已从自动存档恢复。' : saveState.value, !loaded);
+}
+function createCspPlan(): void {
+  if (!game.value || !selectedCspContestDefinition.value || !canCreateCspPlan.value) return;
+  if (cspTeam.value.length === 0 || !cspTeam.value.includes(cspLeader.value)) {
+    showMessage('命题团队至少需要一名成员，负责人必须属于该团队。', true);
+    return;
+  }
+  if (cspCoordinator.value === cspJudge.value) {
+    showMessage('赛事协调与裁判岗位请选择不同人员。', true);
+    return;
+  }
+  const timestamp = now();
+  const stage = selectedCspContestStage.value;
+  const seasonYear = cspPlanSeasonStartYear.value;
+  const projectId = `${stage}-project-${seasonYear}`;
+  const contestId = `${stage}-${seasonYear}`;
+  const durationMonths = Math.min(2, cspPlanMonthsAvailable.value);
+  let next = game.value;
+  const created = executeProblemSettingCommand(next, {
+    type: 'problem-setting.create',
+    project: {
+      id: projectId,
+      competitionId: stage,
+      title: `${seasonYear} 赛季 ${selectedCspContestDefinition.value.name} 命题项目`,
+      teamMemberIds: cspTeam.value,
+      leaderId: cspLeader.value,
+      durationMonths,
+      rules: STARTER_PROBLEM_SETTING_RULES,
+    },
+    occurredAt: timestamp,
+  });
+  if (!created.ok) { showMessage(created.error.message, true); return; }
+  const started = executeProblemSettingCommand(created.value, {
+    type: 'problem-setting.start', projectId, occurredAt: timestamp,
+  });
+  if (!started.ok) { showMessage(started.error.message, true); return; }
+  const instance = executeContestCommand(started.value, {
+    type: 'contest.create-instance',
+    definitionId: stage,
+    instance: {
+      id: contestId,
+      seasonStartYear: seasonYear,
+      problemSettingProjectId: projectId,
+      demandRules: {
+        expectedParticipants: cspExpectedParticipants.value,
+        maxDeviation: cspDemandDeviation.value,
+      },
+    },
+    occurredAt: timestamp,
+  });
+  if (!instance.ok) { showMessage(instance.error.message, true); return; }
+  next = instance.value;
+  for (const requirement of selectedCspContestDefinition.value.resourceRequirements) {
+    const pool = next.resources.pools.find((item) => item.kind === requirement.kind);
+    if (!pool) { showMessage(`缺少${resourceLabel[requirement.kind]}资源池。`, true); return; }
+    const reserved = executeResourceCommand(next, {
+      type: 'resource.reserve-for-contest',
+      reservationId: `${contestId}-${requirement.kind}`,
+      resourcePoolId: pool.id,
+      contestInstanceId: contestId,
+      units: requirement.units,
+      occurredAt: timestamp,
+    });
+    if (!reserved.ok) { showMessage(reserved.error.message, true); return; }
+    next = reserved.value;
+  }
+  for (const assignment of [
+    { personnelId: cspCoordinator.value, role: 'event-coordinator' as const },
+    { personnelId: cspJudge.value, role: 'judge' as const },
+  ]) {
+    const assigned = executeContestCommand(next, {
+      type: 'contest.assign-personnel',
+      contestInstanceId: contestId,
+      personnelId: assignment.personnelId,
+      role: assignment.role,
+      units: 1,
+      occurredAt: timestamp,
+    });
+    if (!assigned.ok) { showMessage(assigned.error.message, true); return; }
+    next = assigned.value;
+  }
+  commit(next, `${seasonYear} 赛季 ${selectedCspContestDefinition.value.name} 已进入筹备，需求预测 ${cspExpectedParticipants.value} 人（±${cspDemandDeviation.value}）。`);
+  completeTutorialStep('create-first-contest');
 }
 function createNoipPlan(): void {
   if (!game.value || !canStartNoip.value) return;
@@ -401,7 +587,7 @@ function createNoipPlan(): void {
     return;
   }
   const timestamp = now();
-  const year = currentSeasonStartYear.value;
+  const year = noipPlanSeasonStartYear.value;
   const projectId = `noip-project-${year}`;
   const contestId = `noip-${year}`;
   let next = game.value;
@@ -478,20 +664,21 @@ function createNoipPlan(): void {
     }
     next = assigned.value;
   }
-  commit(next, `${year} 赛季 NOIP 已进入筹备：命题将在下个月完成，赛事计划于 11 月执行。`);
+  commit(next, `${year} 赛季 NOIP 已进入筹备：命题计划将在 ${formatMonth({ year: game.value.time.year, month: game.value.time.month + 1 > 12 ? 12 : game.value.time.month + 1 })} 完成，赛事计划于 11 月执行。`);
+  completeTutorialStep('create-first-contest');
 }
-function verifyProject(shouldVerify: boolean): void {
-  if (!game.value || !currentProject.value) return;
+function verifyProject(shouldVerify: boolean, projectId = currentProject.value?.id): void {
+  if (!game.value || !projectId) return;
   const result = executeProblemSettingCommand(game.value, {
     type: 'problem-setting.verify',
-    projectId: currentProject.value.id,
+    projectId,
     shouldVerify,
     occurredAt: now(),
   });
   applyResult(result, shouldVerify ? '验题完成。请检查发现的缺陷并决定修正。' : '已跳过验题，命题项目可以进入赛事执行。');
 }
-function correctDiscoveredDefects(): void {
-  const project = currentProject.value;
+function correctDiscoveredDefects(projectId = currentProject.value?.id): void {
+  const project = game.value?.competition.problemSettingProjects.find((item) => item.id === projectId);
   if (!game.value || !project?.result) return;
   let next = game.value;
   const discovered = project.result.defects.filter((defect) => defect.status === 'discovered');
@@ -509,6 +696,14 @@ function correctDiscoveredDefects(): void {
     next = corrected.value;
   }
   commit(next, `已完成 ${discovered.length} 项缺陷修正。`);
+}
+function verifySelectedCspProject(shouldVerify: boolean): void {
+  const project = selectedCspContestProject.value;
+  if (project) verifyProject(shouldVerify, project.id);
+}
+function correctSelectedCspProject(): void {
+  const project = selectedCspContestProject.value;
+  if (project) correctDiscoveredDefects(project.id);
 }
 function advanceMonth(): void {
   if (!game.value || !canAdvanceMonth.value) {
@@ -651,6 +846,9 @@ function recordParticipantCompetitionResult(): void {
     participantId: selectedParticipant.value.id,
     competitionStage: selectedCompetitionStage.value,
     outcome: selectedResultOutcome.value,
+    ...(selectedCompetitionStage.value.startsWith('csp-') && selectedCspResultContest.value
+      ? { contestInstanceId: selectedCspResultContest.value.id }
+      : {}),
     occurredAt: now(),
   });
   applyResult(result, '赛事结果已记录，相关资格已重新计算。');
@@ -809,11 +1007,11 @@ onMounted(async () => {
               <div><span class="eyebrow">FIRST-RUN ORIENTATION · {{ onboardingStep === 'workspace-overview' ? '01 / 02' : '02 / 02' }}</span><h2>{{ onboardingStep === 'workspace-overview' ? '认识协会经营工作台' : '创建第一项赛事筹备' }}</h2></div>
               <button class="text-button onboarding-dismiss" @click="stopOnboarding">中止引导 ×</button>
             </div>
-            <p v-if="onboardingStep === 'workspace-overview'">顶部状态栏显示当前年月与可用资金；左侧导航切换经营领域；中间工作区展示当前模块的业务信息与操作。经营总览中的「当前经营目标」会根据真实进度提示下一步。先进入赛事管理，开始第一项实际经营操作。</p>
-            <p v-else-if="!currentContest">赛事管理负责具体赛事的筹备、执行与复盘。当前是 9 月，NOIP 计划在 11 月举办，因此需要先创建命题项目并安排团队、考务岗位和资源。请在下方配置并点击「启动命题并创建赛事」。</p>
-            <p v-else>首场 NOIP 筹备项目已经创建。后续命题会随月份推进完成，之后可以验题、修正缺陷并推进赛事执行。你可以继续探索其他模块；系统会在经营总览中提示当前下一步。</p>
+            <p v-if="onboardingStep === 'workspace-overview'">顶部状态栏显示当前年月与可用资金；左侧导航切换经营领域；中间工作区展示当前模块的业务信息与操作。经营总览中的「当前经营目标」会根据真实进度提示下一步。当前为 7 月，先进入赛事管理，了解 9 月 CSP-J/S 初赛的筹备安排。</p>
+            <p v-else-if="game.contests.instances.length === 0">赛事管理负责具体赛事的筹备、执行与复盘。当前是 7 月。9 月 CSP-J/S 初赛与 11 月 NOIP 都需要提前筹备；请先创建命题项目并安排团队、考务岗位和资源。请在下方配置并点击「启动命题并创建赛事」。</p>
+            <p v-else>首个核心赛事筹备项目已经创建。后续命题会随月份推进完成，之后可以验题、修正缺陷并推进赛事执行。你可以继续探索其他模块；系统会在经营总览中提示当前下一步。</p>
             <div class="onboarding-actions">
-              <span>{{ onboardingStep === 'workspace-overview' ? '完成一次真实导航操作以继续' : currentContest ? '已检测到赛事筹备项目' : '完成创建后自动结束引导' }}</span>
+              <span>{{ onboardingStep === 'workspace-overview' ? '完成一次真实导航操作以继续' : game.contests.instances.length > 0 ? '已检测到赛事筹备项目' : '完成创建后自动结束引导' }}</span>
               <button v-if="onboardingStep === 'workspace-overview'" class="button button-secondary" @click="navigateToSection('contests')">进入赛事管理 <span>→</span></button>
               <button v-else-if="!currentContest" class="button button-secondary" @click="navigateToSection('contests')">前往赛事管理 <span>→</span></button>
             </div>
@@ -860,7 +1058,7 @@ onMounted(async () => {
               <article class="panel panel-large">
                 <div class="panel-heading"><div><span class="eyebrow">CURRENT OBJECTIVE</span><h2>本赛季经营重点</h2></div><span class="panel-index">01</span></div>
                 <div v-if="!currentContest" class="objective-content">
-                  <div class="objective-icon">N</div><div><strong>筹备 {{ currentSeasonStartYear }} 赛季 NOIP</strong><p>{{ canStartNoip ? '建立命题团队、安排考务岗位并锁定基础资源。' : '本赛季 NOIP 筹备窗口已过，可在下一赛季重新安排。' }}</p></div>
+                  <div class="objective-icon">N</div><div><strong>筹备 {{ noipPlanSeasonStartYear }} 赛季 NOIP</strong><p>{{ canStartNoip ? '建立命题团队、安排考务岗位并锁定基础资源。' : '本赛季 NOIP 筹备窗口已过，可在下一赛季重新安排。' }}</p></div>
                   <button class="inline-link" @click="navigateToSection('contests')">进入赛事管理 →</button>
                 </div>
                 <div v-else class="objective-content">
@@ -904,18 +1102,22 @@ onMounted(async () => {
               <div class="panel-heading"><div><span class="eyebrow">SEASON STRUCTURE</span><h2>{{ seasonCalendar?.startYear }}.09 — {{ seasonCalendar?.endYear }}.08</h2></div><span class="panel-index">09 → 08</span></div>
               <p>一个 OI 赛季从当年 9 月开始，至次年 8 月结束。日历展示已定义的赛事时间安排；只有已接入实际经营流程的赛事才会显示经营实例状态。</p>
             </article>
-            <div class="season-calendar-list">
-              <article v-for="entry in seasonCalendar?.entries ?? []" :key="entry.id" :class="['panel', 'season-calendar-item', 'period-' + entry.period]">
-                <div class="calendar-date-block"><strong>{{ entry.timeLabel }}</strong><span>{{ calendarPeriodLabel(entry.period) }}</span></div>
-                <div class="calendar-entry-main"><h2>{{ entry.label }}</h2><p v-if="entry.isSimulationSupported">当前版本已接入该赛事的筹备、执行和赛后结算流程。</p><p v-else>这是已定义的赛历安排；当前版本尚未接入该赛事的完整经营模拟。</p></div>
-                <div class="calendar-entry-status">
-                  <span :class="['state-pill', 'calendar-period-pill', 'period-' + entry.period]">{{ calendarPeriodLabel(entry.period) }}</span>
-                  <span :class="['calendar-simulation-status', entry.isSimulationSupported ? 'supported' : 'reference']">{{ calendarSimulationLabel(entry.simulationStatus) }}</span>
-                  <button v-if="entry.isSimulationSupported" class="inline-link" @click="navigateToSection('contests')">进入赛事管理 →</button>
-                </div>
-              </article>
-            </div>
-            <p class="calendar-footnote">说明：CSP-J/S 已接入选手资格与分组报名台账，但仍作为赛历参考展示，尚未接入考点组织和完整赛事经营模拟；WC、国家队体系、省选、NOI 和 IOI 也仍为赛历参考。</p>
+            <section v-for="calendarSection in calendarSections" :key="calendarSection.seasonId" class="calendar-season-section">
+              <div v-if="calendarSection.isNext" class="calendar-next-season-heading"><span class="eyebrow">UPCOMING SEASON</span><h2>下一赛季预览 · {{ calendarSection.seasonId }}</h2><p>当前处于 9 月前的筹备窗口；下一赛季的 CSP-J/S 与 NOIP 实例可提前建立。</p></div>
+              <div class="season-calendar-list">
+                <article v-for="entry in calendarSection.entries" :key="entry.id" :class="['panel', 'season-calendar-item', 'period-' + entry.period]">
+                  <div class="calendar-date-block"><strong>{{ entry.timeLabel }}</strong><span>{{ calendarPeriodLabel(entry.period) }}</span></div>
+                  <div class="calendar-entry-main"><h2>{{ entry.label }}</h2><p v-if="entry.isSimulationSupported">当前版本已接入该日历节点对应赛事的筹备、执行和赛后报告流程。</p><p v-else>这是已定义的赛历安排；当前版本尚未接入该赛事的完整经营模拟。</p></div>
+                  <div class="calendar-entry-status">
+                    <span :class="['state-pill', 'calendar-period-pill', 'period-' + entry.period]">{{ calendarPeriodLabel(entry.period) }}</span>
+                    <span :class="['calendar-simulation-status', entry.isSimulationSupported ? 'supported' : 'reference']">{{ calendarSimulationLabel(entry.simulationStatus) }}</span>
+                    <div v-if="entry.simulationInstances.length" class="calendar-instance-list"><span v-for="instance in entry.simulationInstances" :key="instance.id">{{ instance.label }} · {{ calendarSimulationLabel(instance.status) }}</span></div>
+                    <button v-if="entry.isSimulationSupported" class="inline-link" @click="navigateToSection('contests')">进入赛事管理 →</button>
+                  </div>
+                </article>
+              </div>
+            </section>
+            <p class="calendar-footnote">说明：CSP-J/S 四个阶段已接入独立经营实例，但初赛/复赛的省级组织单位、地市覆盖和考点网络尚未建模；WC、国家队体系、省选、NOI 和 IOI 仍为赛历参考。</p>
           </section>
 
           <section v-else-if="section === 'participants'" class="view">
@@ -934,6 +1136,7 @@ onMounted(async () => {
                 <div v-if="selectedParticipantEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedParticipantEligibility.status) }}</strong><span>{{ selectedParticipantEligibility.reason }}</span></div>
                 <div v-if="selectedCompetitionStage.startsWith('csp-') && !selectedCspResultRegistration" class="eligibility-explanation"><strong>尚未报名</strong><span>请先在上方 CSP-J/S 分组报名中完成对应组别和轮次的报名。</span></div>
                 <div v-else-if="selectedCompetitionStage.startsWith('csp-') && game.participants.results.some((item) => item.participantId === selectedParticipant?.id && item.seasonStartYear === currentSeasonStartYear && item.competitionStage === selectedCompetitionStage)" class="eligibility-explanation"><strong>结果已录入</strong><span>该选手本赛季该组别和轮次已有结果，不能重复录入。</span></div>
+                <div v-else-if="selectedCompetitionStage.startsWith('csp-') && (!selectedCspResultContest || (selectedCspResultContest.status !== 'completed' && selectedCspResultContest.status !== 'degraded') || !selectedCspResultContest.resultReportId)" class="eligibility-explanation"><strong>赛事尚未完成</strong><span>对应 CSP-J/S 经营实例必须完成执行并生成赛后报告，之后才能录入参赛结果。</span></div>
                 <div v-if="participantResultOptions.length" class="form-field"><label for="result-outcome">赛事组织确认的结果</label><select id="result-outcome" v-model="selectedResultOutcome"><option v-for="option in participantResultOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></div>
                 <div class="plan-footer"><span>仅在赛事月份到达且资格成立后可记录。</span><button class="button button-primary" :disabled="!participantResultOptions.length" @click="recordParticipantCompetitionResult">保存赛事结果</button></div>
               </article>
@@ -959,7 +1162,9 @@ onMounted(async () => {
                 <div class="form-field"><label for="csp-registration-stage">赛事组别与轮次</label><select id="csp-registration-stage" v-model="selectedCspRegistrationStage"><option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option><option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option></select></div>
                 <div class="form-field"><label for="csp-registration-participant">选手</label><select id="csp-registration-participant" v-model="selectedParticipantId"><option value="" disabled>选择选手</option><option v-for="person in game.participants.participants" :key="person.id" :value="person.id">{{ person.name }} · {{ participantStageLabel(person.schoolStage) }}</option></select></div>
                 <div v-if="selectedCspStageEligibility" class="eligibility-explanation"><strong>{{ eligibilityStatusLabel(selectedCspStageEligibility.status) }}</strong><span>{{ selectedCspStageEligibility.reason }}</span></div>
-                <div class="plan-footer"><span>报名截止于对应赛事月份结束后；复赛报名需要对应初赛正式晋级记录。</span><button class="button button-primary" :disabled="!canRegisterForCspStage" @click="registerParticipantForCspStage">确认报名</button></div>
+                <div v-if="selectedCspRegistrationContest" class="eligibility-explanation"><strong>{{ selectedCspRegistrationContest.definitionSnapshot.name }} · {{ selectedCspRegistrationContest.seasonId }}</strong><span>{{ selectedCspRegistrationContest.status === 'planned' ? '实例已建立；报名须在赛事月份开始前完成。' : '该实例已进入执行或结束状态，不能继续报名。' }}</span></div>
+                <div v-else class="eligibility-explanation"><strong>尚未创建对应赛事</strong><span>请先在「赛事管理」中创建该组别与轮次的 CSP 经营实例。</span></div>
+                <div class="plan-footer"><span>报名在赛事月份开始前关闭；复赛报名需要同赛季、同组别初赛正式晋级记录。</span><button class="button button-primary" :disabled="!canRegisterForCspStage" @click="registerParticipantForCspStage">确认报名</button></div>
               </div>
               <div class="participant-result-list">
                 <div v-for="registration in cspStageRegistrationRoster.filter((item) => item.competitionStage === selectedCspRegistrationStage)" :key="registration.registrationId" class="participant-result-row">
@@ -1003,8 +1208,63 @@ onMounted(async () => {
 
           <section v-else-if="section === 'contests'" class="view">
             <div class="view-heading"><div><div class="eyebrow">COMPETITION MANAGEMENT</div><h1>赛事管理</h1><p>管理具体赛事的命题、资源、人员安排和赛后结果。</p></div><span class="view-tag">OI SEASON {{ seasonId }}</span></div>
+            <article class="panel plan-panel">
+              <div class="panel-heading"><div><span class="eyebrow">CSP-J/S CONTEST PLANNING</span><h2>CSP-J/S 分组赛事筹备</h2></div><span class="panel-index">01</span></div>
+              <p class="panel-description">四个阶段分别建立经营实例。初赛共享 9 月赛历节点，复赛共享 10 月节点；需求预测由玩家录入并冻结，不从追踪选手名单推算总人数。</p>
+              <div class="form-grid">
+                <div class="form-field">
+                  <label for="csp-contest-stage">赛事阶段</label>
+                  <select id="csp-contest-stage" v-model="selectedCspContestStage">
+                    <option value="csp-j-preliminary">CSP-J 初赛</option><option value="csp-j-semifinal">CSP-J 复赛</option>
+                    <option value="csp-s-preliminary">CSP-S 初赛</option><option value="csp-s-semifinal">CSP-S 复赛</option>
+                  </select>
+                  <label class="sub-label" for="csp-demand-expected">总报名需求预测</label>
+                  <input id="csp-demand-expected" v-model.number="cspExpectedParticipants" type="number" min="1" max="1000000" step="1" />
+                  <label class="sub-label" for="csp-demand-deviation">需求波动范围（±人）</label>
+                  <input id="csp-demand-deviation" v-model.number="cspDemandDeviation" type="number" min="0" max="250000" step="1" />
+                </div>
+                <div class="form-field">
+                  <label>命题团队</label>
+                  <div class="check-list">
+                    <label v-for="person in game.organization.personnel" :key="person.id" class="check-row"><input v-model="cspTeam" type="checkbox" :value="person.id" /><span>{{ person.name }}</span><small>命题 {{ person.problemSettingSkill }} · 稳定 {{ person.stability }}</small></label>
+                  </div>
+                  <label class="sub-label">命题负责人</label><select v-model="cspLeader"><option v-for="person in game.organization.personnel.filter((item) => cspTeam.includes(item.id))" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                  <label class="sub-label">赛事协调</label><select v-model="cspCoordinator"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                  <label class="sub-label">评测 / 裁判</label><select v-model="cspJudge"><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">{{ person.name }}</option></select>
+                </div>
+              </div>
+              <div class="plan-footer"><span>计划举办：{{ formatMonth(cspPlanScheduledAt) }} · 可筹备 {{ cspPlanMonthsAvailable }} 个月 · 预测 {{ cspExpectedParticipants }} 人（±{{ cspDemandDeviation }}）</span><button class="button button-primary" :disabled="!canCreateCspPlan" @click="createCspPlan">启动命题并创建 CSP 实例 <span>→</span></button></div>
+            <article v-if="selectedCspContestProject" class="panel">
+              <div class="panel-heading"><div><span class="eyebrow">CSP PROBLEM SETTING</span><h2>{{ selectedCspContestProject.title }}</h2></div><span :class="['state-pill', selectedCspContestProject.status]">{{ selectedCspContestProject.status }}</span></div>
+              <div class="project-meta"><span>团队：{{ selectedCspContestProject.teamMemberIds.length }} 人</span><span>计划完成：{{ selectedCspContestProject.dueAt ? formatMonth(selectedCspContestProject.dueAt) : '尚未开始' }}</span><span>赛事：{{ selectedCspContestDefinition?.name }}</span></div>
+              <div v-if="selectedCspContestProject.status === 'awaiting-verification'" class="action-callout">
+                <div><strong>命题结果已生成，需要质量控制决策。</strong><p>验题可以发现潜在缺陷；跳过验题会保留未处理风险。</p></div>
+                <div class="action-buttons"><button class="button button-primary" @click="() => verifySelectedCspProject(true)">执行验题</button><button class="button button-secondary" @click="() => verifySelectedCspProject(false)">跳过验题</button></div>
+              </div>
+              <div v-if="selectedCspContestProject.result" class="result-grid">
+                <div class="result-stat"><span>命题质量</span><strong>{{ selectedCspContestProject.result.qualityScore }}<small>/100</small></strong></div>
+                <div class="result-stat"><span>简单题</span><strong>{{ selectedCspContestProject.result.difficultyDistribution.easy }}%</strong></div>
+                <div class="result-stat"><span>中等题</span><strong>{{ selectedCspContestProject.result.difficultyDistribution.medium }}%</strong></div>
+                <div class="result-stat"><span>困难题</span><strong>{{ selectedCspContestProject.result.difficultyDistribution.hard }}%</strong></div>
+              </div>
+              <div v-if="selectedCspContestProject.status === 'awaiting-corrections'" class="action-callout">
+                <div><strong>验题发现 {{ selectedCspContestProject.result?.defects.filter((defect) => defect.status === 'discovered').length }} 项缺陷。</strong><p>完成修正后，赛事才能进入执行阶段。</p></div>
+                <button class="button button-primary" @click="correctSelectedCspProject">修正已发现缺陷</button>
+              </div>
+              <div v-if="selectedCspContestProject.status === 'ready'" class="success-line"><span>✓</span> 命题已就绪，赛事计划于 {{ selectedCspContest ? formatMonth(selectedCspContest.scheduledAt) : '预定月份' }} 执行。</div>
+            </article>
+              <div class="participant-result-list">
+                <div v-for="contest in cspContests" :key="contest.id" class="participant-result-row">
+                  <strong>{{ contest.definitionSnapshot.name }}</strong>
+                  <span>{{ contest.seasonId }} · {{ formatMonth(contest.scheduledAt) }} · {{ contest.status }}</span>
+                  <small>需求预测：{{ contest.definitionSnapshot.demandRules.expectedParticipants }}（±{{ contest.definitionSnapshot.demandRules.maxDeviation }}）</small>
+                  <small>{{ contest.resultReportId ? '已生成赛后报告：' + contest.resultReportId : '尚未执行' }}</small><button v-if="contest.resultReportId" class="inline-link" @click="openReport(contest.resultReportId)">查看报告 →</button>
+                </div>
+                <div v-if="!cspContests.length" class="empty-state">尚无 CSP-J/S 经营实例。创建实例后，才能开放对应阶段的选手报名。</div>
+              </div>
+            </article>
             <article v-if="canStartNoip" class="panel plan-panel">
-              <div class="panel-heading"><div><span class="eyebrow">NEW CONTEST PLAN</span><h2>创建本赛季 NOIP 筹备方案</h2></div><span class="panel-index">01</span></div>
+              <div class="panel-heading"><div><span class="eyebrow">NEW CONTEST PLAN</span><h2>创建 {{ noipPlanSeasonStartYear }} 赛季 NOIP 筹备方案</h2></div><span class="panel-index">01</span></div>
               <p class="panel-description">赛事固定安排在 11 月。命题工作需要提前一个月启动，完成后再进行验题和赛事执行。</p>
               <div class="form-grid">
                 <div class="form-field"><label>命题团队</label><div class="check-list">
@@ -1033,7 +1293,7 @@ onMounted(async () => {
               </div>
               <div v-if="currentProject.status === 'awaiting-corrections'" class="action-callout">
                 <div><strong>验题发现 {{ currentProject.result?.defects.filter((d) => d.status === 'discovered').length }} 项缺陷。</strong><p>完成修正后，命题项目才能进入正式赛事。</p></div>
-                <button class="button button-primary" @click="correctDiscoveredDefects">修正已发现缺陷</button>
+                <button class="button button-primary" @click="() => correctDiscoveredDefects()">修正已发现缺陷</button>
               </div>
               <div v-if="currentProject.result?.defects.length" class="defect-list">
                 <div v-for="defect in currentProject.result.defects" :key="defect.id"><span>{{ defect.type }}</span><strong>{{ defect.severity }}</strong><small>{{ defect.status }}</small></div>
@@ -1052,7 +1312,7 @@ onMounted(async () => {
               <div v-else class="waiting-line">等待命题就绪并推进至 {{ formatMonth(currentContest.scheduledAt) }} 执行。</div>
             </article>
 
-            <article v-if="!canStartNoip && !currentProject && !currentContest" class="panel empty-panel"><div class="empty-icon">—</div><h2>本赛季尚无 NOIP 筹备计划</h2><p>NOIP 固定在每年 11 月。命题需要提前安排，因此本赛季从 9 月开始筹备；错过窗口后可在下一赛季重新规划。</p></article>
+            <article v-if="!canStartNoip && !currentProject && !currentContest" class="panel empty-panel"><div class="empty-icon">—</div><h2>当前规划周期尚无 NOIP 筹备计划</h2><p>NOIP 固定在每年 11 月。命题需要提前安排；若本年度窗口已过，可在下一年度重新规划。</p></article>
           </section>
 
           <section v-else-if="section === 'people'" class="view">

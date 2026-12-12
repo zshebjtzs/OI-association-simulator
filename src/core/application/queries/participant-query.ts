@@ -1,6 +1,6 @@
 import type { GameState } from '../../domain/game-state';
 import { getParticipantEligibility, type ParticipantEligibility } from '../../domain/participants/eligibility';
-import { getParticipantSeason, type CspCompetitionStage, type EligibilityTarget } from '../../domain/participants/types';
+import { getCspSeasonStartYear, getParticipantSeason, type CspCompetitionStage, type EligibilityTarget } from '../../domain/participants/types';
 
 export interface ContestRegistrationOverview {
   readonly registrationId: string;
@@ -47,9 +47,21 @@ export const getParticipantOverview = (state: GameState): readonly ParticipantOv
     participantId: participant.id,
     name: participant.name,
     schoolStage: participant.schoolStage,
-    currentSeasonEligibility: TARGETS.map((target) =>
-      getParticipantEligibility(state, participant.id, target, seasonStartYear),
-    ).filter((item): item is ParticipantEligibility => item !== null),
+    currentSeasonEligibility: TARGETS.map((target) => {
+      const noipTargetSeason = state.time.month >= 11 &&
+        !state.contests.instances.some((instance) =>
+          instance.definitionId === 'noip' && instance.seasonStartYear === state.time.year,
+        )
+        ? state.time.year + 1
+        : state.time.year;
+      const targetSeason = target.startsWith('csp-') &&
+        !state.contests.instances.some((instance) =>
+          instance.definitionId === target && instance.seasonStartYear === seasonStartYear,
+        )
+        ? getCspSeasonStartYear(state.time, target as CspCompetitionStage)
+        : target === 'noip' ? noipTargetSeason : seasonStartYear;
+      return getParticipantEligibility(state, participant.id, target, targetSeason);
+    }).filter((item): item is ParticipantEligibility => item !== null),
   }));
 };
 

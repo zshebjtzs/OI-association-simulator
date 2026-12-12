@@ -18,7 +18,7 @@ import type {
   ContestStaffingAssignment,
   ProblemSettingSnapshot,
 } from './types';
-import { isValidContestDefinition } from './validation';
+import { isValidContestDefinition, isValidContestDemandRules } from './validation';
 import { resolveContestResourceReservations } from '../resources/engine';
 
 export type ContestError =
@@ -209,7 +209,9 @@ export const createContestInstance = (
     !Number.isSafeInteger(input.seasonStartYear) ||
     input.seasonStartYear < 1 ||
     typeof input.problemSettingProjectId !== 'string' ||
-    input.problemSettingProjectId.trim().length === 0
+    input.problemSettingProjectId.trim().length === 0 ||
+    (definition.id.startsWith('csp-') && (!input.demandRules || !isValidContestDemandRules(input.demandRules))) ||
+    (!definition.id.startsWith('csp-') && input.demandRules !== undefined)
   ) {
     return err({ code: 'invalid-instance', message: 'Contest instance input is invalid.' });
   }
@@ -285,7 +287,7 @@ export const createContestInstance = (
     definitionSnapshot: {
       ...definition,
       resourceRequirements: definition.resourceRequirements.map((requirement) => ({ ...requirement })),
-      demandRules: { ...definition.demandRules },
+      demandRules: { ...(input.demandRules ?? definition.demandRules) },
       operatingCostRules: { ...definition.operatingCostRules },
       evaluationDimensions: definition.evaluationDimensions.map((dimension) => ({ ...dimension })),
       riskRules: {

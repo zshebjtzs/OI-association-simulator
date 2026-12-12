@@ -20,7 +20,7 @@ import { calculateContestResourceUsage, executeContestInstance } from './engine'
 import { isValidContestDefinition, isValidContestState } from './validation';
 import { isValidResourceState } from '../resources/validation';
 import { calculateCashBalance } from '../finance/ledger';
-import { registerParticipant, recordCompetitionResult, registerParticipantForContest, registerParticipantForStage } from '../participants/engine';
+import { registerParticipant, registerParticipantForContest } from '../participants/engine';
 import { getContestRegistrationOverview } from '../../application/queries/participant-query';
 
 const rules: ProblemSettingRules = {
@@ -720,7 +720,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(25);
+    expect(migrated.value.schemaVersion).toBe(26);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -878,7 +878,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(25);
+    expect(migrated.value.schemaVersion).toBe(26);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
@@ -1074,7 +1074,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(25);
+    expect(migrated.value.schemaVersion).toBe(26);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.resourceRequirements).toEqual([]);
   });
 
@@ -1113,7 +1113,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(25);
+    expect(migrated.value.schemaVersion).toBe(26);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]?.financialSettlementId).toBeNull();
   });
@@ -1255,7 +1255,7 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(25);
+    expect(migrated.value.schemaVersion).toBe(26);
     expect(migrated.value.gameState.organization.personnelContestRoleProfiles).toEqual([
       { personnelId: 'setter-a', roles: [] },
     ]);
@@ -1291,7 +1291,7 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(25);
+    expect(migrated.value.schemaVersion).toBe(26);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.operatingCostRules).toEqual({
       fixedCost: 0,
       costPerParticipant: 0,
@@ -1309,39 +1309,32 @@ describe('contest lifecycle', () => {
 
 
   it('registers formal and experience participants against a real NOIP instance with frozen eligibility evidence', () => {
-    let state = createContest(startProblemSetting(createProblemSetting(createState())), false);
-    const addParticipant = (id: string, name: string, schoolStage: 'junior-high' | 'senior-high'): void => {
+    let state = createContest(startProblemSetting(createProblemSetting(createState(), 1)), false);
+    const addParticipant = (id: string, name: string, schoolStage: 'junior-high' | 'senior-high', semifinalOutcome: 'formal-qualification' | 'first-prize'): void => {
       const registered = registerParticipant(state, { id, name, schoolStage }, '2027-09-01T01:00:00.000Z');
       if (!registered.ok) throw new Error(registered.error.message);
-      state = registered.value;
-      const stageRegistration = registerParticipantForStage(state, {
-        id: `${id}-csp-s-pre-registration`, participantId: id, competitionStage: 'csp-s-preliminary',
-      }, '2027-09-01T01:01:00.000Z');
-      if (!stageRegistration.ok) throw new Error(stageRegistration.error.message);
-      const preliminary = recordCompetitionResult(stageRegistration.value, {
-        id: `${id}-csp-s-pre`, participantId: id,
-        competitionStage: 'csp-s-preliminary', outcome: 'formal-qualification',
-      }, '2027-09-01T01:02:00.000Z');
-      if (!preliminary.ok) throw new Error(preliminary.error.message);
-      state = preliminary.value;
+      const results = [
+        {
+          id: `${id}-csp-s-pre`, participantId: id, seasonStartYear: 2027,
+          competitionStage: 'csp-s-preliminary' as const, schoolStageAtTime: schoolStage,
+          participationType: 'formal' as const, outcome: 'formal-qualification' as const,
+          registrationId: null, contestInstanceId: null, recordedAt: '2027-09-15T01:00:00.000Z',
+        },
+        {
+          id: `${id}-csp-s-final`, participantId: id, seasonStartYear: 2027,
+          competitionStage: 'csp-s-semifinal' as const, schoolStageAtTime: schoolStage,
+          participationType: 'formal' as const, outcome: semifinalOutcome,
+          registrationId: null, contestInstanceId: null, recordedAt: '2027-10-01T01:00:00.000Z',
+        },
+      ];
+      state = {
+        ...registered.value,
+        participants: { ...registered.value.participants, results: [...registered.value.participants.results, ...results] },
+      };
     };
-    addParticipant('senior-1', '高中选手', 'senior-high');
-    addParticipant('junior-1', '初中体验选手', 'junior-high');
-
+    addParticipant('senior-1', '高中选手', 'senior-high', 'formal-qualification');
+    addParticipant('junior-1', '初中体验选手', 'junior-high', 'first-prize');
     state = { ...state, time: { year: 2027, month: 10 } };
-    for (const [id, schoolStage] of [['senior-1', 'senior-high'], ['junior-1', 'junior-high']] as const) {
-      const stageRegistration = registerParticipantForStage(state, {
-        id: `${id}-csp-s-final-registration`, participantId: id, competitionStage: 'csp-s-semifinal',
-      }, '2027-10-01T01:00:00.000Z');
-      if (!stageRegistration.ok) throw new Error(stageRegistration.error.message);
-      const semifinal = recordCompetitionResult(stageRegistration.value, {
-        id: `${id}-csp-s-final`, participantId: id,
-        competitionStage: 'csp-s-semifinal',
-        outcome: schoolStage === 'junior-high' ? 'first-prize' : 'formal-qualification',
-      }, '2027-10-01T01:01:00.000Z');
-      if (!semifinal.ok) throw new Error(semifinal.error.message);
-      state = semifinal.value;
-    }
 
     const formal = registerParticipantForContest(state, {
       id: 'registration-formal', participantId: 'senior-1', contestInstanceId: 'noip-2027',
@@ -1369,7 +1362,7 @@ describe('contest lifecycle', () => {
   });
 
   it('rejects ineligible, duplicate, and post-deadline NOIP registrations', () => {
-    let state = createContest(startProblemSetting(createProblemSetting(createState())), false);
+    let state = createContest(startProblemSetting(createProblemSetting(createState(), 1)), false);
     const created = registerParticipant(state, {
       id: 'unqualified', name: '未晋级选手', schoolStage: 'senior-high',
     }, '2027-09-01T01:00:00.000Z');
@@ -1377,32 +1370,35 @@ describe('contest lifecycle', () => {
     state = created.value;
     expect(registerParticipantForContest(state, {
       id: 'registration-invalid', participantId: 'unqualified', contestInstanceId: 'noip-2027',
-    }, '2027-09-02T01:00:00.000Z')).toMatchObject({ ok: false, error: { code: 'not-eligible' } });
+    }, '2027-10-02T01:00:00.000Z')).toMatchObject({ ok: false, error: { code: 'not-eligible' } });
 
     const addQualified = registerParticipant(state, {
       id: 'qualified', name: '已晋级选手', schoolStage: 'senior-high',
     }, '2027-09-03T01:00:00.000Z');
     if (!addQualified.ok) throw new Error(addQualified.error.message);
-    const prelimRegistration = registerParticipantForStage(addQualified.value, {
-      id: 'qualified-pre-registration', participantId: 'qualified', competitionStage: 'csp-s-preliminary',
-    }, '2027-09-03T01:01:00.000Z');
-    if (!prelimRegistration.ok) throw new Error(prelimRegistration.error.message);
-    const prelim = recordCompetitionResult(prelimRegistration.value, {
-      id: 'qualified-pre', participantId: 'qualified',
-      competitionStage: 'csp-s-preliminary', outcome: 'formal-qualification',
-    }, '2027-09-03T01:02:00.000Z');
-    if (!prelim.ok) throw new Error(prelim.error.message);
-    state = { ...prelim.value, time: { year: 2027, month: 10 } };
-    const semifinalRegistration = registerParticipantForStage(state, {
-      id: 'qualified-final-registration', participantId: 'qualified', competitionStage: 'csp-s-semifinal',
-    }, '2027-10-01T01:00:00.000Z');
-    if (!semifinalRegistration.ok) throw new Error(semifinalRegistration.error.message);
-    const semifinal = recordCompetitionResult(semifinalRegistration.value, {
-      id: 'qualified-final', participantId: 'qualified',
-      competitionStage: 'csp-s-semifinal', outcome: 'formal-qualification',
-    }, '2027-10-01T01:01:00.000Z');
-    if (!semifinal.ok) throw new Error(semifinal.error.message);
-    const first = registerParticipantForContest(semifinal.value, {
+    state = {
+      ...addQualified.value,
+      participants: {
+        ...addQualified.value.participants,
+        results: [
+          ...addQualified.value.participants.results,
+          {
+            id: 'qualified-pre', participantId: 'qualified', seasonStartYear: 2027,
+            competitionStage: 'csp-s-preliminary', schoolStageAtTime: 'senior-high',
+            participationType: 'formal', outcome: 'formal-qualification',
+            registrationId: null, contestInstanceId: null, recordedAt: '2027-09-15T01:00:00.000Z',
+          },
+          {
+            id: 'qualified-final', participantId: 'qualified', seasonStartYear: 2027,
+            competitionStage: 'csp-s-semifinal', schoolStageAtTime: 'senior-high',
+            participationType: 'formal', outcome: 'formal-qualification',
+            registrationId: null, contestInstanceId: null, recordedAt: '2027-10-01T01:00:00.000Z',
+          },
+        ],
+      },
+      time: { year: 2027, month: 10 },
+    };
+    const first = registerParticipantForContest(state, {
       id: 'registration-once', participantId: 'qualified', contestInstanceId: 'noip-2027',
     }, '2027-10-02T01:00:00.000Z');
     expect(first.ok).toBe(true);

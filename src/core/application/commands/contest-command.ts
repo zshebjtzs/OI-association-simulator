@@ -5,8 +5,9 @@ import { assignPersonnelToContest, removePersonnelAssignmentFromContest, type Co
 import type { ContestInstanceInput } from '../../domain/contest/types';
 import type { ContestError } from '../../domain/contest/engine';
 import type { ContestPersonnelRole } from '../../domain/organization/types';
-import { isValidContestDefinition } from '../../domain/contest/validation';
+import { isValidContestDefinition, isValidContestDemandRules } from '../../domain/contest/validation';
 import { noipContestDefinition } from '../../../data/competitions/noip';
+import { cspContestDefinitions } from '../../../data/competitions/csp';
 
 export type ContestCommandError =
   | { readonly code: 'invalid-command'; readonly message: string }
@@ -57,16 +58,22 @@ export const executeContestCommand = (
       typeof input.definitionId !== 'string' ||
       typeof input.occurredAt !== 'string' ||
       !isRecord(input.instance) ||
-      !hasExactKeys(input.instance, ['id', 'seasonStartYear', 'problemSettingProjectId']) ||
+      !(hasExactKeys(input.instance, ['id', 'seasonStartYear', 'problemSettingProjectId']) ||
+        hasExactKeys(input.instance, ['id', 'seasonStartYear', 'problemSettingProjectId', 'demandRules'])) ||
       typeof input.instance.id !== 'string' ||
       typeof input.instance.seasonStartYear !== 'number' ||
       !Number.isSafeInteger(input.instance.seasonStartYear) ||
       typeof input.instance.problemSettingProjectId !== 'string') {
     return err({ code: 'invalid-command', message: 'contest.create-instance requires a definition ID, instance details, and occurredAt.' });
   }
-  const definition = [noipContestDefinition].find((item) => item.id === input.definitionId);
+  const definition = [noipContestDefinition, ...cspContestDefinitions].find((item) => item.id === input.definitionId);
   if (!definition || !isValidContestDefinition(definition)) {
     return err({ code: 'invalid-command', message: `Contest definition "${input.definitionId}" is not registered.` });
+  }
+  const hasDemandRules = Object.hasOwn(input.instance, 'demandRules');
+  if ((definition.id.startsWith('csp-') && (!hasDemandRules || !isValidContestDemandRules(input.instance.demandRules))) ||
+      (!definition.id.startsWith('csp-') && hasDemandRules)) {
+    return err({ code: 'invalid-command', message: 'CSP contest instances require an explicit valid demand forecast; other contest definitions do not accept overrides.' });
   }
   return createContestInstance(state, definition, input.instance as unknown as ContestInstanceInput, input.occurredAt);
 };

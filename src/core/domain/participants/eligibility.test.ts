@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { createStarterGame } from '../../application/scenarios/starter-game';
 import { registerParticipant, registerParticipantForStage, recordCompetitionResult } from './engine';
 import { getParticipantEligibility } from './eligibility';
+import { cspContestDefinitions } from '../../../data/competitions/csp';
 
-const createState = (year = 2027, month = 9) => {
+const createState = (year = 2027, month = 7) => {
   const result = createStarterGame({
     id: 'participant-eligibility-test',
     createdAt: '2026-12-12T00:00:00.000Z',
@@ -16,9 +17,41 @@ const createState = (year = 2027, month = 9) => {
 };
 
 const register = (state: ReturnType<typeof createState>, id: string, schoolStage: 'junior-high' | 'senior-high') => {
-  const result = registerParticipant(state, { id, name: id, schoolStage }, '2027-09-01T00:00:00.000Z');
+  const result = registerParticipant(state, { id, name: id, schoolStage }, `${state.time.year}-${String(state.time.month).padStart(2, '0')}-01T00:00:00.000Z`);
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
+};
+
+const setCspContest = (
+  state: ReturnType<typeof createState>,
+  stage: 'csp-j-preliminary' | 'csp-j-semifinal' | 'csp-s-preliminary' | 'csp-s-semifinal',
+  seasonStartYear: number,
+  status: 'planned' | 'completed',
+) => {
+  const definition = cspContestDefinitions.find((item) => item.id === stage);
+  if (!definition) throw new Error('CSP definition missing');
+  const id = `${stage}-${seasonStartYear}`;
+  const reportId = `report-${id}`;
+  const month = stage.endsWith('preliminary') ? 9 : 10;
+  const instance = {
+    id, definitionId: stage, definitionSnapshot: { ...definition, demandRules: { expectedParticipants: 100, maxDeviation: 10 } },
+    seasonId: `${seasonStartYear}-${seasonStartYear + 1}`, seasonStartYear,
+    calendarEntryId: definition.calendarEntryId, scheduledAt: { year: seasonStartYear, month },
+    problemSettingProjectId: `${stage}-project-${seasonStartYear}`, staffingAssignments: [],
+    status, resultReportId: status === 'completed' ? reportId : null,
+  };
+  const reports = state.contests.reports.filter((item) => item.contestInstanceId !== id);
+  const nextReports = status === 'completed'
+    ? [...reports, { id: reportId, contestInstanceId: id, generatedAt: `${seasonStartYear}-${String(month).padStart(2, '0')}-01T00:00:00.000Z` } as never]
+    : reports;
+  return {
+    ...state,
+    contests: {
+      ...state.contests,
+      instances: [...state.contests.instances.filter((item) => item.id !== id), instance as never],
+      reports: nextReports,
+    },
+  } as ReturnType<typeof createState>;
 };
 
 const record = (
@@ -28,23 +61,32 @@ const record = (
   competitionStage: 'csp-j-preliminary' | 'csp-j-semifinal' | 'csp-s-preliminary' | 'csp-s-semifinal' | 'noip' | 'provincial-selection',
   outcome: 'formal-qualification' | 'first-prize' | 'strong-performance' | 'participated',
 ) => {
-  const seasonStartYear = state.time.month >= 9 ? state.time.year : state.time.year - 1;
   const month = competitionStage.includes('preliminary') ? 9
     : competitionStage.includes('semifinal') ? 10
       : competitionStage === 'noip' ? 11 : 3;
+  const isCsp = competitionStage.startsWith('csp-');
+  const seasonStartYear = isCsp
+    ? (state.time.month < month ? state.time.year : state.time.year + 1)
+    : (state.time.month >= 9 ? state.time.year : state.time.year - 1);
   const year = competitionStage === 'provincial-selection' ? seasonStartYear + 1 : seasonStartYear;
-  const eventState = { ...state, time: { year, month } };
-  const timestamp = `${year}-${String(month).padStart(2, '0')}-01T00:00:00.000Z`;
-  let ready = eventState;
-  if (competitionStage === 'csp-j-preliminary' || competitionStage === 'csp-j-semifinal' ||
-      competitionStage === 'csp-s-preliminary' || competitionStage === 'csp-s-semifinal') {
+  let ready = state;
+  let contestInstanceId: string | undefined;
+  if (isCsp) {
+    const stage = competitionStage as 'csp-j-preliminary' | 'csp-j-semifinal' | 'csp-s-preliminary' | 'csp-s-semifinal';
+    contestInstanceId = `${stage}-${seasonStartYear}`;
+    ready = setCspContest(ready, stage, seasonStartYear, 'planned');
     const registration = registerParticipantForStage(ready, {
-      id: `${id}-registration`, participantId, competitionStage,
-    }, timestamp);
+      id: `${id}-registration`, participantId, competitionStage: stage,
+    }, `${state.time.year}-${String(state.time.month).padStart(2, '0')}-15T00:00:00.000Z`);
     if (!registration.ok) throw new Error(registration.error.message);
-    ready = registration.value;
+    ready = setCspContest({ ...registration.value, time: { year, month } }, stage, seasonStartYear, 'completed');
+  } else {
+    ready = { ...ready, time: { year, month } };
   }
-  const result = recordCompetitionResult(ready, { id, participantId, competitionStage, outcome }, `${year}-${String(month).padStart(2, '0')}-01T00:01:00.000Z`);
+  const result = recordCompetitionResult(ready, {
+    id, participantId, competitionStage, outcome,
+    ...(contestInstanceId ? { contestInstanceId } : {}),
+  }, `${year}-${String(month).padStart(2, '0')}-02T00:01:00.000Z`);
   if (!result.ok) throw new Error(result.error.message);
   return result.value;
 };
@@ -110,7 +152,7 @@ describe('participant eligibility', () => {
   });
 
   it('does not allow a result before its scheduled competition month', () => {
-    let state = register(createState(2027, 9), 'senior', 'senior-high');
+    let state = register(createState(2027, 7), 'senior', 'senior-high');
     state = record(state, 's-pre', 'senior', 'csp-s-preliminary', 'formal-qualification');
     const result = recordCompetitionResult(state, {
       id: 's-final-too-early',
@@ -130,20 +172,31 @@ describe('participant eligibility', () => {
       ok: false, error: { code: 'not-registered' },
     });
 
+    state = setCspContest(state, 'csp-j-preliminary', 2027, 'planned');
     const registration = registerParticipantForStage(state, {
       id: 'j-pre-registration', participantId: 'junior', competitionStage: 'csp-j-preliminary',
-    }, '2027-09-01T00:00:00.000Z');
+    }, '2027-07-20T00:00:00.000Z');
     expect(registration.ok).toBe(true);
     if (!registration.ok) return;
     state = registration.value;
+    const duringContestMonth = { ...state, time: { year: 2027, month: 9 } };
+    expect(recordCompetitionResult(duringContestMonth, {
+      id: 'j-pre-result-before-execution', participantId: 'junior',
+      competitionStage: 'csp-j-preliminary', outcome: 'formal-qualification',
+      contestInstanceId: 'csp-j-preliminary-2027',
+    }, '2027-09-02T00:00:00.000Z')).toMatchObject({
+      ok: false, error: { code: 'competition-not-reached' },
+    });
     expect(registerParticipantForStage(state, {
       id: 'j-pre-registration-duplicate', participantId: 'junior', competitionStage: 'csp-j-preliminary',
-    }, '2027-09-01T00:01:00.000Z')).toMatchObject({
+    }, '2027-07-21T00:00:00.000Z')).toMatchObject({
       ok: false, error: { code: 'duplicate-registration' },
     });
+    state = setCspContest({ ...state, time: { year: 2027, month: 9 } }, 'csp-j-preliminary', 2027, 'completed');
     const result = recordCompetitionResult(state, {
       id: 'j-pre-result', participantId: 'junior',
       competitionStage: 'csp-j-preliminary', outcome: 'formal-qualification',
+      contestInstanceId: 'csp-j-preliminary-2027',
     }, '2027-09-02T00:00:00.000Z');
     expect(result).toMatchObject({
       ok: true,
@@ -152,13 +205,13 @@ describe('participant eligibility', () => {
   });
 
   it('requires the matching preliminary qualification and closes stage registration after its month', () => {
-    const junior = register(createState(), 'junior', 'junior-high');
+    const junior = setCspContest(register(createState(), 'junior', 'junior-high'), 'csp-j-semifinal', 2027, 'planned');
     expect(registerParticipantForStage(junior, {
       id: 'j-semifinal-no-evidence', participantId: 'junior', competitionStage: 'csp-j-semifinal',
     }, '2027-09-01T00:00:00.000Z')).toMatchObject({
       ok: false, error: { code: 'not-eligible' },
     });
-    const senior = register(createState(), 'senior', 'senior-high');
+    const senior = setCspContest(register(createState(), 'senior', 'senior-high'), 'csp-j-preliminary', 2027, 'planned');
     expect(registerParticipantForStage(senior, {
       id: 'j-pre-senior', participantId: 'senior', competitionStage: 'csp-j-preliminary',
     }, '2027-09-01T00:00:00.000Z')).toMatchObject({

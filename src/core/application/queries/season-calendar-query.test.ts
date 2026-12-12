@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createStarterGame } from '../scenarios/starter-game';
 import type { GameState } from '../../domain/game-state';
 import { getSeasonCalendar } from './season-calendar-query';
+import { cspContestDefinitions } from '../../../data/competitions/csp';
 
 const createState = (year = 2027, month = 9): GameState => {
   const result = createStarterGame({
@@ -31,11 +32,26 @@ describe('getSeasonCalendar', () => {
     expect(result.entries.find((entry) => entry.id === 'ioi')?.timeLabel).toBe('2028.06–08');
   });
 
+  it('previews the next September-to-August season before the September boundary', () => {
+    const result = getSeasonCalendar(createState(2027, 7));
+    expect(result.seasonId).toBe('2026-2027');
+    expect(result.nextSeason).toMatchObject({
+      seasonId: '2027-2028',
+      startYear: 2027,
+    });
+    expect(result.nextSeason?.entries[0]).toMatchObject({
+      id: 'csp-js-preliminary',
+      startsAt: { year: 2027, month: 9 },
+      period: 'upcoming',
+    });
+  });
+
   it('keeps January through August in the season that began the previous September', () => {
     const result = getSeasonCalendar(createState(2028, 1));
     expect(result.seasonId).toBe('2027-2028');
     expect(result.startYear).toBe(2027);
     expect(result.endYear).toBe(2028);
+    expect(result.nextSeason?.seasonId).toBe('2028-2029');
   });
 
   it('starts a new season at September and resets its calendar positions', () => {
@@ -65,7 +81,7 @@ describe('getSeasonCalendar', () => {
     const instance = {
       id: 'noip-2027',
       definitionId: 'noip',
-      definitionSnapshot: {} as never,
+      definitionSnapshot: { name: 'NOIP' } as never,
       seasonId: '2027-2028',
       seasonStartYear: 2027,
       calendarEntryId: 'noip',
@@ -81,9 +97,39 @@ describe('getSeasonCalendar', () => {
     };
     const result = getSeasonCalendar(withNoip);
     expect(result.entries.find((entry) => entry.id === 'noip')?.simulationStatus).toBe('planned');
-    expect(result.entries.filter((entry) => entry.id !== 'noip').every((entry) =>
+    expect(result.entries.filter((entry) => !['noip', 'csp-js-preliminary', 'csp-js-semifinal'].includes(entry.id)).every((entry) =>
       entry.simulationStatus === 'calendar-only' && !entry.isSimulationSupported,
     )).toBe(true);
+  });
+
+  it('shows independent CSP-J/S instances under their shared preliminary calendar entry', () => {
+    const state = createState();
+    const instances = ['csp-j-preliminary', 'csp-s-preliminary'].map((id, index) => {
+      const definition = cspContestDefinitions.find((item) => item.id === id);
+      if (!definition) throw new Error('CSP definition missing');
+      return {
+        id: `${id}-2027`, definitionId: id,
+        definitionSnapshot: { ...definition, demandRules: { expectedParticipants: index === 0 ? 400 : 160, maxDeviation: 20 } },
+        seasonId: '2027-2028', seasonStartYear: 2027,
+        calendarEntryId: 'csp-js-preliminary', scheduledAt: { year: 2027, month: 9 },
+        problemSettingProjectId: `${id}-project-2027`, staffingAssignments: [],
+        status: index === 0 ? 'planned' as const : 'completed' as const,
+        resultReportId: index === 0 ? null : 'report-csp-s-preliminary-2027',
+      };
+    });
+    const result = getSeasonCalendar({
+      ...state,
+      contests: { ...state.contests, instances },
+    });
+    const preliminary = result.entries.find((entry) => entry.id === 'csp-js-preliminary');
+    expect(preliminary?.isSimulationSupported).toBe(true);
+    expect(preliminary?.simulationStatus).toBe('partial');
+    expect(preliminary?.simulationInstances.map((item) => item.definitionId)).toEqual([
+      'csp-j-preliminary', 'csp-s-preliminary',
+    ]);
+    expect(preliminary?.simulationInstances.map((item) => item.label)).toEqual([
+      'CSP-J 初赛', 'CSP-S 初赛',
+    ]);
   });
 
   it('does not mutate game state or RNG', () => {
