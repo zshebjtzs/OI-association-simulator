@@ -141,10 +141,11 @@ describe('versioned save file', () => {
 
   it('migrates version twenty saves by adding an empty event state without inventing history', () => {
     const state = createState();
-    const { events, tutorial, participants, ...legacyState } = state;
+    const { events, tutorial, participants, nationalTeam, ...legacyState } = state;
     void events;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacySave = {
       schemaVersion: 20,
       savedAt: '2026-12-08T01:00:00.000Z',
@@ -195,7 +196,7 @@ describe('versioned save file', () => {
 
   it('migrates version twenty-two saves with an empty participant registry and no invented history', () => {
     const state = createState();
-    const { participants, ...legacyState } = state;
+    const { participants, nationalTeam, ...legacyState } = state;
     void participants;
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 22,
@@ -275,7 +276,7 @@ describe('versioned save file', () => {
     const { provincialRegistrations, ...legacyParticipantBase } = base.participants;
     void provincialRegistrations;
     const state = {
-      ...base,
+      ...withoutNationalTeam(base),
       resources: legacyResourcesOf(base),
       participants: {
         ...legacyParticipantBase,
@@ -509,7 +510,7 @@ describe('versioned save file', () => {
       void resolvedAt;
       return legacyItem;
     });
-    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
