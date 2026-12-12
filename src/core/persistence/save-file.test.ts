@@ -191,25 +191,39 @@ describe('versioned save file', () => {
   });
 
   it('migrates version twenty-four saves without inferring historical CSP registrations', () => {
-    const state = createState();
-    const legacyParticipants = {
-      participants: state.participants.participants,
-      results: state.participants.results.map(({ registrationId, ...result }) => {
-        void registrationId;
-        return result;
-      }),
-      registrations: state.participants.registrations,
+    const base = createState();
+    const state = {
+      ...base,
+      participants: {
+        participants: [{
+          id: 'legacy-csp-participant',
+          name: '历史选手',
+          schoolStage: 'junior-high',
+          registeredAt: '2027-09-01T00:00:00.000Z',
+        }],
+        results: [{
+          id: 'legacy-csp-result',
+          participantId: 'legacy-csp-participant',
+          seasonStartYear: 2027,
+          competitionStage: 'csp-s-preliminary',
+          schoolStageAtTime: 'junior-high',
+          participationType: 'formal',
+          outcome: 'formal-qualification',
+          recordedAt: '2027-09-15T00:00:00.000Z',
+        }],
+        registrations: [],
+      },
     };
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 24,
       savedAt: '2026-12-12T01:00:00.000Z',
-      gameState: { ...state, participants: legacyParticipants },
+      gameState: state,
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
     expect(migrated.value.schemaVersion).toBe(25);
     expect(migrated.value.gameState.participants.stageRegistrations).toEqual([]);
-    expect(migrated.value.gameState.participants.results.every((result) => result.registrationId === null)).toBe(true);
+    expect(migrated.value.gameState.participants.results).toMatchObject([{ id: 'legacy-csp-result', registrationId: null }]);
   });
 
   it('migrates version twenty-one saves without auto-starting onboarding for existing players', () => {
