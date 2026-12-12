@@ -153,7 +153,7 @@ The concrete schema may evolve, but:
 - Migrations are explicit, ordered, and independently tested.
 - Web and desktop share the same serialized format and validation/migration logic.
 - Storage mechanics live behind an adapter; the domain core does not know whether bytes are stored in browser storage or a desktop file.
-- Web currently uses `LocalStorageSaveRepository` in `src/adapters/web`; it delegates serialization, schema validation, and migration to the shared SaveFile v23 implementation. The adapter does not own game rules. The Tauri-specific file adapter remains a separate platform task and must reuse the same SaveFile contract.
+- Web currently uses `LocalStorageSaveRepository` in `src/adapters/web`; it delegates serialization, schema validation, and migration to the shared SaveFile v25 implementation. The adapter does not own game rules. The Tauri-specific file adapter remains a separate platform task and must reuse the same SaveFile contract.
 - A save/load round trip must preserve all gameplay-relevant state, including RNG and in-progress monthly resolution context.
 
 MVP storage adapters: choose the simplest reliable offline browser implementation and Tauri file implementation when their respective slices are implemented. Do not couple the save schema to either storage technology.
@@ -358,3 +358,23 @@ Registration is allowed only while the NOIP instance is planned and before its s
 The ledger is a tracked roster, not the aggregate participation-demand model. Existing simulated registered-participant counts remain the total-population estimate and continue to drive existing report/cost behavior; this milestone does not silently replace them with the tracked roster. No quota, fee, cancellation, score threshold, or rank model is introduced.
 
 SaveFile v24 adds an empty registration ledger to new games and migrates v23 saves by adding an empty array. No historical registrations are inferred. GameState validation cross-checks each registration against a real NOIP instance and its season/scheduled month.
+
+
+## M3.10 — CSP-J/S stage registration and participant result provenance
+
+ParticipantState now maintains a CSP-J/S stage-registration ledger separate from the existing NOIP instance-registration ledger. Each of the four stages (CSP-J preliminary/semifinal and CSP-S preliminary/semifinal) is tracked independently by participant and OI season.
+
+Registration uses the existing eligibility query:
+- CSP-J preliminary is available only to junior-high participants.
+- CSP-S preliminary is available to junior-high and senior-high participants.
+- A semifinal registration requires the same-season formal qualification result from the corresponding preliminary and cannot cross between J and S.
+- Registration is accepted through the scheduled competition month and closes after that month or once a result for the same participant/stage/season has been recorded.
+- The registration freezes school stage, formal identity, season, evidence result ID (null for preliminaries), and timestamp.
+
+New CSP-J/S results require the matching stage registration and store its registration ID. Historical results from before this ledger are preserved with a null registration ID during migration; no historical registrations are inferred. The CSP-J route remains terminal after its semifinal and does not unlock NOIP. CSP-S results continue to feed the already-established NOIP formal/experience eligibility rules.
+
+The participant workspace now provides stage-specific registration and roster views, and gates new CSP-J/S result entry on registration. The roster is a tracked subset; it does not replace the existing simulated demand model.
+
+This milestone deliberately does not create CSP-J/S contest instances or introduce demand values, quotas, ranking, cutoffs, resource reservations, finances, problem-setting tasks, or contest quality settlement. Those require separate design and a future end-to-end contest-planning workflow.
+
+SaveFile v25 adds `stageRegistrations` and result `registrationId`. v24 → v25 adds an empty CSP ledger and null provenance to historical results; v23 and earlier migrations flow through the v24 schema first. No historic CSP registrations are invented.
