@@ -12,7 +12,7 @@ describe('participant state validation', () => {
       id: 'p1', name: '选手一', schoolStage: 'junior-high', provinceId: null,
       registeredAt: '2027-09-01T00:00:00.000Z',
     } as const;
-    expect(isValidParticipantState({ participants: [participant, participant], results: [], registrations: [], stageRegistrations: [] })).toBe(false);
+    expect(isValidParticipantState({ participants: [participant, participant], results: [], registrations: [], stageRegistrations: [], provincialRegistrations: [] })).toBe(false);
     expect(isValidParticipantState({
       participants: [],
       results: [{
@@ -37,7 +37,7 @@ describe('participant state validation', () => {
       participationType: 'formal', outcome: 'participated', registrationId: null, contestInstanceId: null,
       recordedAt: '2027-09-15T00:00:00.000Z',
     } as const;
-    expect(isValidParticipantState({ participants: [participant], results: [result], registrations: [], stageRegistrations: [] })).toBe(false);
+    expect(isValidParticipantState({ participants: [participant], results: [result], registrations: [], stageRegistrations: [], provincialRegistrations: [] })).toBe(false);
   });
 
   it('requires new CSP result provenance to match its frozen stage registration', () => {
@@ -57,7 +57,7 @@ describe('participant state validation', () => {
       participationType: 'formal', outcome: 'formal-qualification',
       registrationId: 'csp-registration', contestInstanceId: null, recordedAt: '2027-09-03T00:00:00.000Z',
     } as const;
-    const state = { participants: [participant], results: [result], registrations: [], stageRegistrations: [registration] };
+    const state = { participants: [participant], results: [result], registrations: [], stageRegistrations: [registration], provincialRegistrations: [] };
     expect(isValidParticipantState(state)).toBe(true);
     expect(isValidParticipantState({
       ...state,
@@ -80,6 +80,6 @@ describe('participant state validation', () => {
       participationType: 'formal', outcome: 'first-prize', registrationId: null, contestInstanceId: null,
       recordedAt: '2027-10-01T00:00:00.000Z',
     } as const;
-    expect(isValidParticipantState({ participants: [participant], results: [result, { ...result, id: 'r2' }], registrations: [], stageRegistrations: [] })).toBe(false);
+    expect(isValidParticipantState({ participants: [participant], results: [result, { ...result, id: 'r2' }], registrations: [], stageRegistrations: [], provincialRegistrations: [] })).toBe(false);
   });
 });
