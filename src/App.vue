@@ -1582,7 +1582,7 @@ onMounted(async () => {
                   <div class="participant-result-row"><strong>来源赛事</strong><span>{{ selectedNationalTeamCycle.noiContestName }}</span><small>实例 {{ selectedNationalTeamCycle.cycle.noiContestInstanceId }} · 报告 {{ selectedNationalTeamCycle.cycle.noiReportId }}</small></div>
                   <div class="participant-result-row"><strong>国家集训队</strong><span>{{ selectedNationalTeamCycle.trainingTeam.length }} 人 · {{ selectedNationalTeamCycle.cycle.trainingTeam.selectedAt ? '已确认' : '待确认' }}</span><small>WC：{{ formatMonth(selectedNationalTeamCycle.cycle.winterCamp.scheduledAt) }}</small></div>
                   <div class="participant-result-row"><strong>最终国家队</strong><span>{{ selectedNationalTeamCycle.nationalTeam.length }} 人 · {{ selectedNationalTeamCycle.cycle.nationalTeam.selectedAt ? '已选拔' : '待选拔' }}</span><small>训练完成人数：{{ selectedNationalTeamCycle.trainingParticipants.length }}</small></div>
-                  <div class="participant-result-row"><strong>IOI</strong><span>{{ selectedNationalTeamCycle.cycle.ioi.scheduledAt ? formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt) : '尚未安排' }} · {{ selectedNationalTeamCycle.cycle.ioi.status }}</span><small>结果记录：{{ selectedNationalTeamCycle.ioiResults.length }} 人</small></div>
+                  <div class="participant-result-row"><strong>IOI</strong><span>{{ selectedNationalTeamCycle.cycle.ioi.scheduledAt ? formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt) : '尚未安排' }} · {{ selectedNationalTeamCycle.cycle.ioi.status }}</span><small>派队 {{ selectedNationalTeamCycle.ioiDelegates.length }} 人 · 结果记录 {{ selectedNationalTeamCycle.ioiResults.length }} 人</small></div>
                 </div>
 
                 <div v-if="!selectedNationalTeamCycle.cycle.trainingTeam.selectedAt" class="national-team-stage">
@@ -1641,7 +1641,8 @@ onMounted(async () => {
                 </div>
                 <div v-if="selectedNationalTeamCycle.cycle.ioi.status === 'planned'" class="national-team-stage">
                   <h3>07 · IOI 结果归档 · {{ formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt ?? { year: selectedNationalTeamCycle.cycle.seasonStartYear + 1, month: 6 }) }}</h3>
-                  <p>在计划比赛月份逐名录入外部确认的奖项结果。此处不推导分数、奖牌概率或未录入成绩。</p>
+                  <p>派队名单在安排时冻结为最终国家队名单。请在计划比赛月份逐名录入外部确认的奖项结果；此处不推导分数、奖牌概率或未录入成绩。</p>
+                  <div class="participant-result-list"><div v-for="member in selectedNationalTeamCycle.ioiDelegates" :key="member.participantId" class="participant-result-row"><strong>{{ member.name }}</strong><span>已列入 IOI 派队</span></div></div>
                   <div v-if="game.time.year === selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year && game.time.month === selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month" class="participant-result-list">
                     <div v-for="member in selectedNationalTeamCycle.nationalTeam" :key="member.participantId" class="participant-result-row"><strong>{{ member.name }}</strong><select v-model="ioiAwardDraft[member.participantId]"><option disabled value="">选择奖项</option><option value="gold">金牌</option><option value="silver">银牌</option><option value="bronze">铜牌</option><option value="honorable-mention">荣誉奖</option><option value="no-award">未获奖</option></select></div>
                   </div>
