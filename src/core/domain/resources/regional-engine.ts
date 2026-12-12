@@ -84,6 +84,8 @@ export const updateExamSite = (
   const planned = state.resources.regional.contestAssignments.some((assignment) =>
     assignment.examSiteId === site.id && state.contests.instances.some((contest) => contest.id === assignment.contestInstanceId && contest.status === 'planned'));
   if (planned) return err({ code: 'site-has-planned-assignments', message: '考点仍承担未执行赛事，不能修改容量或状态；请先调整赛事分配。' });
+  const province = state.resources.regional.provinces.find((item) => item.id === site.provinceId);
+  if (input.status === 'active' && province?.status !== 'active') return err({ code: 'province-inactive', message: '省级组织已停用，不能单独恢复考点。' });
   const updated: ExamSite = { ...site, hostSchoolName: input.hostSchoolName.trim(), operationalCapacity: input.operationalCapacity, networkReliability: input.networkReliability, equipmentReliability: input.equipmentReliability, status: input.status, updatedAt: occurredAt };
   return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: { ...state.resources.regional, examSites: state.resources.regional.examSites.map((item) => item.id === site.id ? updated : item) } } });
 };
@@ -108,6 +110,7 @@ export const assignExamSiteToContest = (
   if (!province) return err({ code: 'province-not-found', message: '考点所属省级组织不存在。' });
   if (province.status !== 'active') return err({ code: 'province-inactive', message: '省级组织已停用。' });
   if (site.status !== 'active') return err({ code: 'site-inactive', message: '考点已停用。' });
+  if (Date.parse(occurredAt) < Date.parse(site.createdAt) || Date.parse(occurredAt) < Date.parse(province.createdAt)) return err({ code: 'invalid-input', message: '考点分配时间不能早于组织或考点创建时间。' });
   if (!site.supportedStages.includes(stage)) return err({ code: 'unsupported-stage', message: '该考点不具备承办当前赛事阶段的能力。' });
   if (input.allocatedCapacity > site.operationalCapacity) return err({ code: 'capacity-exceeded', message: '分配容量超过考点申报的机位容量。' });
 
@@ -121,6 +124,7 @@ export const assignExamSiteToContest = (
 
   const provinceAssignments = state.resources.regional.contestAssignments.filter((item) => item.contestInstanceId === contest.id && item.provinceId === province.id && item.id !== existing?.id);
   if (input.role === 'primary' && provinceAssignments.some((item) => item.role === 'primary')) return err({ code: 'assignment-conflict', message: '同一省份在同一场赛事中只能设置一个主考点。' });
+  if (!existing && state.resources.regional.contestAssignments.some((item) => item.id === input.assignmentId.trim())) return err({ code: 'duplicate-id', message: '赛事考点分配 ID 已存在。' });
   if (input.role === 'additional' && !provinceAssignments.some((item) => item.role === 'primary')) return err({ code: 'assignment-conflict', message: '请先为该省份设置主考点，再添加附加考点。' });
 
   const assignment: ContestSiteAssignment = {
