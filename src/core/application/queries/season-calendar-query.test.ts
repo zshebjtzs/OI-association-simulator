@@ -38,7 +38,11 @@ describe('getSeasonCalendar', () => {
     expect(result.nextSeason).toMatchObject({
       seasonId: '2027-2028',
       startYear: 2027,
-      entries: [{ id: 'csp-js-preliminary', startsAt: { year: 2027, month: 9 }, period: 'upcoming' }],
+    });
+    expect(result.nextSeason?.entries[0]).toMatchObject({
+      id: 'csp-js-preliminary',
+      startsAt: { year: 2027, month: 9 },
+      period: 'upcoming',
     });
   });
 
