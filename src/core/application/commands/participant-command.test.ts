@@ -95,7 +95,7 @@ describe('participant application commands', () => {
           id: reportId, contestInstanceId: contestId, generatedAt: '2027-09-01T00:00:00.000Z',
         } as never],
       },
-    };
+    } as ReturnType<typeof createState>;
     const result = executeParticipantCommand(completedState, {
       type: 'participant.record-result',
       id: 'r1',
