@@ -52,16 +52,14 @@ const denied = (
   seasonStartYear: number,
   reason: string,
   evidenceResultId: string | null = null,
-): ParticipantEligibility => eligible(
-  participant, target, seasonStartYear, 'formal', reason, evidenceResultId,
-) && {
+): ParticipantEligibility => ({
   participantId: participant.id,
   target,
   seasonStartYear,
   status: 'ineligible',
   reason,
   evidenceResultId,
-};
+});
 
 export const getParticipantEligibility = (
   state: GameState,
