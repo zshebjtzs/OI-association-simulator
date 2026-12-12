@@ -382,12 +382,16 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
       !selectedProvincialResultContest.value.resultReportId)) return [];
   if (game.value?.participants.results.some((item) =>
     item.participantId === participant.id &&
-    item.seasonStartYear === currentSeasonStartYear.value &&
+    item.seasonStartYear === selectedResultSeasonStartYear.value &&
     item.competitionStage === selectedCompetitionStage.value,
   )) return [];
   if (eligibility.status === 'experience') return [
     { value: 'strong-performance', label: '组织认定：表现较好' },
     { value: 'participated', label: '已参赛，未达到后续条件' },
+  ];
+  if (selectedCompetitionStage.value === 'provincial-selection') return [
+    { value: 'formal-qualification', label: '正式晋级' },
+    { value: 'participated', label: '已参赛，未晋级' },
   ];
   if (selectedCompetitionStage.value === 'csp-j-semifinal') return [
     { value: 'participated', label: '已完成 CSP-J 复赛' },
