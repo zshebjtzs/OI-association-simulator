@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createNewGame } from '../new-game';
 import type { GameState } from '../game-state';
 import type { ContestInstance } from '../contest/types';
+import { noipContestDefinition } from '../../../data/competitions/noip';
 import { executeRegionalCommand } from '../../application/commands/regional-command';
 import { getContestSitePlan } from './regional-engine';
 import { isValidRegionalNetworkState } from './regional-validation';
@@ -19,30 +20,29 @@ const createState = (): GameState => {
   return result.value;
 };
 
-const contest = (id: string, definitionId = 'noip'): ContestInstance => ({
-  id,
-  definitionId,
-  definitionSnapshot: {
-    id: definitionId,
-    name: definitionId,
-    calendarEntryId: definitionId,
-    resourceRequirements: [],
-    demandRules: { expectedParticipants: 80, maxDeviation: 20 },
-    operatingCostRules: { fixedCost: 0, costPerParticipant: 0, personnelServiceCostPerUnit: 0, equipmentReservationCostPerUnit: 0, venueReservationCostPerUnit: 0 },
-    evaluationDimensions: [],
-    riskRules: {},
-    experienceRules: {},
-    externalImpactRules: {},
-  } as ContestInstance['definitionSnapshot'],
-  seasonId: '2027-2028',
-  seasonStartYear: 2027,
-  calendarEntryId: definitionId,
-  scheduledAt: { year: 2027, month: definitionId === 'noip' ? 11 : 9 },
-  problemSettingProjectId: 'project',
-  staffingAssignments: [],
-  status: 'planned',
-  resultReportId: null,
-});
+const contest = (id: string, definitionId = 'noip'): ContestInstance => {
+  const calendarEntryId = definitionId === 'noip' ? 'noip' :
+    definitionId.endsWith('preliminary') ? 'csp-js-preliminary' : 'csp-js-semifinal';
+  return {
+    id,
+    definitionId,
+    definitionSnapshot: {
+      ...noipContestDefinition,
+      id: definitionId,
+      name: definitionId,
+      calendarEntryId,
+      demandRules: { expectedParticipants: 80, maxDeviation: 20 },
+    },
+    seasonId: '2027-2028',
+    seasonStartYear: 2027,
+    calendarEntryId,
+    scheduledAt: { year: 2027, month: definitionId === 'noip' ? 11 : definitionId.endsWith('preliminary') ? 9 : 10 },
+    problemSettingProjectId: 'project',
+    staffingAssignments: [],
+    status: 'planned',
+    resultReportId: null,
+  };
+};
 
 const createProvince = (state: GameState): GameState => {
   const result = executeRegionalCommand(state, {
