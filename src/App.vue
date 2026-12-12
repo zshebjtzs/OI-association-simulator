@@ -223,6 +223,7 @@ const completedNoiInstances = computed(() => game.value?.contests.instances.filt
 ).sort((a, b) => b.scheduledAt.year - a.scheduledAt.year || b.scheduledAt.month - a.scheduledAt.month) ?? []);
 const nationalTeamCycles = computed(() => game.value ? getNationalTeamOverview(game.value) : []);
 const selectedNationalTeamCycle = computed(() => nationalTeamCycles.value.find((item) => item.cycle.id === selectedNationalTeamCycleId.value) ?? nationalTeamCycles.value[0] ?? null);
+const canRecordIoiResults = computed(() => Boolean(selectedNationalTeamCycle.value && selectedNationalTeamCycle.value.nationalTeam.length > 0 && selectedNationalTeamCycle.value.nationalTeam.every((member) => Boolean(ioiAwardDraft[member.participantId]))));
 const availableNationalTeamCandidates = computed(() => game.value && selectedNationalTeamCycle.value
   ? getNationalTeamCandidates(game.value, selectedNationalTeamCycle.value.cycle.noiContestInstanceId)
   : game.value && selectedNationalTeamNoiInstanceId.value
@@ -1246,9 +1247,10 @@ function scheduleIoi(): void {
 }
 function recordIoiResults(): void {
   if (!selectedNationalTeamCycle.value) return;
+  if (!canRecordIoiResults.value) { showMessage('请逐名选择每位 IOI 队员的实际奖项，不能用默认值代替未确认结果。', true); return; }
   const results = selectedNationalTeamCycle.value.nationalTeam.map((member) => ({
     participantId: member.participantId,
-    award: ioiAwardDraft[member.participantId] ?? 'no-award',
+    award: ioiAwardDraft[member.participantId] as NationalTeamIoiAward,
   }));
   runNationalTeamCommand({
     type: 'national-team.record-ioi',
@@ -1641,10 +1643,10 @@ onMounted(async () => {
                   <h3>07 · IOI 结果归档 · {{ formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt ?? { year: selectedNationalTeamCycle.cycle.seasonStartYear + 1, month: 6 }) }}</h3>
                   <p>在计划比赛月份逐名录入外部确认的奖项结果。此处不推导分数、奖牌概率或未录入成绩。</p>
                   <div v-if="game.time.year === selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year && game.time.month === selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month" class="participant-result-list">
-                    <div v-for="member in selectedNationalTeamCycle.nationalTeam" :key="member.participantId" class="participant-result-row"><strong>{{ member.name }}</strong><select v-model="ioiAwardDraft[member.participantId]"><option value="gold">金牌</option><option value="silver">银牌</option><option value="bronze">铜牌</option><option value="honorable-mention">荣誉奖</option><option value="no-award">未获奖</option></select></div>
+                    <div v-for="member in selectedNationalTeamCycle.nationalTeam" :key="member.participantId" class="participant-result-row"><strong>{{ member.name }}</strong><select v-model="ioiAwardDraft[member.participantId]"><option disabled value="">选择奖项</option><option value="gold">金牌</option><option value="silver">银牌</option><option value="bronze">铜牌</option><option value="honorable-mention">荣誉奖</option><option value="no-award">未获奖</option></select></div>
                   </div>
                   <div v-else class="eligibility-explanation"><strong>计划时间：{{ formatMonth(selectedNationalTeamCycle.cycle.ioi.scheduledAt!) }}</strong><span>请在模拟时间推进至该月份后录入结果。当前：{{ formatMonth(game.time) }}</span></div>
-                  <div class="plan-footer"><span>派队人数 {{ selectedNationalTeamCycle.nationalTeam.length }} 人</span><div><button class="button button-secondary" :disabled="game.time.year !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year || game.time.month !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month" @click="markIoiNotHeld">未能参赛</button> <button class="button button-primary" :disabled="game.time.year !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year || game.time.month !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month" @click="recordIoiResults">归档 IOI 结果</button></div></div>
+                  <div class="plan-footer"><span>派队人数 {{ selectedNationalTeamCycle.nationalTeam.length }} 人</span><div><button class="button button-secondary" :disabled="game.time.year !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year || game.time.month !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month" @click="markIoiNotHeld">未能参赛</button> <button class="button button-primary"  :disabled="game.time.year !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.year || game.time.month !== selectedNationalTeamCycle.cycle.ioi.scheduledAt?.month || !canRecordIoiResults" @click="recordIoiResults">归档 IOI 结果</button></div></div>
                 </div>
                 <div v-if="selectedNationalTeamCycle.cycle.ioi.status === 'completed'" class="national-team-stage">
                   <h3>IOI 结果 · 已归档</h3>
