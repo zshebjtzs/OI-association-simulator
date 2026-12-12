@@ -331,14 +331,28 @@ export const createContestInstance = (
   });
 };
 
+const getContestResourceReservationInstanceIds = (state: GameState, instanceId: string): readonly string[] => {
+  const instance = state.contests.instances.find((item) => item.id === instanceId);
+  if (!instance || (instance.definitionId !== 'noi' && instance.definitionId !== 'noi-summer-camp')) return [instanceId];
+  return state.contests.instances
+    .filter((item) =>
+      (item.definitionId === 'noi' || item.definitionId === 'noi-summer-camp') &&
+      item.problemSettingProjectId === instance.problemSettingProjectId &&
+      item.scheduledAt.year === instance.scheduledAt.year &&
+      item.scheduledAt.month === instance.scheduledAt.month,
+    )
+    .map((item) => item.id);
+};
+
 const getContestResourceCoverage = (
   state: GameState,
   instanceId: string,
   definition: ContestDefinition,
 ) => definition.resourceRequirements.map((requirement) => {
+  const sharedInstanceIds = new Set(getContestResourceReservationInstanceIds(state, instanceId));
   const reservedUnits = state.resources.reservations
     .filter((reservation) =>
-      reservation.contestInstanceId === instanceId &&
+      sharedInstanceIds.has(reservation.contestInstanceId) &&
       reservation.status === 'reserved',
     )
     .reduce((total, reservation) => {
@@ -397,8 +411,9 @@ const getContestReservationUnits = (
   instanceId: string,
 ): Record<'personnel' | 'equipment' | 'venue', number> => {
   const units: Record<'personnel' | 'equipment' | 'venue', number> = { personnel: 0, equipment: 0, venue: 0 };
+  const sharedInstanceIds = new Set(getContestResourceReservationInstanceIds(state, instanceId));
   for (const reservation of state.resources.reservations) {
-    if (reservation.contestInstanceId !== instanceId || reservation.status !== 'reserved') continue;
+    if (!sharedInstanceIds.has(reservation.contestInstanceId) || reservation.status !== 'reserved') continue;
     const pool = state.resources.pools.find((item) => item.id === reservation.resourcePoolId);
     if (pool) units[pool.kind] += reservation.units;
   }
@@ -692,7 +707,26 @@ export const executeContestInstance = (
       }] : state.organization.cooperationOpportunities,
     },
     rng: riskRng ?? state.rng,
-    resources: resolveContestResourceReservations(state.resources, instance.id, status, occurredAt),
+    resources: (() => {
+      const sharedInstances = state.contests.instances.filter((item) =>
+        (item.definitionId === 'noi' || item.definitionId === 'noi-summer-camp') &&
+        item.problemSettingProjectId === instance.problemSettingProjectId &&
+        item.scheduledAt.year === instance.scheduledAt.year &&
+        item.scheduledAt.month === instance.scheduledAt.month,
+      );
+      const pendingSibling = sharedInstances.some((item) => item.id !== instance.id && item.status === 'planned');
+      if (pendingSibling) return state.resources;
+      const groupOutcome: 'completed' | 'degraded' | 'not-held' = status === 'not-held' &&
+        !sharedInstances.some((item) => item.id !== instance.id && (item.status === 'completed' || item.status === 'degraded'))
+        ? 'not-held'
+        : status === 'degraded' || sharedInstances.some((item) => item.status === 'degraded')
+          ? 'degraded'
+          : 'completed';
+      return sharedInstances.reduce(
+        (resources, sharedInstance) => resolveContestResourceReservations(resources, sharedInstance.id, groupOutcome, occurredAt),
+        state.resources,
+      );
+    })(),
     contests: {
       ...state.contests,
       instances: state.contests.instances.map((item) =>
