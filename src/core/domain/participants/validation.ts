@@ -110,12 +110,14 @@ const isRegistration = (value: unknown): value is ParticipantContestRegistration
   isIsoTimestamp(value.registeredAt);
 
 export const isValidParticipantState = (value: unknown): value is ParticipantState => {
-  if (!isRecord(value) || !hasExactKeys(value, ['participants', 'results']) ||
+  if (!isRecord(value) || !hasExactKeys(value, ['participants', 'results', 'registrations']) ||
       !isDenseArray(value.participants) || !value.participants.every(isParticipant) ||
-      !isDenseArray(value.results) || !value.results.every(isResult) ||\n      !isDenseArray(value.registrations) || !value.registrations.every(isRegistration)) return false;
+      !isDenseArray(value.results) || !value.results.every(isResult) ||
+      !isDenseArray(value.registrations) || !value.registrations.every(isRegistration)) return false;
 
   const participants = value.participants as ParticipantState['participants'];
-  const results = value.results as ParticipantState['results'];\n  const registrations = value.registrations as ParticipantState['registrations'];
+  const results = value.results as ParticipantState['results'];
+  const registrations = value.registrations as ParticipantState['registrations'];
   const participantIds = new Set(participants.map((participant) => participant.id));
   if (participantIds.size !== participants.length ||
       results.some((result) => {
@@ -123,7 +125,26 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
         return !participant || Date.parse(result.recordedAt) < Date.parse(participant.registeredAt);
       })) return false;
 
-  const contestIds = new Set(registrations.map((registration) => registration.contestInstanceId));\n  if (new Set(registrations.map((registration) => registration.id)).size !== registrations.length ||\n      new Set(registrations.map((registration) => `${registration.participantId}:${registration.contestInstanceId}`)).size !== registrations.length ||\n      registrations.some((registration) => {\n        const participant = participants.find((item) => item.id === registration.participantId);\n        const evidence = results.find((item) => item.id === registration.eligibilityEvidenceResultId);\n        return !participant || !evidence || evidence.participantId !== registration.participantId ||\n          evidence.seasonStartYear !== registration.seasonStartYear ||\n          evidence.competitionStage !== 'csp-s-semifinal' ||\n          evidence.schoolStageAtTime !== registration.schoolStageAtRegistration ||\n          evidence.participationType !== 'formal' ||\n          (registration.participationType === 'formal'\n            ? evidence.outcome !== 'formal-qualification' || registration.schoolStageAtRegistration !== 'senior-high'\n            : evidence.outcome !== 'first-prize' || registration.schoolStageAtRegistration !== 'junior-high') ||\n          Date.parse(registration.registeredAt) < Date.parse(evidence.recordedAt) ||\n          Date.parse(registration.registeredAt) < Date.parse(participant.registeredAt) ||\n          !contestIds.has(registration.contestInstanceId);\n      })) return false;\n\n  return new Set(results.map((result) => result.id)).size === results.length &&
+  const contestIds = new Set(registrations.map((registration) => registration.contestInstanceId));
+  if (new Set(registrations.map((registration) => registration.id)).size !== registrations.length ||
+      new Set(registrations.map((registration) => `${registration.participantId}:${registration.contestInstanceId}`)).size !== registrations.length ||
+      registrations.some((registration) => {
+        const participant = participants.find((item) => item.id === registration.participantId);
+        const evidence = results.find((item) => item.id === registration.eligibilityEvidenceResultId);
+        return !participant || !evidence || evidence.participantId !== registration.participantId ||
+          evidence.seasonStartYear !== registration.seasonStartYear ||
+          evidence.competitionStage !== 'csp-s-semifinal' ||
+          evidence.schoolStageAtTime !== registration.schoolStageAtRegistration ||
+          evidence.participationType !== 'formal' ||
+          (registration.participationType === 'formal'
+            ? evidence.outcome !== 'formal-qualification' || registration.schoolStageAtRegistration !== 'senior-high'
+            : evidence.outcome !== 'first-prize' || registration.schoolStageAtRegistration !== 'junior-high') ||
+          Date.parse(registration.registeredAt) < Date.parse(evidence.recordedAt) ||
+          Date.parse(registration.registeredAt) < Date.parse(participant.registeredAt) ||
+          !contestIds.has(registration.contestInstanceId);
+      })) return false;
+
+  return new Set(results.map((result) => result.id)).size === results.length &&
     new Set(results.map((result) =>
       `${result.participantId}:${result.seasonStartYear}:${result.competitionStage}`,
     )).size === results.length;
