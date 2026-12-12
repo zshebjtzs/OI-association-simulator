@@ -1,6 +1,6 @@
 import { err, type Result } from '../../shared/result';
 import type { GameState } from '../../domain/game-state';
-import { recordCompetitionResult, registerParticipant, type ParticipantError } from '../../domain/participants/engine';
+import { recordCompetitionResult, registerParticipant, registerParticipantForContest, type ParticipantError } from '../../domain/participants/engine';
 
 export type ParticipantCommandError =
   | { readonly code: 'invalid-command'; readonly message: string }
@@ -26,6 +26,18 @@ export const executeParticipantCommand = (
       id: command.id,
       name: command.name,
       schoolStage: command.schoolStage,
+    }, command.occurredAt);
+  }
+  if (command.type === 'participant.register-for-contest') {
+    if (Object.keys(command).length !== 5 || typeof command.id !== 'string' ||
+        typeof command.participantId !== 'string' || typeof command.contestInstanceId !== 'string' ||
+        typeof command.occurredAt !== 'string') {
+      return err({ code: 'invalid-command', message: 'participant.register-for-contest requires id, participantId, contestInstanceId, and occurredAt.' });
+    }
+    return registerParticipantForContest(state, {
+      id: command.id,
+      participantId: command.participantId,
+      contestInstanceId: command.contestInstanceId,
     }, command.occurredAt);
   }
   if (command.type === 'participant.record-result') {
