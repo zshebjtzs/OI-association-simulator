@@ -1,5 +1,5 @@
 import type { ContestState } from '../contest/types';
-import type { RegionalNetworkState, ProvincialOrganization, ExamSite, ContestSiteAssignment } from './regional-types';
+import type { RegionalNetworkState, ProvincialOrganization, ExamSite, ContestSiteAssignment, ExamSiteOperations, ExamSitePartnership, RegionalOperationRecord } from './regional-types';
 import { REGIONAL_CONTEST_STAGES, getRegionalContestStage } from './regional-types';
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -32,7 +32,7 @@ const isSite = (value: unknown): value is ExamSite =>
   timestamp(value.createdAt) && timestamp(value.updatedAt) && Date.parse(value.updatedAt) >= Date.parse(value.createdAt);
 
 const isAssignment = (value: unknown): value is ContestSiteAssignment =>
-  isRecord(value) && hasExactKeys(value, ['id', 'contestInstanceId', 'examSiteId', 'provinceId', 'provinceName', 'commissionerName', 'cityId', 'cityName', 'hostSchoolName', 'supportedStage', 'expectedParticipants', 'allocatedCapacity', 'siteCapacitySnapshot', 'networkReliabilitySnapshot', 'equipmentReliabilitySnapshot', 'role', 'assignedAt']) &&
+  isRecord(value) && hasExactKeys(value, ['id', 'contestInstanceId', 'examSiteId', 'provinceId', 'provinceName', 'commissionerName', 'cityId', 'cityName', 'hostSchoolName', 'supportedStage', 'expectedParticipants', 'allocatedCapacity', 'siteCapacitySnapshot', 'networkReliabilitySnapshot', 'equipmentReliabilitySnapshot', 'siteAvailableCapacitySnapshot', 'siteOperationalConditionSnapshot', 'staffingReadinessSnapshot', 'partnershipStatusSnapshot', 'role', 'assignedAt']) &&
   nonEmpty(value.id) && nonEmpty(value.contestInstanceId) && nonEmpty(value.examSiteId) &&
   nonEmpty(value.provinceId) && nonEmpty(value.provinceName) && nonEmpty(value.commissionerName) &&
   nonEmpty(value.cityId) && nonEmpty(value.cityName) && nonEmpty(value.hostSchoolName) &&
@@ -41,23 +41,45 @@ const isAssignment = (value: unknown): value is ContestSiteAssignment =>
   value.expectedParticipants <= value.allocatedCapacity && integer(value.siteCapacitySnapshot, 1, 1_000_000) &&
   value.allocatedCapacity <= value.siteCapacitySnapshot &&
   integer(value.networkReliabilitySnapshot, 0, 100) && integer(value.equipmentReliabilitySnapshot, 0, 100) &&
+  integer(value.siteAvailableCapacitySnapshot, 0, 1_000_000) && value.allocatedCapacity <= value.siteAvailableCapacitySnapshot &&
+  ['unassessed', 'ready', 'restricted', 'suspended'].includes(String(value.siteOperationalConditionSnapshot)) &&
+  ['unknown', 'adequate', 'shortfall'].includes(String(value.staffingReadinessSnapshot)) &&
+  ['active', 'paused', 'unconfirmed'].includes(String(value.partnershipStatusSnapshot)) &&
   (value.role === 'primary' || value.role === 'additional') && timestamp(value.assignedAt);
 
+
+const isSiteOperations = (value: unknown): value is ExamSiteOperations => isRecord(value) && hasExactKeys(value, ['siteId', 'condition', 'availableCapacity', 'staffingReadiness', 'note', 'updatedAt']) && nonEmpty(value.siteId) && ['unassessed', 'ready', 'restricted', 'suspended'].includes(String(value.condition)) && integer(value.availableCapacity, 0, 1000000) && ['unknown', 'adequate', 'shortfall'].includes(String(value.staffingReadiness)) && typeof value.note === 'string' && value.note.length <= 240 && timestamp(value.updatedAt);
+
+const isPartnership = (value: unknown): value is ExamSitePartnership => isRecord(value) && hasExactKeys(value, ['id', 'siteId', 'status', 'establishedAt', 'updatedAt']) && nonEmpty(value.id) && nonEmpty(value.siteId) && (value.status === 'active' || value.status === 'paused') && timestamp(value.establishedAt) && timestamp(value.updatedAt) && Date.parse(value.updatedAt) >= Date.parse(value.establishedAt);
+
+const isOperationRecord = (value: unknown): value is RegionalOperationRecord => isRecord(value) && hasExactKeys(value, ['id', 'siteId', 'provinceId', 'kind', 'previousCondition', 'nextCondition', 'availableCapacity', 'note', 'occurredAt']) && nonEmpty(value.id) && nonEmpty(value.siteId) && nonEmpty(value.provinceId) && ['operations-updated', 'partnership-started', 'partnership-paused', 'partnership-restored'].includes(String(value.kind)) && (value.previousCondition === null || ['unassessed', 'ready', 'restricted', 'suspended'].includes(String(value.previousCondition))) && (value.nextCondition === null || ['unassessed', 'ready', 'restricted', 'suspended'].includes(String(value.nextCondition))) && integer(value.availableCapacity, 0, 1000000) && typeof value.note === 'string' && value.note.length <= 240 && timestamp(value.occurredAt);
+
 export const isValidRegionalNetworkState = (value: unknown, contests: ContestState): value is RegionalNetworkState => {
-  if (!isRecord(value) || !hasExactKeys(value, ['provinces', 'examSites', 'contestAssignments']) ||
+  if (!isRecord(value) || !hasExactKeys(value, ['provinces', 'examSites', 'contestAssignments', 'siteOperations', 'partnerships', 'operationHistory']) ||
       !isDenseArray(value.provinces) || !value.provinces.every(isProvince) ||
       !isDenseArray(value.examSites) || !value.examSites.every(isSite) ||
-      !isDenseArray(value.contestAssignments) || !value.contestAssignments.every(isAssignment)) return false;
+      !isDenseArray(value.contestAssignments) || !value.contestAssignments.every(isAssignment) ||
+      !isDenseArray(value.siteOperations) || !value.siteOperations.every(isSiteOperations) ||
+      !isDenseArray(value.partnerships) || !value.partnerships.every(isPartnership) ||
+      !isDenseArray(value.operationHistory) || !value.operationHistory.every(isOperationRecord)) return false;
 
   const provinces = value.provinces as readonly ProvincialOrganization[];
   const sites = value.examSites as readonly ExamSite[];
   const assignments = value.contestAssignments as readonly ContestSiteAssignment[];
+  const operations = value.siteOperations as readonly ExamSiteOperations[];
+  const partnerships = value.partnerships as readonly ExamSitePartnership[];
+  const history = value.operationHistory as readonly RegionalOperationRecord[];
   if (new Set(provinces.map((item) => item.id)).size !== provinces.length ||
       new Set(sites.map((item) => item.id)).size !== sites.length ||
       new Set(assignments.map((item) => item.id)).size !== assignments.length ||
+      new Set(operations.map((item) => item.siteId)).size !== operations.length ||
+      new Set(partnerships.map((item) => item.siteId)).size !== partnerships.length ||
+      new Set(history.map((item) => item.id)).size !== history.length ||
       new Set(assignments.map((item) => `${item.contestInstanceId}:${item.examSiteId}`)).size !== assignments.length) return false;
 
   if (sites.some((site) => !provinces.some((province) => province.id === site.provinceId))) return false;
+  if (sites.some((site) => { const operation = operations.find((item) => item.siteId === site.id); return !operation || operation.availableCapacity > site.operationalCapacity || Date.parse(operation.updatedAt) < Date.parse(site.createdAt); })) return false;
+  if (operations.some((item) => !sites.some((site) => site.id === item.siteId)) || partnerships.some((item) => !sites.some((site) => site.id === item.siteId)) || history.some((item) => !sites.some((site) => site.id === item.siteId && site.provinceId === item.provinceId))) return false;
 
   const monthlyLoads = new Map<string, number>();
   for (const assignment of assignments) {
@@ -78,6 +100,10 @@ export const isValidRegionalNetworkState = (value: unknown, contests: ContestSta
           assignment.siteCapacitySnapshot !== site.operationalCapacity ||
           assignment.networkReliabilitySnapshot !== site.networkReliability ||
           assignment.equipmentReliabilitySnapshot !== site.equipmentReliability ||
+          assignment.siteAvailableCapacitySnapshot !== operations.find((item) => item.siteId === site.id)?.availableCapacity ||
+          assignment.siteOperationalConditionSnapshot !== operations.find((item) => item.siteId === site.id)?.condition ||
+          assignment.staffingReadinessSnapshot !== operations.find((item) => item.siteId === site.id)?.staffingReadiness ||
+          assignment.partnershipStatusSnapshot !== (partnerships.find((item) => item.siteId === site.id)?.status ?? 'unconfirmed') ||
           assignment.provinceName !== province.name ||
           assignment.commissionerName !== province.commissionerName ||
           assignment.cityId !== site.cityId || assignment.cityName !== site.cityName ||
@@ -85,7 +111,7 @@ export const isValidRegionalNetworkState = (value: unknown, contests: ContestSta
     if (contest.status === 'not-held') continue;
     const key = `${site.id}:${contest.scheduledAt.year}-${contest.scheduledAt.month}`;
     const next = (monthlyLoads.get(key) ?? 0) + assignment.allocatedCapacity;
-    if (!Number.isSafeInteger(next) || next > assignment.siteCapacitySnapshot) return false;
+    if (!Number.isSafeInteger(next) || next > assignment.siteAvailableCapacitySnapshot) return false;
     monthlyLoads.set(key, next);
   }
 
