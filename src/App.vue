@@ -271,7 +271,9 @@ const participantResultOptions = computed<readonly { value: CompetitionResultOut
   const participant = selectedParticipant.value;
   const eligibility = selectedParticipantEligibility.value;
   if (!participant || !eligibility || eligibility.status === 'ineligible') return [];
-  if (selectedCompetitionStage.value.startsWith('csp-') && (!selectedCspResultRegistration.value ||\n      !selectedCspResultContest.value || (selectedCspResultContest.value.status !== 'completed' && selectedCspResultContest.value.status !== 'degraded') ||\n      !selectedCspResultContest.value.resultReportId)) return [];
+  if (selectedCompetitionStage.value.startsWith('csp-') && (!selectedCspResultRegistration.value ||
+      !selectedCspResultContest.value || (selectedCspResultContest.value.status !== 'completed' && selectedCspResultContest.value.status !== 'degraded') ||
+      !selectedCspResultContest.value.resultReportId)) return [];
   if (game.value?.participants.results.some((item) =>
     item.participantId === participant.id &&
     item.seasonStartYear === currentSeasonStartYear.value &&
@@ -808,7 +810,9 @@ function recordParticipantCompetitionResult(): void {
     participantId: selectedParticipant.value.id,
     competitionStage: selectedCompetitionStage.value,
     outcome: selectedResultOutcome.value,
-    ...(selectedCompetitionStage.value.startsWith('csp-') && selectedCspResultContest.value\n      ? { contestInstanceId: selectedCspResultContest.value.id }\n      : {}),
+    ...(selectedCompetitionStage.value.startsWith('csp-') && selectedCspResultContest.value
+      ? { contestInstanceId: selectedCspResultContest.value.id }
+      : {}),
     occurredAt: now(),
   });
   applyResult(result, '赛事结果已记录，相关资格已重新计算。');
