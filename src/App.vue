@@ -149,9 +149,15 @@ const currentSeasonStartYear = computed(() => {
   return game.value.time.month >= 9 ? game.value.time.year : game.value.time.year - 1;
 });
 const seasonId = computed(() => `${currentSeasonStartYear.value}-${currentSeasonStartYear.value + 1}`);
-const noipPlanSeasonStartYear = computed(() => !game.value
-  ? 2027
-  : game.value.time.month < 9 ? game.value.time.year : currentSeasonStartYear.value);
+const noipPlanSeasonStartYear = computed(() => {
+  if (!game.value) return 2027;
+  const currentYearInstance = game.value.contests.instances.some((item) =>
+    item.definitionId === 'noip' && item.seasonStartYear === game.value?.time.year,
+  );
+  return game.value.time.month >= 11 && !currentYearInstance
+    ? game.value.time.year + 1
+    : game.value.time.year;
+});
 const currentProject = computed(() => game.value?.competition.problemSettingProjects.find(
   (project) => project.id === `noip-project-${noipPlanSeasonStartYear.value}`,
 ) ?? null);
