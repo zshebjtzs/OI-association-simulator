@@ -843,10 +843,10 @@ describe('contest lifecycle', () => {
     expect(assessment?.evaluations[0]?.probability).toBeCloseTo(0.2 * 0.65 * 0.92);
 
     const unrelatedExperienceState: GameState = {
-      ...nextState,
+      ...nextAssignment.value,
       organization: {
-        ...nextState.organization,
-        experienceHistory: nextState.organization.experienceHistory.map((record) => ({ ...record, definitionId: 'csp-s' })),
+        ...nextAssignment.value.organization,
+        experienceHistory: nextAssignment.value.organization.experienceHistory.map((record) => ({ ...record, definitionId: 'csp-s' })),
       },
     };
     const unrelated = executeContestInstance(
