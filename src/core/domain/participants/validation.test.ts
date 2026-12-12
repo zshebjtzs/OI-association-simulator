@@ -18,7 +18,7 @@ describe('participant state validation', () => {
       results: [{
         id: 'r1', participantId: 'missing', seasonStartYear: 2027,
         competitionStage: 'noip', schoolStageAtTime: 'junior-high',
-        participationType: 'experience', outcome: 'strong-performance', registrationId: null,
+        participationType: 'experience', outcome: 'strong-performance', registrationId: null, contestInstanceId: null,
         recordedAt: '2027-11-01T00:00:00.000Z',
       }],
       registrations: [],
@@ -34,7 +34,7 @@ describe('participant state validation', () => {
     const result = {
       id: 'r1', participantId: 'p1', seasonStartYear: 2027,
       competitionStage: 'csp-j-preliminary', schoolStageAtTime: 'senior-high',
-      participationType: 'formal', outcome: 'participated', registrationId: null,
+      participationType: 'formal', outcome: 'participated', registrationId: null, contestInstanceId: null,
       recordedAt: '2027-09-15T00:00:00.000Z',
     } as const;
     expect(isValidParticipantState({ participants: [participant], results: [result], registrations: [], stageRegistrations: [] })).toBe(false);
@@ -55,7 +55,7 @@ describe('participant state validation', () => {
       id: 'csp-result', participantId: 'p1', seasonStartYear: 2027,
       competitionStage: 'csp-s-preliminary', schoolStageAtTime: 'junior-high',
       participationType: 'formal', outcome: 'formal-qualification',
-      registrationId: 'csp-registration', recordedAt: '2027-09-03T00:00:00.000Z',
+      registrationId: 'csp-registration', contestInstanceId: null, recordedAt: '2027-09-03T00:00:00.000Z',
     } as const;
     const state = { participants: [participant], results: [result], registrations: [], stageRegistrations: [registration] };
     expect(isValidParticipantState(state)).toBe(true);
@@ -77,7 +77,7 @@ describe('participant state validation', () => {
     const result = {
       id: 'r1', participantId: 'p1', seasonStartYear: 2027,
       competitionStage: 'csp-s-semifinal', schoolStageAtTime: 'junior-high',
-      participationType: 'formal', outcome: 'first-prize', registrationId: null,
+      participationType: 'formal', outcome: 'first-prize', registrationId: null, contestInstanceId: null,
       recordedAt: '2027-10-01T00:00:00.000Z',
     } as const;
     expect(isValidParticipantState({ participants: [participant], results: [result, { ...result, id: 'r2' }], registrations: [], stageRegistrations: [] })).toBe(false);
