@@ -125,7 +125,6 @@ export const isValidParticipantState = (value: unknown): value is ParticipantSta
         return !participant || Date.parse(result.recordedAt) < Date.parse(participant.registeredAt);
       })) return false;
 
-  const contestIds = new Set(registrations.map((registration) => registration.contestInstanceId));
   if (new Set(registrations.map((registration) => registration.id)).size !== registrations.length ||
       new Set(registrations.map((registration) => `${registration.participantId}:${registration.contestInstanceId}`)).size !== registrations.length ||
       registrations.some((registration) => {
