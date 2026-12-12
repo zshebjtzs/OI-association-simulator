@@ -253,7 +253,7 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 24,
       savedAt: '2026-12-12T01:00:00.000Z',
-      gameState: state,
+      gameState: (({ nationalTeam: _nationalTeam, ...legacyState }) => legacyState)(state),
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
@@ -301,7 +301,7 @@ describe('versioned save file', () => {
 
   it('migrates version twenty-one saves without auto-starting onboarding for existing players', () => {
     const state = createState();
-    const { tutorial, participants, ...legacyState } = state;
+    const { tutorial, participants, nationalTeam, ...legacyState } = state;
     void tutorial;
     void participants;
     const migrated = deserializeSaveFile(JSON.stringify({
@@ -402,7 +402,7 @@ describe('versioned save file', () => {
 
   it('migrates version four saves with an empty experience ledger', () => {
     const state = createState();
-    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
@@ -429,7 +429,7 @@ describe('versioned save file', () => {
 
   it('migrates version five saves by adding empty experience applicability metadata', () => {
     const state = createState();
-    const { finance, resources, tutorial, participants, ...legacyGameState } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...legacyGameState } = state;
     void finance;
     void resources;
     void tutorial;
@@ -454,7 +454,7 @@ describe('versioned save file', () => {
   });
   it('migrates version nine saves with an empty finance ledger and no invented transactions', () => {
     const state = createState();
-    const { finance, resources, tutorial, participants, ...withoutFinance } = state;
+    const { finance, resources, tutorial, participants, nationalTeam, ...withoutFinance } = state;
     void finance;
     void resources;
     void tutorial;
@@ -548,7 +548,7 @@ describe('versioned save file', () => {
     const { maintenanceAssessments, regional, ...legacyResources } = state.resources;
     void maintenanceAssessments;
     void regional;
-    const { tutorial, participants, ...stateWithoutTutorial } = state;
+    const { tutorial, participants, nationalTeam, ...stateWithoutTutorial } = state;
     void tutorial;
     void participants;
     const legacyState = { ...stateWithoutTutorial, organization: legacyOrganization, resources: legacyResources };
@@ -561,7 +561,7 @@ describe('versioned save file', () => {
 
   it('migrates version nineteen saves without inventing historical maintenance charges', () => {
     const state = createState();
-    const { tutorial, participants, ...stateWithoutTutorial } = state;
+    const { tutorial, participants, nationalTeam, ...stateWithoutTutorial } = state;
     void tutorial;
     void participants;
     const legacyState = {
@@ -587,7 +587,7 @@ describe('versioned save file', () => {
   it('migrates version twenty-seven saves without inferring participant provinces or provincial registrations', () => {
     const base = createState();
     const legacyState = {
-      ...base,
+      ...((({ nationalTeam: _nationalTeam, ...legacyState }) => legacyState)(base)),
       participants: {
         participants: [{
           id: 'legacy-participant',
