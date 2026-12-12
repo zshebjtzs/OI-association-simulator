@@ -1,6 +1,6 @@
 import type { GameState } from '../../domain/game-state';
 import { getParticipantEligibility, type ParticipantEligibility } from '../../domain/participants/eligibility';
-import { getParticipantSeason, type EligibilityTarget } from '../../domain/participants/types';
+import { getParticipantSeason, type CspCompetitionStage, type EligibilityTarget } from '../../domain/participants/types';
 
 export interface ContestRegistrationOverview {
   readonly registrationId: string;
@@ -10,6 +10,17 @@ export interface ContestRegistrationOverview {
   readonly participationType: 'formal' | 'experience';
   readonly registeredAt: string;
   readonly eligibilityEvidenceResultId: string;
+}
+
+export interface CspStageRegistrationOverview {
+  readonly registrationId: string;
+  readonly participantId: string;
+  readonly participantName: string;
+  readonly schoolStage: 'junior-high' | 'senior-high';
+  readonly competitionStage: CspCompetitionStage;
+  readonly seasonStartYear: number;
+  readonly eligibilityEvidenceResultId: string | null;
+  readonly registeredAt: string;
 }
 
 export interface ParticipantOverview {
@@ -65,3 +76,25 @@ export const getContestRegistrationOverview = (
     })
     .filter((item): item is ContestRegistrationOverview => item !== null);
 };
+
+
+export const getCspStageRegistrationOverview = (
+  state: GameState,
+  seasonStartYear = getParticipantSeason(state.time),
+): readonly CspStageRegistrationOverview[] =>
+  state.participants.stageRegistrations
+    .filter((registration) => registration.seasonStartYear === seasonStartYear)
+    .map((registration) => {
+      const participant = state.participants.participants.find((item) => item.id === registration.participantId);
+      return participant ? {
+        registrationId: registration.id,
+        participantId: participant.id,
+        participantName: participant.name,
+        schoolStage: registration.schoolStageAtRegistration,
+        competitionStage: registration.competitionStage,
+        seasonStartYear: registration.seasonStartYear,
+        eligibilityEvidenceResultId: registration.eligibilityEvidenceResultId,
+        registeredAt: registration.registeredAt,
+      } : null;
+    })
+    .filter((item): item is CspStageRegistrationOverview => item !== null);
