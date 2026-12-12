@@ -141,5 +141,6 @@ export const getCoreOiCalendar = (seasonStartYear: number): readonly CoreOiCalen
   { id: 'winter-camp', label: 'WC / 国家队体系相关环节', year: seasonStartYear + 1, month: 1 },
   { id: 'provincial-selection', label: '省选', year: seasonStartYear + 1, month: 3 },
   { id: 'ioi', label: 'IOI', year: seasonStartYear + 1, month: 6, endMonth: 8 },
-  { id: 'noi', label: 'NOI / NOI 夏令营', year: seasonStartYear + 1, month: 7 },
+  { id: 'noi', label: 'NOI 正式赛', year: seasonStartYear + 1, month: 7 },
+  { id: 'noi-summer-camp', label: 'NOI 夏令营体验赛', year: seasonStartYear + 1, month: 7 },
 ];
