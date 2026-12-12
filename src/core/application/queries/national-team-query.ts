@@ -72,4 +72,3 @@ export const getNationalTeamOverview = (state: GameState): readonly NationalTeam
       ioiResults,
     };
   });
-};
