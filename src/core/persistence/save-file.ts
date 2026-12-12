@@ -18,8 +18,10 @@ import { isValidTimeEngineState } from '../domain/time/validation';
 import { createInitialEventState } from '../domain/event/types';
 import { isValidEventState } from '../domain/event/validation';
 import { createLegacyTutorialState, isValidTutorialState } from '../domain/tutorial/types';
+import { createInitialParticipantState } from '../domain/participants/types';
+import { isValidParticipantState } from '../domain/participants/validation';
 
-export const CURRENT_SAVE_SCHEMA_VERSION = 22;
+export const CURRENT_SAVE_SCHEMA_VERSION = 23;
 
 export interface SaveFile {
   readonly schemaVersion: typeof CURRENT_SAVE_SCHEMA_VERSION;
@@ -834,7 +836,7 @@ const hasConsistentPersonnelStaffing = (gameState: GameState): boolean => {
 export const isValidGameState = (value: unknown): value is GameState => {
   if (
     !isPlainRecord(value) ||
-    !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events', 'tutorial']) ||
+    !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events', 'tutorial', 'participants']) ||
     !hasValidCoreFields(value) ||
     !isValidTimeEngineState(value.timeline) ||
     !isValidFinanceState(value.finance) ||
@@ -843,7 +845,8 @@ export const isValidGameState = (value: unknown): value is GameState => {
     !isValidResourceState(value.resources, value.contests, value.organization, value.time as GameTime) ||
     !isValidCompetitionState(value.competition) ||
     !isValidEventState(value.events) ||
-    !isValidTutorialState(value.tutorial)
+    !isValidTutorialState(value.tutorial) ||
+    !isValidParticipantState(value.participants)
   ) {
     return false;
   }
@@ -1008,7 +1011,7 @@ const upgradeV20GameState = (value: Record<string, unknown>): Record<string, unk
 const isValidGameStateV21 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events']) &&
-  isValidGameState({ ...value, tutorial: createLegacyTutorialState() });
+  isValidGameState({ ...value, tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
 
 const isValidSaveFileV21 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 21) &&
@@ -1017,6 +1020,23 @@ const isValidSaveFileV21 = (value: unknown): boolean =>
 const upgradeV21GameState = (value: Record<string, unknown>): Record<string, unknown> => ({
   ...value,
   tutorial: createLegacyTutorialState(),
+});
+
+const isValidGameStateV22 = (value: unknown): boolean =>
+  isPlainRecord(value) &&
+  hasExactGameStateKeys(value, [
+    'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
+    'competition', 'contests', 'rng', 'events', 'tutorial',
+  ]) &&
+  isValidGameState({ ...value, participants: createInitialParticipantState() });
+
+const isValidSaveFileV22 = (value: unknown): boolean =>
+  isValidSaveEnvelope(value, 22) &&
+  isValidGameStateV22((value as { gameState: unknown }).gameState);
+
+const upgradeV22GameState = (value: Record<string, unknown>): Record<string, unknown> => ({
+  ...value,
+  participants: createInitialParticipantState(),
 });
 
 export const isValidSaveFile = (value: unknown): value is SaveFile =>
@@ -1052,7 +1072,7 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v18 adds empty personnel role profiles and contest staffing lists without inferring historical assignments;
  * v19 adds contest operating-cost rules and marks pre-existing resource usage as historically unavailable;
  * v20 adds equipment/venue maintenance rates and an empty assessment history without inventing past charges;
- * v21 adds an empty event state without inventing historical notifications or decisions;\n * v22 adds per-save onboarding state and suppresses automatic onboarding for existing saves.
+ * v21 adds an empty event state without inventing historical notifications or decisions;\n * v22 adds per-save onboarding state and suppresses automatic onboarding for existing saves;\n * v23 adds an empty participant registry without inventing historical identities or results.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {
@@ -1290,6 +1310,11 @@ export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => 
   if (isPlainRecord(current) && current.schemaVersion === 21) {
     if (!isValidSaveFileV21(current)) return err({ code: 'invalid-save', message: 'Version 21 save data does not match its schema.' });
     current = { schemaVersion: 22, savedAt: current.savedAt, gameState: upgradeV21GameState(current.gameState as Record<string, unknown>) };
+  }
+
+  if (isPlainRecord(current) && current.schemaVersion === 22) {
+    if (!isValidSaveFileV22(current)) return err({ code: 'invalid-save', message: 'Version 22 save data does not match its schema.' });
+    current = { schemaVersion: 23, savedAt: current.savedAt, gameState: upgradeV22GameState(current.gameState as Record<string, unknown>) };
   }
 
   if (!isPlainRecord(current) || current.schemaVersion !== CURRENT_SAVE_SCHEMA_VERSION) {
