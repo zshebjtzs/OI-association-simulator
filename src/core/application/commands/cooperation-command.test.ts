@@ -225,7 +225,7 @@ describe('cooperation opportunity commands', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'available', decidedAt: null, resolvedAt: null,
     });
@@ -282,7 +282,7 @@ describe('cooperation opportunity commands', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(28);
+    expect(migrated.value.schemaVersion).toBe(29);
     expect(migrated.value.gameState.organization.cooperationOpportunities[0]).toMatchObject({
       status: 'pursuing',
       decidedAt: '2026-12-06T01:07:00.000Z',
