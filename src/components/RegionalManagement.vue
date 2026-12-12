@@ -1,0 +1,182 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import type { GameState } from '../core/domain/game-state';
+import { executeRegionalCommand } from '../core/application/commands/regional-command';
+import { getContestSitePlan } from '../core/domain/resources/regional-engine';
+import type { RegionalContestStage } from '../core/domain/resources/regional-types';
+
+const props = defineProps<{ game: GameState }>();
+const emit = defineEmits<{ commit: [state: GameState, message: string] }>();
+
+const provinceId = ref('');
+const provinceName = ref('');
+const commissionerName = ref('');
+const siteId = ref('');
+const siteProvinceId = ref('');
+const cityId = ref('');
+const cityName = ref('');
+const hostSchoolName = ref('');
+const supportedStages = ref<RegionalContestStage[]>(['csp-preliminary']);
+const operationalCapacity = ref(100);
+const networkReliability = ref(90);
+const equipmentReliability = ref(90);
+const selectedContestId = ref('');
+const selectedSiteId = ref('');
+const allocatedCapacity = ref(100);
+const assignmentRole = ref<'primary' | 'additional'>('primary');
+const feedback = ref('');
+const error = ref(false);
+
+const stages: readonly { value: RegionalContestStage; label: string }[] = [
+  { value: 'csp-preliminary', label: 'CSP-J/S 初赛' },
+  { value: 'csp-semifinal', label: 'CSP-J/S 复赛' },
+  { value: 'noip', label: 'NOIP' },
+];
+const plannedContests = computed(() => props.game.contests.instances.filter((item) => item.status === 'planned' && ['noip', 'csp-j-preliminary', 'csp-s-preliminary', 'csp-j-semifinal', 'csp-s-semifinal'].includes(item.definitionId)));
+const selectedContest = computed(() => plannedContests.value.find((item) => item.id === selectedContestId.value) ?? plannedContests.value[0] ?? null);
+const availableSites = computed(() => props.game.resources.regional.examSites.filter((site) => site.status === 'active' && site.supportedStages.includes(
+  selectedContest.value?.definitionId === 'noip' ? 'noip' :
+    selectedContest.value?.definitionId.endsWith('preliminary') ? 'csp-preliminary' : 'csp-semifinal',
+)));
+const assignmentRows = computed(() => props.game.resources.regional.contestAssignments.map((assignment) => ({
+  ...assignment,
+  contestName: props.game.contests.instances.find((item) => item.id === assignment.contestInstanceId)?.definitionSnapshot.name ?? assignment.contestInstanceId,
+})));
+const plan = computed(() => selectedContest.value ? getContestSitePlan(props.game, selectedContest.value.id) : null);
+const formatStage = (stage: RegionalContestStage) => stages.find((item) => item.value === stage)?.label ?? stage;
+
+function commitCommand(command: unknown, successMessage: string): void {
+  const result = executeRegionalCommand(props.game, command);
+  if (!result.ok) {
+    feedback.value = result.error.message;
+    error.value = true;
+    return;
+  }
+  feedback.value = successMessage;
+  error.value = false;
+  emit('commit', result.value, successMessage);
+}
+
+function createProvince(): void {
+  commitCommand({
+    type: 'regional.create-province', id: provinceId.value, name: provinceName.value,
+    commissionerName: commissionerName.value, occurredAt: new Date().toISOString(),
+  }, '省级组织已建立。');
+  if (!error.value) { provinceId.value = ''; provinceName.value = ''; commissionerName.value = ''; }
+}
+
+function createSite(): void {
+  commitCommand({
+    type: 'regional.create-site', id: siteId.value, provinceId: siteProvinceId.value,
+    cityId: cityId.value, cityName: cityName.value, hostSchoolName: hostSchoolName.value,
+    supportedStages: supportedStages.value, operationalCapacity: operationalCapacity.value,
+    networkReliability: networkReliability.value, equipmentReliability: equipmentReliability.value,
+    occurredAt: new Date().toISOString(),
+  }, '考点档案已建立。');
+  if (!error.value) { siteId.value = ''; cityId.value = ''; cityName.value = ''; hostSchoolName.value = ''; }
+}
+
+function assignSite(): void {
+  if (!selectedContest.value) return;
+  commitCommand({
+    type: 'regional.assign-site', assignmentId: `site-assignment:${selectedContest.value.id}:${selectedSiteId.value}`,
+    contestInstanceId: selectedContest.value.id, examSiteId: selectedSiteId.value,
+    allocatedCapacity: allocatedCapacity.value, role: assignmentRole.value,
+    occurredAt: new Date().toISOString(),
+  }, '考点已分配至赛事。');
+}
+
+function removeAssignment(contestInstanceId: string, examSiteId: string): void {
+  commitCommand({
+    type: 'regional.remove-site-assignment', contestInstanceId, examSiteId,
+    occurredAt: new Date().toISOString(),
+  }, '赛事考点分配已移除。');
+}
+
+function toggleSite(siteIdValue: string): void {
+  const site = props.game.resources.regional.examSites.find((item) => item.id === siteIdValue);
+  if (!site) return;
+  commitCommand({
+    type: 'regional.update-site', siteId: site.id, hostSchoolName: site.hostSchoolName,
+    operationalCapacity: site.operationalCapacity, networkReliability: site.networkReliability,
+    equipmentReliability: site.equipmentReliability, status: site.status === 'active' ? 'suspended' : 'active',
+    occurredAt: new Date().toISOString(),
+  }, site.status === 'active' ? '考点已停用。' : '考点已恢复启用。');
+}
+</script>
+
+<template>
+  <section class="regional-workspace">
+    <header class="heading">
+      <div><span class="eyebrow">PROVINCIAL ORGANIZATION / EXAM SITE NETWORK</span><h1>省级组织与考点网络</h1><p>建立省级组织、维护长期合作考点，并为具体赛事实例分配机位容量。</p></div>
+      <span class="schema">SAVE V27</span>
+    </header>
+
+    <p v-if="feedback" :class="['feedback', { error }]">{{ feedback }}</p>
+
+    <div class="grid">
+      <article class="panel">
+        <div class="panel-heading"><div><span class="eyebrow">PROVINCIAL UNIT</span><h2>建立省级组织</h2></div><span class="index">01</span></div>
+        <label>省级组织 ID<input v-model="provinceId" placeholder="例如 province-east" /></label>
+        <label>省份名称<input v-model="provinceName" placeholder="输入省级组织名称" /></label>
+        <label>省特派员<input v-model="commissionerName" placeholder="输入省特派员姓名" /></label>
+        <button class="primary" :disabled="!provinceId.trim() || !provinceName.trim() || !commissionerName.trim()" @click="createProvince">建立省级组织</button>
+      </article>
+
+      <article class="panel">
+        <div class="panel-heading"><div><span class="eyebrow">LONG-TERM EXAM SITE</span><h2>登记承办考点</h2></div><span class="index">02</span></div>
+        <label>考点 ID<input v-model="siteId" placeholder="例如 site-city-school" /></label>
+        <label>所属省级组织<select v-model="siteProvinceId"><option value="" disabled>选择省份</option><option v-for="province in game.resources.regional.provinces.filter((item) => item.status === 'active')" :key="province.id" :value="province.id">{{ province.name }} · {{ province.commissionerName }}</option></select></label>
+        <div class="two"><label>地市 ID<input v-model="cityId" placeholder="city-id" /></label><label>地市名称<input v-model="cityName" placeholder="地市名称" /></label></div>
+        <label>承办学校<input v-model="hostSchoolName" placeholder="承办学校名称" /></label>
+        <label>可承办赛事阶段</label>
+        <div class="checks"><label v-for="stage in stages" :key="stage.value"><input v-model="supportedStages" type="checkbox" :value="stage.value" />{{ stage.label }}</label></div>
+        <div class="two"><label>申报机位容量<input v-model.number="operationalCapacity" type="number" min="1" step="1" /></label><label>网络可靠性档案<input v-model.number="networkReliability" type="number" min="0" max="100" /> </label></div>
+        <label>设备可靠性档案<input v-model.number="equipmentReliability" type="number" min="0" max="100" /></label>
+        <button class="primary" :disabled="!siteId.trim() || !siteProvinceId || !cityId.trim() || !cityName.trim() || !hostSchoolName.trim() || !supportedStages.length" @click="createSite">登记考点</button>
+      </article>
+    </div>
+
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">PROVINCIAL NETWORK</span><h2>省级组织与考点档案</h2></div><span class="index">{{ game.resources.regional.provinces.length }} 个省级单位</span></div>
+      <div v-if="game.resources.regional.provinces.length" class="province-list">
+        <section v-for="province in game.resources.regional.provinces" :key="province.id" class="province">
+          <div class="province-head"><div><strong>{{ province.name }}</strong><small>{{ province.id }} · 省特派员：{{ province.commissionerName }}</small></div><span :class="['status', province.status]">{{ province.status === 'active' ? '运行中' : '已停用' }}</span></div>
+          <div v-if="game.resources.regional.examSites.some((site) => site.provinceId === province.id)" class="site-list">
+            <div v-for="site in game.resources.regional.examSites.filter((item) => item.provinceId === province.id)" :key="site.id" class="site-row">
+              <div><strong>{{ site.cityName }} · {{ site.hostSchoolName }}</strong><small>{{ site.cityId }} · {{ site.operationalCapacity }} 机位 · {{ site.supportedStages.map(formatStage).join(' / ') }}</small><small>网络 {{ site.networkReliability }}/100 · 设备 {{ site.equipmentReliability }}/100</small></div>
+              <button class="secondary" @click="toggleSite(site.id)">{{ site.status === 'active' ? '停用考点' : '恢复考点' }}</button>
+            </div>
+          </div>
+          <p v-else class="empty">尚未登记承办考点。</p>
+        </section>
+      </div>
+      <p v-else class="empty">尚未建立省级组织。省特派员与承办学校是不同实体；请先建立省级组织，再登记所属考点。</p>
+    </article>
+
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">CONTEST SITE ALLOCATION</span><h2>赛事考点分配</h2></div><span class="index">{{ assignmentRows.length }} 条分配</span></div>
+      <div v-if="plannedContests.length" class="allocation-form">
+        <label>待筹备赛事<select v-model="selectedContestId"><option v-for="contest in plannedContests" :key="contest.id" :value="contest.id">{{ contest.definitionSnapshot.name }} · {{ contest.scheduledAt.year }} 年 {{ contest.scheduledAt.month }} 月</option></select></label>
+        <div v-if="selectedContest && plan" class="plan-status"><strong>需求容量：{{ plan.requiredCapacity }} 机位</strong><span>已分配：{{ plan.allocatedCapacity }} 机位</span><span>{{ plan.sufficient ? '容量与省级主考点规则已满足' : plan.reasons.join('；') }}</span></div>
+        <div class="two"><label>可用考点<select v-model="selectedSiteId"><option value="" disabled>选择考点</option><option v-for="site in availableSites" :key="site.id" :value="site.id">{{ game.resources.regional.provinces.find((item) => item.id === site.provinceId)?.name }} · {{ site.cityName }} · {{ site.hostSchoolName }}（{{ site.operationalCapacity }}）</option></select></label><label>分配机位<input v-model.number="allocatedCapacity" type="number" min="1" step="1" /></label></div>
+        <label>考点角色<select v-model="assignmentRole"><option value="primary">主考点</option><option value="additional">附加考点</option></select></label>
+        <button class="primary" :disabled="!selectedContest || !selectedSiteId || allocatedCapacity <= 0" @click="assignSite">分配考点</button>
+      </div>
+      <p v-else class="empty">当前没有待分配考点的 CSP-J/S 或 NOIP 筹备实例。</p>
+      <div v-if="assignmentRows.length" class="assignment-list">
+        <div v-for="assignment in assignmentRows" :key="assignment.id" class="assignment-row">
+          <div><strong>{{ assignment.contestName }}</strong><small>{{ assignment.provinceName }} · {{ assignment.cityName }} · {{ assignment.hostSchoolName }}</small><small>{{ assignment.role === 'primary' ? '主考点' : '附加考点' }} · {{ assignment.allocatedCapacity }} 机位</small></div>
+          <button v-if="game.contests.instances.find((item) => item.id === assignment.contestInstanceId)?.status === 'planned'" class="secondary" @click="removeAssignment(assignment.contestInstanceId, assignment.examSiteId)">移除分配</button>
+          <span v-else class="status locked">历史快照</span>
+        </div>
+      </div>
+      <p v-else class="empty">赛事创建后，在这里为对应赛季实例分配一个或多个考点。CSP-J/S 两组可共享考点档案，但容量分配彼此独立。</p>
+    </article>
+    <p class="footnote">可靠性字段当前作为长期考点档案与赛后追溯信息保存，不直接换算为事故概率或质量分数。考点分配容量按赛事计划月份占用，防止同一考点被重复超额承诺。</p>
+  </section>
+</template>
+
+<style scoped>
+.regional-workspace{display:grid;gap:22px}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:4px}.heading h1{margin:8px 0;font-size:28px}.heading p{margin:0;color:var(--muted,#8b96a8)}.eyebrow{font-size:10px;letter-spacing:.14em;color:var(--accent,#62c9d8);font-weight:700}.schema,.index{font-size:11px;color:var(--muted,#8b96a8);white-space:nowrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.panel{background:var(--panel,#111b2a);border:1px solid var(--line,#263449);border-radius:14px;padding:20px}.panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.panel-heading h2{margin:6px 0 0;font-size:18px}.panel label{display:grid;gap:7px;margin:12px 0;font-size:12px;color:var(--muted,#aab5c4)}.panel input,.panel select{width:100%;box-sizing:border-box;background:var(--surface,#0b1422);color:var(--text,#edf2f8);border:1px solid var(--line,#2a3a50);border-radius:8px;padding:10px;font:inherit}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.checks{display:flex;flex-wrap:wrap;gap:12px}.checks label{display:flex;align-items:center;gap:6px;margin:0}.checks input{width:auto}.primary,.secondary{border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}.primary{background:var(--accent,#62c9d8);color:#07131c;border:0;font-weight:700;margin-top:8px}.primary:disabled{opacity:.4;cursor:not-allowed}.secondary{background:transparent;border:1px solid var(--line,#34465e);color:var(--text,#edf2f8);white-space:nowrap}.province-list,.site-list,.assignment-list{display:grid;gap:12px}.province{border-top:1px solid var(--line,#263449);padding-top:14px}.province-head,.site-row,.assignment-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.province-head strong,.site-row strong,.assignment-row strong{display:block}.province-head small,.site-row small,.assignment-row small{display:block;color:var(--muted,#8b96a8);font-size:11px;margin-top:4px}.site-list{padding:12px 0 0 16px}.site-row,.assignment-row{padding:10px 0;border-top:1px solid var(--line,#263449)}.status{font-size:11px;color:#72d5ad}.status.inactive,.status.suspended{color:#e2a66b}.status.locked{color:var(--muted,#8b96a8)}.empty{color:var(--muted,#8b96a8);font-size:12px}.allocation-form{display:grid;gap:10px}.plan-status{display:grid;gap:5px;padding:12px;border-radius:8px;background:var(--surface,#0b1422);font-size:12px}.plan-status span{color:var(--muted,#aab5c4)}.feedback{padding:10px 12px;border-radius:8px;background:#15382f;color:#8be0ba;font-size:12px}.feedback.error{background:#3b2225;color:#ffb4b4}.footnote{color:var(--muted,#8b96a8);font-size:11px;line-height:1.7}@media(max-width:850px){.grid{grid-template-columns:1fr}.heading{display:block}.two{grid-template-columns:1fr}}
+</style>
