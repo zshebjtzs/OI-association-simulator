@@ -21,6 +21,7 @@ describe('resource ledger save migration', () => {
     void nationalTeam;
     void nationalTeam;
     void nationalTeam;
+    void nationalTeam;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = withoutResources.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -61,6 +62,7 @@ describe('resource ledger save migration', () => {
     void tutorial;
     void participants;
     void nationalTeam;
+    void nationalTeam;
     const legacyGameState = { ...createdWithoutTutorial, organization: legacyOrganization, resources: legacyResources };
     const migrated = migrateSaveFile({
       schemaVersion: 12,
@@ -94,6 +96,7 @@ describe('resource ledger save migration', () => {
     const { tutorial, participants, nationalTeam, ...createdWithoutTutorial } = created.value;
     void tutorial;
     void participants;
+    void nationalTeam;
     const legacyGameState = {
       ...createdWithoutTutorial,
       organization: legacyOrganization,
