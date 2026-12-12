@@ -1698,7 +1698,7 @@ onMounted(async () => {
             <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="navigateToSection('contests')">前往赛事管理 →</button></div>
           </section>
 
-          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V27</span></footer>
+          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V28</span></footer>
         </section>
       </div>
       <HelpCenter v-if="showHelpCenter" @close="showHelpCenter = false" @navigate="navigateToSection" />
