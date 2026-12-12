@@ -48,12 +48,18 @@ export const getParticipantOverview = (state: GameState): readonly ParticipantOv
     name: participant.name,
     schoolStage: participant.schoolStage,
     currentSeasonEligibility: TARGETS.map((target) => {
+      const noipTargetSeason = state.time.month >= 11 &&
+        !state.contests.instances.some((instance) =>
+          instance.definitionId === 'noip' && instance.seasonStartYear === state.time.year,
+        )
+        ? state.time.year + 1
+        : state.time.year;
       const targetSeason = target.startsWith('csp-') &&
         !state.contests.instances.some((instance) =>
           instance.definitionId === target && instance.seasonStartYear === seasonStartYear,
         )
         ? getCspSeasonStartYear(state.time, target as CspCompetitionStage)
-        : seasonStartYear;
+        : target === 'noip' ? noipTargetSeason : seasonStartYear;
       return getParticipantEligibility(state, participant.id, target, targetSeason);
     }).filter((item): item is ParticipantEligibility => item !== null),
   }));
