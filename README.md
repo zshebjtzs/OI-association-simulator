@@ -6,12 +6,13 @@
 
 ## 当前状态
 
-- **阶段：** 首条可玩 Vertical Slice 接入中
+- **阶段：** Web Vertical Slice 已接通；当前完善开局体验与教程
 - **前端：** Vue 3 + TypeScript + Vite
 - **桌面端：** Tauri 2（Windows 优先）
 - **运行原则：** 离线优先；Web 与桌面端共享前端和游戏核心
 - **当前可玩流程：** 新生协会开局 → NOIP 命题筹备 → 验题与修正 → 人员排班与资源预留 → 月度推进 → 赛事执行 → 事件中心 → 财务结算 → 赛后经营反馈
-- **存档：** SaveFile v21；Web 端使用 LocalStorage 自动保存、手动保存和读取
+- **存档：** SaveFile v22；Web 端使用 LocalStorage 自动保存、手动保存和读取
+- **开局引导：** 可跳过背景介绍；新游戏提供可中止的首次经营引导，进度按存档保存
 - **质量保障：** TypeScript strict、ESLint、Prettier、Vitest、GitHub Actions
 
 当前首发场景中的资金、人员属性、容量与命题规则属于原型参数，仍需通过实际游玩测试校准。赛事收入目前由玩家录入实际结果，不会根据报名规模或赛事级别虚构收入。
@@ -51,7 +52,7 @@ Tauri Windows 环境要求见 [官方 Prerequisites](https://v2.tauri.app/start/
 
 - `src/core/domain`：平台无关的游戏规则、状态与领域计算。
 - `src/core/application`：Commands、Queries、任务执行与场景初始化。
-- `src/core/persistence`：SaveFile v20、校验、迁移与存档接口。
+- `src/core/persistence`：SaveFile v22、校验、迁移与存档接口。
 - `src/adapters/web`：浏览器 LocalStorage 存档适配器。
 - `src/data`：赛事定义与首发场景数据。
 - `src/App.vue`：Vue 经营工作台；通过 application Commands 与核心交互。
