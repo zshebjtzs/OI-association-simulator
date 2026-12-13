@@ -116,7 +116,8 @@ export const isValidRegionalNetworkState = (value: unknown, contests: ContestSta
   }
 
   for (const contest of contests.instances) {
-    if (contest.staffingAssignments.some((staffing) => staffing.examSiteId !== null && !assignments.some((assignment) => assignment.contestInstanceId === contest.id && assignment.examSiteId === staffing.examSiteId))) return false;
+    const staffingAssignments = Array.isArray(contest.staffingAssignments) ? contest.staffingAssignments : [];
+    if (staffingAssignments.some((staffing) => staffing.examSiteId !== null && !assignments.some((assignment) => assignment.contestInstanceId === contest.id && assignment.examSiteId === staffing.examSiteId))) return false;
     const stage = getRegionalContestStage(contest.definitionId);
     if (stage === null) continue;
     const related = assignments.filter((item) => item.contestInstanceId === contest.id);
