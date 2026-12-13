@@ -1967,7 +1967,7 @@ onMounted(async () => {
             <article v-if="!canStartNoip && !currentProject && !currentContest" class="panel empty-panel"><div class="empty-icon">—</div><h2>当前规划周期尚无 NOIP 筹备计划</h2><p>NOIP 固定在每年 11 月。命题需要提前安排；若本年度窗口已过，可在下一年度重新规划。</p></article>
           </section>
 
-          <RegionalManagement v-else-if="section === 'regions' && game" :game="game" @commit="commit" />
+          <RegionalManagement v-else-if="section === 'regions' && game" :game="game" @commit="commit" @open-report="openReport" />
 
           <section v-else-if="section === 'people'" class="view">
             <div class="view-heading"><div><div class="eyebrow">ORGANIZATION & RESOURCES</div><h1>人员与资源</h1><p>维护组织成员的岗位资格、服务容量，以及赛事所需的基础资源池。</p></div></div>
@@ -2089,7 +2089,7 @@ onMounted(async () => {
             <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="navigateToSection('contests')">前往赛事管理 →</button></div>
           </section>
 
-          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V32</span></footer>
+          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V33</span></footer>
         </section>
       </div>
       <HelpCenter v-if="showHelpCenter" @close="showHelpCenter = false" @navigate="navigateToSection" />
