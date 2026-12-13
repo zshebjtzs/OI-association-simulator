@@ -179,7 +179,12 @@ export const setResourcePoolSiteAllocation = (
       if (used > allocation.units) return err({ code: 'insufficient-capacity', message: 'A site allocation cannot be reduced below its existing monthly reservations.' });
     }
   }
-  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, siteAllocations: allocations } });
+  const previousUnits = existing?.units ?? 0;
+  const siteAllocationHistory = previousUnits === input.units ? state.resources.siteAllocationHistory : [...state.resources.siteAllocationHistory, {
+    id: `site-allocation:${pool.id}:${site.id}:${occurredAt}`,
+    resourcePoolId: pool.id, examSiteId: site.id, previousUnits, nextUnits: input.units, occurredAt,
+  }];
+  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, siteAllocations: allocations, siteAllocationHistory } });
 };
 
 export const assessMonthlyResourceMaintenance = (state: GameState, targetTime: GameTime, occurredAt: string): Result<GameState, ResourceError> => {

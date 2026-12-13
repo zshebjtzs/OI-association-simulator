@@ -21,6 +21,15 @@ export interface ResourceCapacityOverride {
   readonly updatedAt: string;
 }
 
+export interface ResourcePoolSiteAllocationChange {
+  readonly id: string;
+  readonly resourcePoolId: string;
+  readonly examSiteId: string;
+  readonly previousUnits: number;
+  readonly nextUnits: number;
+  readonly occurredAt: string;
+}
+
 export interface ResourcePoolSiteAllocation {
   readonly resourcePoolId: string;
   readonly examSiteId: string;
@@ -76,6 +85,7 @@ export interface ResourcesState {
   readonly pools: readonly ResourcePool[];
   readonly reservations: readonly ResourceReservation[];
   readonly siteAllocations: readonly ResourcePoolSiteAllocation[];
+  readonly siteAllocationHistory: readonly ResourcePoolSiteAllocationChange[];
   readonly capacityOverrides: readonly ResourceCapacityOverride[];
   readonly maintenanceAssessments: readonly ResourceMaintenanceAssessment[];
   readonly regional: RegionalNetworkState;
@@ -86,6 +96,7 @@ export const createInitialResourcesState = (): ResourcesState => ({
   pools: [],
   reservations: [],
   siteAllocations: [],
+  siteAllocationHistory: [],
   capacityOverrides: [],
   maintenanceAssessments: [],
   regional: createInitialRegionalNetworkState(),

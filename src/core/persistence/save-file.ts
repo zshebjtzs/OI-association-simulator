@@ -1378,6 +1378,7 @@ const upgradeV31GameState = (value: Record<string, unknown>): Record<string, unk
     resources: {
       ...resources,
       siteAllocations: [],
+      siteAllocationHistory: [],
       reservations: (resources.reservations as Record<string, unknown>[]).map((reservation) => ({ ...reservation, examSiteId: null })),
       maintenanceAssessments: (resources.maintenanceAssessments as Record<string, unknown>[]).map((assessment) => ({ ...assessment, siteBreakdown: [] })),
       regional: {
@@ -1470,7 +1471,7 @@ export const createSaveFile = (gameState: GameState, savedAt: string): Result<Sa
  * v21 adds an empty event state without inventing historical notifications or decisions;
  * v22 adds per-save onboarding state and suppresses automatic onboarding for existing saves;
  * v23 adds an empty participant registry without inventing historical identities or results;
- * v24 adds the NOIP instance registration ledger; v25 adds CSP-J/S stage registration and provenance; v26 adds an empty provincial organization and exam-site network without inferring historical sites or assignments; v28 adds nullable participant province assignments and an empty provincial-selection registration ledger without inferring historical provinces or registrations; v29 adds an empty national-team workflow state without inventing historical nominations, training or IOI results. v30 adds per-site operational status, partnership records and frozen execution readiness fields; legacy sites are marked unassessed and no historical partnerships or maintenance events are invented; v31 adds optional site scope to personnel assignments and explicit per-site staffing targets, leaving legacy assignments contest-wide and legacy targets at zero; v32 adds explicit equipment/venue pool-to-site allocations, site-scoped reservations and site-level maintenance attribution snapshots without inventing historical site links.
+ * v24 adds the NOIP instance registration ledger; v25 adds CSP-J/S stage registration and provenance; v26 adds an empty provincial organization and exam-site network without inferring historical sites or assignments; v28 adds nullable participant province assignments and an empty provincial-selection registration ledger without inferring historical provinces or registrations; v29 adds an empty national-team workflow state without inventing historical nominations, training or IOI results. v30 adds per-site operational status, partnership records and frozen execution readiness fields; legacy sites are marked unassessed and no historical partnerships or maintenance events are invented; v31 adds optional site scope to personnel assignments and explicit per-site staffing targets, leaving legacy assignments contest-wide and legacy targets at zero; v32 adds explicit equipment/venue pool-to-site allocations, allocation change history, site-scoped reservations and site-level maintenance attribution snapshots without inventing historical site links.
  */
 export const migrateSaveFile = (value: unknown): Result<SaveFile, SaveError> => {
   if (!isPlainRecord(value) || typeof value.schemaVersion !== 'number') {

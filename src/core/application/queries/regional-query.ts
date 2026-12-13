@@ -37,6 +37,7 @@ export const getRegionalNetworkOverview = (state: GameState) => ({
     scheduledAt: contest.scheduledAt,
     plan: getContestSitePlan(state, contest.id),
   })),
+  siteAllocationHistory: [...state.resources.siteAllocationHistory].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 30),
   siteResources: state.resources.siteAllocations.map((allocation) => {
     const pool = state.resources.pools.find((item) => item.id === allocation.resourcePoolId);
     return {

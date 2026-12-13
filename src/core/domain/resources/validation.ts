@@ -1,6 +1,6 @@
 import type { ContestState } from '../contest/types';
 import { isValidGameTime, type GameTime } from '../shared/game-time';
-import type { ResourceCapacityOverride, ResourceMaintenanceAssessment, ResourceMaintenancePoolCost, ResourceMaintenanceSiteCost, ResourcePool, ResourcePoolSiteAllocation, ResourcesState, ResourceReservation } from './types';
+import type { ResourceCapacityOverride, ResourceMaintenanceAssessment, ResourceMaintenancePoolCost, ResourceMaintenanceSiteCost, ResourcePool, ResourcePoolSiteAllocation, ResourcePoolSiteAllocationChange, ResourcesState, ResourceReservation } from './types';
 import { getPersonnelResourceCapacity, getPersonnelResourceReservedUnits, getResourcePoolCapacity } from './capacity';
 import type { OrganizationState } from '../organization/types';
 import { isValidRegionalNetworkState } from './regional-validation';
@@ -52,6 +52,13 @@ const isResourceMaintenanceSiteCost = (value: unknown): value is ResourceMainten
   typeof value.costPerUnit === 'number' && Number.isSafeInteger(value.costPerUnit) && value.costPerUnit >= 0 &&
   typeof value.amount === 'number' && Number.isSafeInteger(value.amount) && Number.isSafeInteger(value.capacityUnits * value.costPerUnit) && value.amount === value.capacityUnits * value.costPerUnit;
 
+const isResourcePoolSiteAllocationChange = (value: unknown): value is ResourcePoolSiteAllocationChange =>
+  isRecord(value) && hasExactKeys(value, ['id', 'resourcePoolId', 'examSiteId', 'previousUnits', 'nextUnits', 'occurredAt']) &&
+  isNonEmptyString(value.id) && isNonEmptyString(value.resourcePoolId) && isNonEmptyString(value.examSiteId) &&
+  typeof value.previousUnits === 'number' && Number.isSafeInteger(value.previousUnits) && value.previousUnits >= 0 &&
+  typeof value.nextUnits === 'number' && Number.isSafeInteger(value.nextUnits) && value.nextUnits >= 0 &&
+  value.previousUnits !== value.nextUnits && isIsoTimestamp(value.occurredAt);
+
 const isResourcePoolSiteAllocation = (value: unknown): value is ResourcePoolSiteAllocation =>
   isRecord(value) && hasExactKeys(value, ['resourcePoolId', 'examSiteId', 'units', 'createdAt', 'updatedAt']) &&
   isNonEmptyString(value.resourcePoolId) && isNonEmptyString(value.examSiteId) &&
@@ -84,11 +91,12 @@ const isResourceMaintenanceAssessment = (value: unknown): value is ResourceMaint
 };
 
 export const isValidResourceState = (value: unknown, contests: ContestState, organization: OrganizationState, currentTime: GameTime): value is ResourcesState => {
-  if (!isRecord(value) || !hasExactKeys(value, ['personnelSupplyMode', 'pools', 'reservations', 'siteAllocations', 'capacityOverrides', 'maintenanceAssessments', 'regional']) ||
+  if (!isRecord(value) || !hasExactKeys(value, ['personnelSupplyMode', 'pools', 'reservations', 'siteAllocations', 'siteAllocationHistory', 'capacityOverrides', 'maintenanceAssessments', 'regional']) ||
       (value.personnelSupplyMode !== 'manual' && value.personnelSupplyMode !== 'organization') ||
       !isDenseArray(value.pools) || !value.pools.every(isResourcePool) ||
       !isDenseArray(value.reservations) || !value.reservations.every(isResourceReservation) ||
       !isDenseArray(value.siteAllocations) || !value.siteAllocations.every(isResourcePoolSiteAllocation) ||
+      !isDenseArray(value.siteAllocationHistory) || !value.siteAllocationHistory.every(isResourcePoolSiteAllocationChange) ||
       !isDenseArray(value.capacityOverrides) || !value.capacityOverrides.every(isResourceCapacityOverride) ||
       !isDenseArray(value.maintenanceAssessments) || !value.maintenanceAssessments.every(isResourceMaintenanceAssessment) ||
       !isValidRegionalNetworkState(value.regional, contests)) return false;
@@ -96,6 +104,7 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
   const pools = value.pools as readonly ResourcePool[];
   const reservations = value.reservations as readonly ResourceReservation[];
   const siteAllocations = value.siteAllocations as readonly ResourcePoolSiteAllocation[];
+  const siteAllocationHistory = value.siteAllocationHistory as readonly ResourcePoolSiteAllocationChange[];
   const overrides = value.capacityOverrides as readonly ResourceCapacityOverride[];
   const assessments = value.maintenanceAssessments as readonly ResourceMaintenanceAssessment[];
   const regional = (value as unknown as ResourcesState).regional;
@@ -103,10 +112,18 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
       new Set(reservations.map((item) => item.id)).size !== reservations.length ||
       new Set(reservations.map((item) => `${item.resourcePoolId}:${item.contestInstanceId}:${item.examSiteId ?? 'global'}`)).size !== reservations.length ||
       new Set(siteAllocations.map((item) => `${item.resourcePoolId}:${item.examSiteId}`)).size !== siteAllocations.length ||
+      new Set(siteAllocationHistory.map((item) => item.id)).size !== siteAllocationHistory.length ||
       new Set(overrides.map((item) => `${item.resourcePoolId}:${item.year}-${item.month}`)).size !== overrides.length ||
       new Set(assessments.map((item) => item.id)).size !== assessments.length ||
       new Set(assessments.map((item) => `${item.year}-${item.month}`)).size !== assessments.length) return false;
 
+  for (const change of siteAllocationHistory) {
+    const pool = pools.find((item) => item.id === change.resourcePoolId);
+    const site = regional.examSites.find((item) => item.id === change.examSiteId);
+    if (!pool || pool.kind === 'personnel' || !site || Date.parse(change.occurredAt) < Date.parse(pool.createdAt) ||
+        Date.parse(change.occurredAt) < Date.parse(site.createdAt) ||
+        change.id !== `site-allocation:${pool.id}:${site.id}:${change.occurredAt}`) return false;
+  }
   for (const allocation of siteAllocations) {
     const pool = pools.find((item) => item.id === allocation.resourcePoolId);
     const site = regional.examSites.find((item) => item.id === allocation.examSiteId);
