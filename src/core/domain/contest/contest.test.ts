@@ -1217,9 +1217,10 @@ describe('contest lifecycle', () => {
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { participation, resourceUsage, ...legacyReport } = report;
+      const { participation, resourceUsage, siteReadinessSnapshot, ...legacyReport } = report;
       void participation;
       void resourceUsage;
+      void siteReadinessSnapshot;
       return legacyReport;
     });
     const { personnelContestRoleProfiles, ...legacyOrganization } = executed.organization;
@@ -1358,8 +1359,9 @@ describe('contest lifecycle', () => {
       return { ...instance, definitionSnapshot: legacyDefinitionSnapshot };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { resourceUsage, ...legacyReport } = report;
+      const { resourceUsage, siteReadinessSnapshot, ...legacyReport } = report;
       void resourceUsage;
+      void siteReadinessSnapshot;
       return legacyReport;
     });
     const { maintenanceAssessments, pools, regional, siteAllocations, siteAllocationHistory, ...legacyResourceBase } = executed.resources;
