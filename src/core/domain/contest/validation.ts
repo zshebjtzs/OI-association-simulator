@@ -727,7 +727,7 @@ export const isValidContestStateV4 = (value: unknown): boolean => {
     };
   });
   const reports = value.reports.map((report) =>
-    isRecord(report) ? { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, resourceUsage: historicalResourceUsage, riskAssessment: null, experienceImpact: null, externalImpact: null, financialSettlementId: null } : report,
+    isRecord(report) ? { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, resourceUsage: historicalResourceUsage, siteReadinessSnapshot: [], riskAssessment: null, experienceImpact: null, externalImpact: null, financialSettlementId: null } : report,
   );
   return isValidContestState({ instances, reports });
 };
