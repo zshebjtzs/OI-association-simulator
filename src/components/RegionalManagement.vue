@@ -2,9 +2,11 @@
 import { computed, ref, watch } from 'vue';
 import type { GameState } from '../core/domain/game-state';
 import { executeRegionalCommand } from '../core/application/commands/regional-command';
+import { executeContestCommand } from '../core/application/commands/contest-command';
 import { getContestSitePlan } from '../core/domain/resources/regional-engine';
 import { getRegionalNetworkOverview } from '../core/application/queries/regional-query';
 import type { ProvincialOrganization, RegionalContestStage } from '../core/domain/resources/regional-types';
+import type { ContestPersonnelRole } from '../core/domain/organization/types';
 
 const props = defineProps<{ game: GameState }>();
 const emit = defineEmits<{ commit: [state: GameState, message: string] }>();
@@ -26,11 +28,22 @@ const selectedSiteId = ref('');
 const allocatedCapacity = ref(100);
 const expectedParticipants = ref(80);
 const assignmentRole = ref<'primary' | 'additional'>('primary');
+const requiredStaffingUnits = ref(1);
+const selectedStaffingSiteId = ref('');
+const selectedStaffingPersonnelId = ref('');
+const selectedStaffingRole = ref<ContestPersonnelRole>('judge');
+const staffingUnits = ref(1);
 const provinceDrafts = ref<Record<string, { name: string; commissionerName: string }>>({});
 const operationDrafts = ref<Record<string, { condition: 'unassessed' | 'ready' | 'restricted' | 'suspended'; availableCapacity: number; staffingReadiness: 'unknown' | 'adequate' | 'shortfall'; note: string }>>({});
 const feedback = ref('');
 const error = ref(false);
 
+const staffingRoles: readonly { value: ContestPersonnelRole; label: string }[] = [
+  { value: 'event-coordinator', label: '赛事协调' },
+  { value: 'judge', label: '裁判' },
+  { value: 'technical-support', label: '技术支持' },
+  { value: 'venue-support', label: '场地保障' },
+];
 const stages: readonly { value: RegionalContestStage; label: string }[] = [
   { value: 'csp-preliminary', label: 'CSP-J/S 初赛' },
   { value: 'csp-semifinal', label: 'CSP-J/S 复赛' },
@@ -65,6 +78,18 @@ watch(availableSites, (items) => { if (!items.some((item) => item.id === selecte
 const networkOverview = computed(() => getRegionalNetworkOverview(props.game));
 const assignmentRows = computed(() => networkOverview.value.assignments);
 const plan = computed(() => selectedContest.value ? getContestSitePlan(props.game, selectedContest.value.id) : null);
+const selectedContestSiteAssignments = computed(() => selectedContest.value
+  ? props.game.resources.regional.contestAssignments.filter((item) => item.contestInstanceId === selectedContest.value?.id)
+  : []);
+watch(selectedContestSiteAssignments, (items) => {
+  if (!items.some((item) => item.examSiteId === selectedStaffingSiteId.value)) selectedStaffingSiteId.value = items[0]?.examSiteId ?? '';
+}, { immediate: true });
+const selectedContestStaffing = computed(() => selectedContest.value?.staffingAssignments.map((assignment) => ({
+  ...assignment,
+  personnelName: props.game.organization.personnel.find((person) => person.id === assignment.personnelId)?.name ?? '未知成员',
+  roleLabel: staffingRoles.find((role) => role.value === assignment.role)?.label ?? assignment.role,
+  siteName: assignment.examSiteId === null ? '赛事统筹' : props.game.resources.regional.examSites.find((site) => site.id === assignment.examSiteId)?.hostSchoolName ?? assignment.examSiteId,
+})) ?? []);
 const formatStage = (stage: RegionalContestStage) => stages.find((item) => item.value === stage)?.label ?? stage;
 
 function commitCommand(command: unknown, successMessage: string): void {
@@ -128,9 +153,37 @@ function assignSite(): void {
   commitCommand({
     type: 'regional.assign-site', assignmentId: `site-assignment:${selectedContest.value.id}:${selectedSiteId.value}`,
     contestInstanceId: selectedContest.value.id, examSiteId: selectedSiteId.value,
-    expectedParticipants: expectedParticipants.value, allocatedCapacity: allocatedCapacity.value, role: assignmentRole.value,
+    expectedParticipants: expectedParticipants.value, allocatedCapacity: allocatedCapacity.value,
+    requiredStaffingUnits: requiredStaffingUnits.value, role: assignmentRole.value,
     occurredAt: new Date().toISOString(),
   }, '考点已分配至赛事。');
+}
+
+function assignStaffing(): void {
+  if (!selectedContest.value || !selectedStaffingSiteId.value || !selectedStaffingPersonnelId.value) return;
+  const result = executeContestCommand(props.game, {
+    type: 'contest.assign-personnel', contestInstanceId: selectedContest.value.id,
+    personnelId: selectedStaffingPersonnelId.value, role: selectedStaffingRole.value,
+    units: staffingUnits.value, examSiteId: selectedStaffingSiteId.value,
+    occurredAt: new Date().toISOString(),
+  });
+  if (!result.ok) { feedback.value = result.error.message; error.value = true; return; }
+  feedback.value = '考点人员排班已更新。';
+  error.value = false;
+  emit('commit', result.value, feedback.value);
+}
+
+function removeStaffing(assignment: { personnelId: string; role: ContestPersonnelRole; examSiteId: string | null }): void {
+  if (!selectedContest.value) return;
+  const result = executeContestCommand(props.game, {
+    type: 'contest.remove-personnel-assignment', contestInstanceId: selectedContest.value.id,
+    personnelId: assignment.personnelId, role: assignment.role, examSiteId: assignment.examSiteId,
+    occurredAt: new Date().toISOString(),
+  });
+  if (!result.ok) { feedback.value = result.error.message; error.value = true; return; }
+  feedback.value = '人员排班已移除。';
+  error.value = false;
+  emit('commit', result.value, feedback.value);
 }
 
 function removeAssignment(contestInstanceId: string, examSiteId: string): void {
@@ -190,7 +243,7 @@ function toggleSite(siteIdValue: string): void {
   <section class="regional-workspace">
     <header class="heading">
       <div><span class="eyebrow">PROVINCIAL ORGANIZATION / EXAM SITE NETWORK</span><h1>省级组织与考点网络</h1><p>建立省级组织、维护长期合作考点，并为具体赛事实例分配机位容量。</p></div>
-      <span class="schema">SAVE V30</span>
+      <span class="schema">SAVE V31</span>
     </header>
 
     <p v-if="feedback" :class="['feedback', { error }]">{{ feedback }}</p>
@@ -260,9 +313,10 @@ function toggleSite(siteIdValue: string): void {
       <div class="panel-heading"><div><span class="eyebrow">CONTEST SITE ALLOCATION</span><h2>赛事考点分配</h2></div><span class="index">{{ assignmentRows.length }} 条分配 · {{ networkOverview.unassignedPlannedContests.length }} 场待完善</span></div>
       <div v-if="plannedContests.length" class="allocation-form">
         <label>待筹备赛事<select v-model="selectedContestId"><option v-for="contest in plannedContests" :key="contest.id" :value="contest.id">{{ contest.definitionSnapshot.name }} · {{ contest.scheduledAt.year }} 年 {{ contest.scheduledAt.month }} 月</option></select></label>
-        <div v-if="selectedContest && plan" class="plan-status"><strong>地区预计人数：{{ plan.expectedParticipants }} / {{ plan.requiredParticipants }}</strong><span>机位容量：{{ plan.allocatedCapacity }} / {{ plan.requiredCapacity }}</span><span>{{ plan.sufficient ? '容量与省级主考点规则已满足' : plan.reasons.join('；') }}</span></div>
+        <div v-if="selectedContest && plan" class="plan-status"><strong>地区预计人数：{{ plan.expectedParticipants }} / {{ plan.requiredParticipants }}</strong><span>机位容量：{{ plan.allocatedCapacity }} / {{ plan.requiredCapacity }}</span><span>{{ plan.sufficient ? '机位、人员保障与省级主考点规则已满足' : plan.reasons.join('；') }}</span><span v-for="coverage in plan.staffingCoverage" :key="coverage.examSiteId">{{ coverage.hostSchoolName }}：人员保障 {{ coverage.assignedUnits }} / {{ coverage.requiredUnits }} 单位，缺口 {{ coverage.shortfall }}</span></div>
         <div class="two"><label>可用考点<select v-model="selectedSiteId"><option value="" disabled>选择考点</option><option v-for="site in availableSites" :key="site.id" :value="site.id">{{ game.resources.regional.provinces.find((item) => item.id === site.provinceId)?.name }} · {{ site.cityName }} · {{ site.hostSchoolName }}（{{ site.operationalCapacity }}）</option></select></label><label>地区预计参赛人数<input v-model.number="expectedParticipants" type="number" min="0" step="1" /></label>
-        <label>分配机位<input v-model.number="allocatedCapacity" type="number" min="1" step="1" /></label></div>
+        <label>分配机位<input v-model.number="allocatedCapacity" type="number" min="1" step="1" /></label>
+        <label>所需现场保障单位<input v-model.number="requiredStaffingUnits" type="number" min="0" step="1" /></label></div>
         <label>考点角色<select v-model="assignmentRole"><option value="primary">主考点</option><option value="additional">附加考点</option></select></label>
         <button class="primary" :disabled="!selectedContest || !selectedSiteId || allocatedCapacity <= 0 || expectedParticipants < 0 || expectedParticipants > allocatedCapacity" @click="assignSite">分配考点</button>
       </div>
@@ -275,6 +329,25 @@ function toggleSite(siteIdValue: string): void {
         </div>
       </div>
       <p v-else class="empty">赛事创建后，在这里为对应赛季实例分配一个或多个考点。CSP-J/S 两组可共享考点档案，但容量分配彼此独立。</p>
+    </article>
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">SITE STAFFING</span><h2>考点现场人员保障</h2></div><span class="index">{{ selectedContestStaffing.length }} 条排班</span></div>
+      <p class="footnote">每个考点的保障目标由玩家按服务单位设置；赛事统筹排班不会自动计入任何考点。人员月度容量仍按人员跨赛事、跨考点合并计算。</p>
+      <div v-if="selectedContest && selectedContestSiteAssignments.length" class="allocation-form">
+        <label>选择考点<select v-model="selectedStaffingSiteId"><option v-for="assignment in selectedContestSiteAssignments" :key="assignment.examSiteId" :value="assignment.examSiteId">{{ assignment.hostSchoolName }} · 目标 {{ assignment.requiredStaffingUnits }} 单位</option></select></label>
+        <div class="two"><label>人员<select v-model="selectedStaffingPersonnelId"><option value="" disabled>选择人员</option><option v-for="person in game.organization.personnel" :key="person.id" :value="person.id">{{ person.name }}</option></select></label><label>岗位<select v-model="selectedStaffingRole"><option v-for="role in staffingRoles" :key="role.value" :value="role.value">{{ role.label }}</option></select></label></div>
+        <label>服务单位<input v-model.number="staffingUnits" type="number" min="1" step="1" /></label>
+        <button class="primary" :disabled="!selectedStaffingSiteId || !selectedStaffingPersonnelId || staffingUnits < 1" @click="assignStaffing">安排至所选考点</button>
+      </div>
+      <p v-else class="empty">请先为赛事分配考点，再安排该考点的现场人员。</p>
+      <div v-if="selectedContestStaffing.length" class="assignment-list">
+        <div v-for="assignment in selectedContestStaffing" :key="`${assignment.personnelId}:${assignment.role}:${assignment.examSiteId ?? 'global'}`" class="assignment-row">
+          <div><strong>{{ assignment.personnelName }} · {{ assignment.roleLabel }}</strong><small>{{ assignment.siteName }} · {{ assignment.units }} 服务单位</small></div>
+          <button v-if="selectedContest?.status === 'planned'" class="secondary" @click="removeStaffing(assignment)">移除排班</button>
+          <span v-else class="status locked">历史排班</span>
+        </div>
+      </div>
+      <p v-else class="empty">尚无人员排班。赛事创建时的统筹人员排班也会显示在此。</p>
     </article>
     <article class="panel">
       <div class="panel-heading"><div><span class="eyebrow">REGIONAL OPERATION LOG</span><h2>近期运营与合作记录</h2></div><span class="index">{{ networkOverview.operationHistory.length }} 条记录</span></div>
