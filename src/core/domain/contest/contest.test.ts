@@ -914,11 +914,12 @@ describe('contest lifecycle', () => {
       return { ...legacyInstance, definitionSnapshot: { ...legacyDefinition, experienceRules } };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { externalImpact, financialSettlementId, participation, resourceUsage, ...legacyReport } = report;
+      const { externalImpact, financialSettlementId, participation, resourceUsage, siteReadinessSnapshot, ...legacyReport } = report;
       void externalImpact;
       void financialSettlementId;
       void participation;
       void resourceUsage;
+      void siteReadinessSnapshot;
       const longTermImpacts = report.longTermImpacts.filter((impact) => impact.category === 'organizational-experience');
       if (report.riskAssessment === null) return { ...legacyReport, longTermImpacts };
       const { applicableExperienceUnits, experienceRiskMultiplier, ...riskAssessment } = report.riskAssessment;
@@ -1156,10 +1157,11 @@ describe('contest lifecycle', () => {
 
   it('migrates version ten reports without inventing historical contest settlements', () => {
     const executed = advance(prepareNoip(), 6);
-    const { financialSettlementId, participation, resourceUsage, ...legacyReport } = executed.contests.reports[0]!;
+    const { financialSettlementId, participation, resourceUsage, siteReadinessSnapshot, ...legacyReport } = executed.contests.reports[0]!;
     void financialSettlementId;
     void participation;
     void resourceUsage;
+    void siteReadinessSnapshot;
     const legacyInstances = executed.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
