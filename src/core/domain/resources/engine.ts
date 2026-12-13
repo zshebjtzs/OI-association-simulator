@@ -354,7 +354,7 @@ export const reserveResourceForContest = (
   if (
     state.resources.reservations.some((item) =>
       item.id === input.reservationId.trim() ||
-      (item.resourcePoolId === pool.id && item.contestInstanceId === contest.id),
+      (item.resourcePoolId === pool.id && item.contestInstanceId === contest.id && item.examSiteId === (input.examSiteId ?? null)),
     )
   ) {
     return err({ code: 'duplicate-reservation', message: 'A reservation ID or resource-pool/contest pair already exists.' });
