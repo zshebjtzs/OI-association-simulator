@@ -7,6 +7,7 @@ import { isValidRegionalNetworkState } from '../resources/regional-validation';
 import { createNewGame } from '../new-game';
 import type { GameState } from '../game-state';
 import type { ContestInstance } from './types';
+import { noipContestDefinition } from '../../../data/competitions/noip';
 
 const createState = (): GameState => {
   const result = createNewGame({
@@ -28,7 +29,7 @@ const addContest = (state: GameState, id: string, month = 11, status: 'planned' 
   const instance = {
     id,
     definitionId: 'noip',
-    definitionSnapshot: {} as never,
+    definitionSnapshot: { ...noipContestDefinition, demandRules: { expectedParticipants: 80, maxDeviation: 20 } },
     seasonId: '2027-2028',
     seasonStartYear: 2027,
     calendarEntryId: 'noip',
