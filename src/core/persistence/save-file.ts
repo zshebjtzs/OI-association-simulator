@@ -919,7 +919,7 @@ export const hasConsistentSiteReadinessSnapshots = (gameState: GameState): boole
     });
   });
 
-const isValidGameState = (value: unknown): value is GameState => {
+export const isValidGameState = (value: unknown): value is GameState => {
   if (
     !isPlainRecord(value) ||
     !hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events', 'tutorial', 'participants', 'nationalTeam']) ||
