@@ -6,12 +6,12 @@ import { executeContestCommand } from '../core/application/commands/contest-comm
 import { executeResourceCommand } from '../core/application/commands/resource-command';
 import { getContestSitePlan } from '../core/domain/resources/regional-engine';
 import { getResourcePoolCapacity } from '../core/domain/resources/capacity';
-import { getRegionalNetworkOverview } from '../core/application/queries/regional-query';
+import { getExamSiteHostingHistory, getRegionalNetworkOverview } from '../core/application/queries/regional-query';
 import type { ProvincialOrganization, RegionalContestStage } from '../core/domain/resources/regional-types';
 import type { ContestPersonnelRole } from '../core/domain/organization/types';
 
 const props = defineProps<{ game: GameState }>();
-const emit = defineEmits<{ commit: [state: GameState, message: string] }>();
+const emit = defineEmits<{ commit: [state: GameState, message: string]; 'open-report': [reportId: string] }>();
 
 const provinceId = ref('');
 const provinceName = ref('');
@@ -86,6 +86,12 @@ const availableSites = computed(() => {
 });
 watch(availableSites, (items) => { if (!items.some((item) => item.id === selectedSiteId.value)) selectedSiteId.value = items[0]?.id ?? ''; }, { immediate: true });
 const networkOverview = computed(() => getRegionalNetworkOverview(props.game));
+const siteHostingHistories = computed(() => new Map(
+  props.game.resources.regional.examSites.map((site) => [site.id, getExamSiteHostingHistory(props.game, site.id)] as const),
+));
+function getSiteHostingHistory(examSiteId: string) {
+  return siteHostingHistories.value.get(examSiteId);
+}
 const assignmentRows = computed(() => networkOverview.value.assignments);
 const physicalResourcePools = computed(() => props.game.resources.pools.filter((pool) => pool.kind === 'equipment' || pool.kind === 'venue'));
 const siteResourceRows = computed(() => networkOverview.value.siteResources);
@@ -310,7 +316,7 @@ function toggleSite(siteIdValue: string): void {
   <section class="regional-workspace">
     <header class="heading">
       <div><span class="eyebrow">PROVINCIAL ORGANIZATION / EXAM SITE NETWORK</span><h1>省级组织与考点网络</h1><p>建立省级组织、维护长期合作考点，并为具体赛事实例分配机位容量。</p></div>
-      <span class="schema">SAVE V32</span>
+      <span class="schema">SAVE V33</span>
     </header>
 
     <p v-if="feedback" :class="['feedback', { error }]">{{ feedback }}</p>
@@ -368,6 +374,35 @@ function toggleSite(siteIdValue: string): void {
                   <button class="secondary" @click="toggleSite(site.id)">{{ site.status === 'active' ? '停用考点' : '恢复考点' }}</button>
                 </div>
               </div>
+              <details class="site-history">
+                <summary>承办历史 · {{ getSiteHostingHistory(site.id)?.summary.reportCount ?? 0 }} 份报告</summary>
+                <template v-if="getSiteHostingHistory(site.id)?.entries.length">
+                  <div class="history-summary">
+                    <span>已承办 {{ getSiteHostingHistory(site.id)?.summary.hostedContestCount ?? 0 }} 场</span>
+                    <span>正常完成 {{ getSiteHostingHistory(site.id)?.summary.completedContestCount ?? 0 }} 场</span>
+                    <span>降级完成 {{ getSiteHostingHistory(site.id)?.summary.degradedContestCount ?? 0 }} 场</span>
+                    <span>未能举办 {{ getSiteHostingHistory(site.id)?.summary.notHeldContestCount ?? 0 }} 场</span>
+                    <span>筹备预计参赛 {{ getSiteHostingHistory(site.id)?.summary.plannedExpectedParticipants ?? 0 }} 人次</span>
+                  </div>
+                  <div class="history-coverage">
+                    <span>人员保障：{{ getSiteHostingHistory(site.id)?.summary.staffingCoverage.assignedUnits ?? 0 }} / {{ getSiteHostingHistory(site.id)?.summary.staffingCoverage.requiredUnits ?? 0 }} 单位，缺口 {{ getSiteHostingHistory(site.id)?.summary.staffingCoverage.shortfallUnits ?? 0 }}</span>
+                    <span>设备保障：{{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.reservedUnits ?? 0 }} / {{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.requiredUnits ?? 0 }} 预留，缺口 {{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.shortfallUnits ?? 0 }}</span>
+                    <span>场地保障：{{ getSiteHostingHistory(site.id)?.summary.venueCoverage.reservedUnits ?? 0 }} / {{ getSiteHostingHistory(site.id)?.summary.venueCoverage.requiredUnits ?? 0 }} 预留，缺口 {{ getSiteHostingHistory(site.id)?.summary.venueCoverage.shortfallUnits ?? 0 }}</span>
+                  </div>
+                  <div class="history-entry-list">
+                    <article v-for="entry in getSiteHostingHistory(site.id)?.entries.slice(0, 5) ?? []" :key="entry.reportId" class="history-entry">
+                      <div class="history-entry-heading">
+                        <div><strong>{{ entry.contestName }}</strong><small>{{ entry.scheduledAt.year }} 年 {{ entry.scheduledAt.month }} 月 · 预计 {{ entry.expectedParticipants }} 人</small></div>
+                        <span :class="['history-status', entry.status]">{{ entry.status === 'completed' ? '正常完成' : entry.status === 'degraded' ? '降级完成' : '未能举办' }}</span>
+                      </div>
+                      <p>筹备快照 · 人员 {{ entry.preparationSnapshot.staffingCoverage.assignedUnits }}/{{ entry.preparationSnapshot.staffingCoverage.requiredUnits }} · 设备预留 {{ entry.preparationSnapshot.equipmentCoverage.reservedUnits }}/{{ entry.preparationSnapshot.equipmentCoverage.requiredUnits }} · 场地预留 {{ entry.preparationSnapshot.venueCoverage.reservedUnits }}/{{ entry.preparationSnapshot.venueCoverage.requiredUnits }}</p>
+                      <button class="history-report-link" @click="emit('open-report', entry.reportId)">查看赛事报告 →</button>
+                    </article>
+                  </div>
+                  <p v-if="(getSiteHostingHistory(site.id)?.entries.length ?? 0) > 5" class="history-more">仅展示最近 5 份报告；汇总统计包含全部历史。</p>
+                </template>
+                <p v-else class="empty">暂无包含该考点准备快照的赛事报告。</p>
+              </details>
             </div>
           </div>
           <p v-else class="empty">尚未登记承办考点。</p>
@@ -491,5 +526,5 @@ function toggleSite(siteIdValue: string): void {
 .regional-workspace{display:grid;gap:22px}.heading{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:4px}.heading h1{margin:8px 0;font-size:28px}.heading p{margin:0;color:var(--muted,#8b96a8)}.eyebrow{font-size:10px;letter-spacing:.14em;color:var(--accent,#62c9d8);font-weight:700}.schema,.index{font-size:11px;color:var(--muted,#8b96a8);white-space:nowrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.panel{background:var(--panel,#111b2a);border:1px solid var(--line,#263449);border-radius:14px;padding:20px}.panel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.panel-heading h2{margin:6px 0 0;font-size:18px}.panel label{display:grid;gap:7px;margin:12px 0;font-size:12px;color:var(--muted,#aab5c4)}.panel input,.panel select{width:100%;box-sizing:border-box;background:var(--surface,#0b1422);color:var(--text,#edf2f8);border:1px solid var(--line,#2a3a50);border-radius:8px;padding:10px;font:inherit}.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.checks{display:flex;flex-wrap:wrap;gap:12px}.checks label{display:flex;align-items:center;gap:6px;margin:0}.checks input{width:auto}.primary,.secondary{border-radius:8px;padding:9px 13px;font:inherit;cursor:pointer}.primary{background:var(--accent,#62c9d8);color:#07131c;border:0;font-weight:700;margin-top:8px}.primary:disabled{opacity:.4;cursor:not-allowed}.secondary{background:transparent;border:1px solid var(--line,#34465e);color:var(--text,#edf2f8);white-space:nowrap}.province-list,.site-list,.assignment-list{display:grid;gap:12px}.province{border-top:1px solid var(--line,#263449);padding-top:14px}.province-edit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0 14px}.province-edit label{margin:0}.province-edit button{align-self:end}.province-head,.site-row,.assignment-row{display:flex;justify-content:space-between;align-items:center;gap:12px}.province-head strong,.site-row strong,.assignment-row strong{display:block}.province-head small,.site-row small,.assignment-row small{display:block;color:var(--muted,#8b96a8);font-size:11px;margin-top:4px}.site-list{padding:12px 0 0 16px}.site-row,.assignment-row{padding:12px 0;border-top:1px solid var(--line,#263449)}
 .site-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(260px,1.2fr);align-items:start}
 .site-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px}
-.site-controls label{margin:4px 0}.flex-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:end}.flex-actions button{font-size:11px;padding:7px 9px}.status{font-size:11px;color:#72d5ad}.status.inactive,.status.suspended{color:#e2a66b}.status.locked{color:var(--muted,#8b96a8)}.empty{color:var(--muted,#8b96a8);font-size:12px}.allocation-form{display:grid;gap:10px}.plan-status{display:grid;gap:5px;padding:12px;border-radius:8px;background:var(--surface,#0b1422);font-size:12px}.plan-status span{color:var(--muted,#aab5c4)}.feedback{padding:10px 12px;border-radius:8px;background:#15382f;color:#8be0ba;font-size:12px}.feedback.error{background:#3b2225;color:#ffb4b4}.footnote{color:var(--muted,#8b96a8);font-size:11px;line-height:1.7}@media(max-width:850px){.grid{grid-template-columns:1fr}.heading{display:block}.two{grid-template-columns:1fr}.site-row{grid-template-columns:1fr}.site-controls{grid-template-columns:1fr 1fr}}
+.site-controls label{margin:4px 0}.site-history{grid-column:1/-1;border-top:1px solid var(--line,#263449);padding-top:10px;color:var(--text,#edf2f8)}.site-history summary{cursor:pointer;font-size:12px;font-weight:700;color:var(--accent,#62c9d8)}.history-summary,.history-coverage{display:flex;flex-wrap:wrap;gap:8px 16px;padding:10px 0;color:var(--muted,#aab5c4);font-size:11px}.history-entry-list{display:grid;gap:8px}.history-entry{padding:10px 12px;border:1px solid var(--line,#263449);border-radius:8px;background:var(--surface,#0b1422)}.history-entry-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}.history-entry strong{display:block;font-size:12px}.history-entry small{display:block;margin-top:4px;color:var(--muted,#8b96a8);font-size:10px}.history-entry p,.history-more{margin:8px 0;color:var(--muted,#aab5c4);font-size:10px;line-height:1.6}.history-status{font-size:10px;white-space:nowrap}.history-status.completed{color:#72d5ad}.history-status.degraded{color:#e2b36b}.history-status.not-held{color:#e58d8d}.history-report-link{padding:0;border:0;background:none;color:var(--accent,#62c9d8);font:inherit;font-size:11px;cursor:pointer}.flex-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:end}.flex-actions button{font-size:11px;padding:7px 9px}.status{font-size:11px;color:#72d5ad}.status.inactive,.status.suspended{color:#e2a66b}.status.locked{color:var(--muted,#8b96a8)}.empty{color:var(--muted,#8b96a8);font-size:12px}.allocation-form{display:grid;gap:10px}.plan-status{display:grid;gap:5px;padding:12px;border-radius:8px;background:var(--surface,#0b1422);font-size:12px}.plan-status span{color:var(--muted,#aab5c4)}.feedback{padding:10px 12px;border-radius:8px;background:#15382f;color:#8be0ba;font-size:12px}.feedback.error{background:#3b2225;color:#ffb4b4}.footnote{color:var(--muted,#8b96a8);font-size:11px;line-height:1.7}@media(max-width:850px){.grid{grid-template-columns:1fr}.heading{display:block}.two{grid-template-columns:1fr}.site-row{grid-template-columns:1fr}.site-controls{grid-template-columns:1fr 1fr}}
 </style>
