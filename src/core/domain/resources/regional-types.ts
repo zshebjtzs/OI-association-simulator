@@ -75,6 +75,7 @@ export interface ContestSiteAssignment {
   readonly supportedStage: RegionalContestStage;
   readonly expectedParticipants: number;
   readonly allocatedCapacity: number;
+  readonly requiredStaffingUnits: number;
   readonly siteCapacitySnapshot: number;
   readonly networkReliabilitySnapshot: number;
   readonly equipmentReliabilitySnapshot: number;

@@ -32,9 +32,11 @@ export const executeContestCommand = (
     return err({ code: 'invalid-command', message: 'Contest command must be an object with a type.' });
   }
   if (input.type === 'contest.assign-personnel') {
-    if (!hasExactKeys(input, ['type', 'contestInstanceId', 'personnelId', 'role', 'units', 'occurredAt']) ||
+    if (!(hasExactKeys(input, ['type', 'contestInstanceId', 'personnelId', 'role', 'units', 'occurredAt']) ||
+          hasExactKeys(input, ['type', 'contestInstanceId', 'personnelId', 'role', 'units', 'examSiteId', 'occurredAt'])) ||
         typeof input.contestInstanceId !== 'string' || typeof input.personnelId !== 'string' ||
-        typeof input.role !== 'string' || typeof input.units !== 'number' || typeof input.occurredAt !== 'string') {
+        typeof input.role !== 'string' || typeof input.units !== 'number' || typeof input.occurredAt !== 'string' ||
+        (Object.hasOwn(input, 'examSiteId') && input.examSiteId !== null && typeof input.examSiteId !== 'string')) {
       return err({ code: 'invalid-command', message: 'contest.assign-personnel requires contestInstanceId, personnelId, role, units, and occurredAt.' });
     }
     return assignPersonnelToContest(state, {
@@ -42,18 +44,22 @@ export const executeContestCommand = (
       personnelId: input.personnelId,
       role: input.role as ContestPersonnelRole,
       units: input.units,
+      examSiteId: input.examSiteId as string | null | undefined,
     }, input.occurredAt);
   }
   if (input.type === 'contest.remove-personnel-assignment') {
-    if (!hasExactKeys(input, ['type', 'contestInstanceId', 'personnelId', 'role', 'occurredAt']) ||
+    if (!(hasExactKeys(input, ['type', 'contestInstanceId', 'personnelId', 'role', 'occurredAt']) ||
+          hasExactKeys(input, ['type', 'contestInstanceId', 'personnelId', 'role', 'examSiteId', 'occurredAt'])) ||
         typeof input.contestInstanceId !== 'string' || typeof input.personnelId !== 'string' ||
-        typeof input.role !== 'string' || typeof input.occurredAt !== 'string') {
+        typeof input.role !== 'string' || typeof input.occurredAt !== 'string' ||
+        (Object.hasOwn(input, 'examSiteId') && input.examSiteId !== null && typeof input.examSiteId !== 'string')) {
       return err({ code: 'invalid-command', message: 'contest.remove-personnel-assignment requires contestInstanceId, personnelId, role, and occurredAt.' });
     }
     return removePersonnelAssignmentFromContest(state, {
       contestInstanceId: input.contestInstanceId,
       personnelId: input.personnelId,
       role: input.role as ContestPersonnelRole,
+      examSiteId: input.examSiteId as string | null | undefined,
     }, input.occurredAt);
   }
   if (input.type !== 'contest.create-instance' ||

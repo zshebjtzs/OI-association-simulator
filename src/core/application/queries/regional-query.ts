@@ -21,7 +21,10 @@ export const getRegionalNetworkOverview = (state: GameState) => ({
         successfulContests: contestIds.filter((id) => state.contests.instances.find((item) => item.id === id)?.status === 'completed').length,
         degradedContests: contestIds.filter((id) => state.contests.instances.find((item) => item.id === id)?.status === 'degraded').length,
         multiSiteCoordination: contestIds.filter((id) => assignments.filter((item) => item.contestInstanceId === id).length > 1).length,
-        staffedContests: contestIds.filter((id) => (state.contests.instances.find((item) => item.id === id)?.staffingAssignments.length ?? 0) > 0).length,
+        staffedContests: contestIds.filter((id) => {
+          const siteIds = new Set(assignments.filter((item) => item.contestInstanceId === id).map((item) => item.examSiteId));
+          return state.contests.instances.find((item) => item.id === id)?.staffingAssignments.some((staffing) => staffing.examSiteId !== null && siteIds.has(staffing.examSiteId)) ?? false;
+        }).length,
       },
     };
   }),
@@ -34,8 +37,13 @@ export const getRegionalNetworkOverview = (state: GameState) => ({
     plan: getContestSitePlan(state, contest.id),
   })),
   operationHistory: [...state.resources.regional.operationHistory].sort((a, b) => b.occurredAt.localeCompare(a.occurredAt)).slice(0, 30),
-  assignments: state.resources.regional.contestAssignments.map((assignment) => ({
-    ...assignment,
-    contestName: state.contests.instances.find((contest) => contest.id === assignment.contestInstanceId)?.definitionSnapshot.name ?? assignment.contestInstanceId,
-  })),
+  assignments: state.resources.regional.contestAssignments.map((assignment) => {
+    const contest = state.contests.instances.find((item) => item.id === assignment.contestInstanceId);
+    const assignedUnits = contest?.staffingAssignments.filter((staffing) => staffing.examSiteId === assignment.examSiteId).reduce((sum, staffing) => sum + staffing.units, 0) ?? 0;
+    return {
+      ...assignment,
+      contestName: contest?.definitionSnapshot.name ?? assignment.contestInstanceId,
+      staffing: { requiredUnits: assignment.requiredStaffingUnits, assignedUnits, shortfall: Math.max(0, assignment.requiredStaffingUnits - assignedUnits) },
+    };
+  }),
 });

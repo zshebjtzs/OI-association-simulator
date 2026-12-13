@@ -530,6 +530,7 @@ const currentContestStaffing = computed(() => {
     ...assignment,
     personnelName: state.organization.personnel.find((person) => person.id === assignment.personnelId)?.name ?? '未知成员',
     roleLabel: roleOptions.find((role) => role.value === assignment.role)?.label ?? assignment.role,
+    siteName: assignment.examSiteId === null ? '赛事统筹' : state.resources.regional.examSites.find((site) => site.id === assignment.examSiteId)?.hostSchoolName ?? assignment.examSiteId,
   }));
 });
 const reportHistory = computed(() => game.value ? getContestBusinessFeedbackHistory(game.value) : []);
@@ -1958,7 +1959,7 @@ onMounted(async () => {
               <div class="resource-checks">
                 <div v-for="requirement in currentContestResourceCoverage" :key="requirement.kind"><span>{{ resourceLabel[requirement.kind] }}</span><strong>{{ requirement.reservedUnits }} / {{ requirement.units }}</strong><small>已预留 / 需求</small></div>
               </div>
-              <div class="staffing-list"><div v-for="assignment in currentContestStaffing" :key="`${assignment.personnelId}-${assignment.role}`"><strong>{{ assignment.personnelName }}</strong><span>{{ assignment.roleLabel }}</span><small>{{ assignment.units }} 服务单位</small></div></div>
+              <div class="staffing-list"><div v-for="assignment in currentContestStaffing" :key="`${assignment.personnelId}-${assignment.role}-${assignment.examSiteId ?? 'global'}`"><strong>{{ assignment.personnelName }}</strong><span>{{ assignment.roleLabel }} · {{ assignment.siteName }}</span><small>{{ assignment.units }} 服务单位</small></div></div>
               <div v-if="currentReport" class="success-line"><span>✓</span> 赛事报告已生成：{{ currentReport.performance.status }}。<button class="inline-link" @click="openReport(currentReport.id)">查看赛后报告 →</button></div>
               <div v-else class="waiting-line">等待命题就绪并推进至 {{ formatMonth(currentContest.scheduledAt) }} 执行。</div>
             </article>
@@ -2088,7 +2089,7 @@ onMounted(async () => {
             <div v-else class="panel empty-panel"><div class="empty-icon">⌁</div><h2>尚无赛事历史</h2><p>完成第一场赛事后，赛后报告和经营反馈会自动归档到这里。</p><button class="inline-link" @click="navigateToSection('contests')">前往赛事管理 →</button></div>
           </section>
 
-          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V28</span></footer>
+          <footer class="main-footer"><span>OI ASSOCIATION SIMULATOR · OFFLINE FIRST</span><span>CORE SAVE SCHEMA V31</span></footer>
         </section>
       </div>
       <HelpCenter v-if="showHelpCenter" @close="showHelpCenter = false" @navigate="navigateToSection" />
