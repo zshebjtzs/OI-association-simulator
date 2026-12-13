@@ -13,6 +13,7 @@ import { createProblemSettingProject, startProblemSettingProject, verifyProblemS
 import type { ProblemSettingRules } from '../../domain/competition/problem-setting/types';
 import { noipContestDefinition } from '../../../data/competitions/noip';
 import { getContestBusinessFeedback, getContestBusinessFeedbackHistory } from './contest-query';
+import { getExamSiteHostingHistory } from './regional-query';
 
 const rules: ProblemSettingRules = {
   quality: {
@@ -248,5 +249,91 @@ describe('contest business feedback query', () => {
     expect(getContestBusinessFeedbackHistory(executed, 'noip').map((item) => item.reportId)).toEqual([report.id]);
     expect(getContestBusinessFeedbackHistory(executed, 'unknown')).toEqual([]);
     expect(getContestBusinessFeedback(executed, 'missing-report')).toBeNull();
+  });
+
+  it('classifies site hosting history and aggregates preparation facts without treating not-held as hosted', () => {
+    const completedState = executePreparedContest(prepareContest(true));
+    const completedReport = completedState.contests.reports[0];
+    const notHeldState = executePreparedContest(prepareContest(false));
+    const notHeldReport = notHeldState.contests.reports[0];
+    expect(completedReport).toBeDefined();
+    expect(notHeldReport).toBeDefined();
+    if (!completedReport || !notHeldReport) return;
+
+    const degradedReport = {
+      ...completedReport,
+      id: 'feedback-degraded-report',
+      generatedAt: '2026-12-08T00:10:00.000Z',
+      performance: { ...completedReport.performance, status: 'degraded' as const },
+    };
+    const historicalNotHeldReport = {
+      ...notHeldReport,
+      id: 'feedback-not-held-report',
+      generatedAt: '2026-12-09T00:10:00.000Z',
+    };
+    const historyState: GameState = {
+      ...completedState,
+      contests: {
+        ...completedState.contests,
+        reports: [completedReport, degradedReport, historicalNotHeldReport],
+      },
+    };
+
+    const history = getExamSiteHostingHistory(historyState, 'feedback-site');
+    expect(history.siteIdentity).toMatchObject({
+      provinceId: 'feedback-province',
+      cityId: 'feedback-city',
+      hostSchoolName: '反馈测试考点',
+    });
+    expect(history.entries.map((entry) => entry.status)).toEqual(['not-held', 'degraded', 'completed']);
+    expect(history.entries.every((entry) => entry.reportId.length > 0)).toBe(true);
+    expect(history.entries.find((entry) => entry.status === 'not-held')).toMatchObject({
+      hosted: false,
+      expectedParticipants: 1000,
+    });
+    expect(history.summary).toMatchObject({
+      reportCount: 3,
+      hostedContestCount: 2,
+      completedContestCount: 1,
+      degradedContestCount: 1,
+      notHeldContestCount: 1,
+      anomalyContestCount: 2,
+      plannedExpectedParticipants: 3000,
+      hostedExpectedParticipants: 2000,
+    });
+    expect(history.summary.staffingCoverage.requiredUnits).toBeGreaterThanOrEqual(0);
+    expect(history.summary.equipmentCoverage.requiredUnits).toBeGreaterThanOrEqual(0);
+    expect(history.summary.venueCoverage.requiredUnits).toBeGreaterThanOrEqual(0);
+    expect(getExamSiteHostingHistory(historyState, 'unknown-site')).toMatchObject({
+      entries: [],
+      siteIdentity: null,
+      summary: { reportCount: 0, hostedContestCount: 0, anomalyContestCount: 0 },
+    });
+  });
+
+  it('keeps site history unchanged when current site operations and partnerships change', () => {
+    const executed = executePreparedContest(prepareContest(true));
+    const before = getExamSiteHostingHistory(executed, 'feedback-site');
+    const changed: GameState = {
+      ...executed,
+      resources: {
+        ...executed.resources,
+        regional: {
+          ...executed.resources.regional,
+          siteOperations: executed.resources.regional.siteOperations.map((operation) => ({
+            ...operation,
+            condition: 'restricted',
+            availableCapacity: 0,
+            updatedAt: '2026-12-08T00:11:00.000Z',
+          })),
+          partnerships: executed.resources.regional.partnerships.map((partnership) => ({
+            ...partnership,
+            status: 'paused',
+            updatedAt: '2026-12-08T00:11:00.000Z',
+          })),
+        },
+      },
+    };
+    expect(getExamSiteHostingHistory(changed, 'feedback-site')).toEqual(before);
   });
 });

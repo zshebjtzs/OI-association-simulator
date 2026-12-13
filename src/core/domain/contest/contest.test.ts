@@ -1619,4 +1619,49 @@ describe('contest lifecycle', () => {
   });
 
 
+  it('migrates v32 reports to empty site snapshots without reconstructing historical preparation data', () => {
+    const executed = advance(prepareNoip(), 6);
+    const originalReport = executed.contests.reports[0];
+    expect(originalReport?.siteReadinessSnapshot).toHaveLength(1);
+    const save = createSaveFile(executed, '2027-11-15T00:00:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+
+    const legacy = JSON.parse(serialized.value) as {
+      schemaVersion: number;
+      gameState: { contests: { reports: Record<string, unknown>[] } };
+    };
+    legacy.schemaVersion = 32;
+    legacy.gameState.contests.reports.forEach((report) => {
+      delete report.siteReadinessSnapshot;
+    });
+
+    const migrated = deserializeSaveFile(JSON.stringify(legacy));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(33);
+    expect(migrated.value.gameState.resources.regional.contestAssignments).toHaveLength(1);
+    expect(migrated.value.gameState.contests.reports[0]?.siteReadinessSnapshot).toEqual([]);
+  });
+
+  it('round-trips v33 per-site readiness snapshots without changing their frozen facts', () => {
+    const executed = advance(prepareNoip(), 6);
+    const expected = executed.contests.reports[0]?.siteReadinessSnapshot;
+    expect(expected).toHaveLength(1);
+    const save = createSaveFile(executed, '2027-11-15T00:00:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    const restored = deserializeSaveFile(serialized.value);
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) return;
+    expect(restored.value.schemaVersion).toBe(33);
+    expect(restored.value.gameState.contests.reports[0]?.siteReadinessSnapshot).toEqual(expected);
+  });
+
 });
