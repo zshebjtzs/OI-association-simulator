@@ -741,4 +741,42 @@ describe('versioned save file', () => {
     expect(migrated.value.gameState.resources.regional.contestAssignments).toEqual([]);
   });
 
+  it('migrates v31 saves with empty site resource mappings and no inferred historical reservations', () => {
+    const state = createState();
+    const { siteAllocations: _siteAllocations, siteAllocationHistory: _history, ...resources } = state.resources;
+    void _siteAllocations;
+    void _history;
+    const legacyResources = {
+      ...resources,
+      reservations: resources.reservations.map(({ examSiteId: _examSiteId, ...reservation }) => {
+        void _examSiteId;
+        return reservation;
+      }),
+      maintenanceAssessments: resources.maintenanceAssessments.map(({ siteBreakdown: _siteBreakdown, ...assessment }) => {
+        void _siteBreakdown;
+        return assessment;
+      }),
+      regional: {
+        ...resources.regional,
+        contestAssignments: resources.regional.contestAssignments.map(({ requiredEquipmentUnits: _equipment, requiredVenueUnits: _venue, ...assignment }) => {
+          void _equipment;
+          void _venue;
+          return assignment;
+        }),
+      },
+    };
+    const migrated = deserializeSaveFile(JSON.stringify({
+      schemaVersion: 31,
+      savedAt: '2026-12-13T02:00:00.000Z',
+      gameState: { ...state, resources: legacyResources },
+    }));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(32);
+    expect(migrated.value.gameState.resources.siteAllocations).toEqual([]);
+    expect(migrated.value.gameState.resources.siteAllocationHistory).toEqual([]);
+    expect(migrated.value.gameState.resources.reservations.every((item) => item.examSiteId === null)).toBe(true);
+    expect(migrated.value.gameState.resources.maintenanceAssessments.every((item) => item.siteBreakdown.length === 0)).toBe(true);
+  });
+
 });
