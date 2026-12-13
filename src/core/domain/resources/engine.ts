@@ -181,7 +181,7 @@ export const setResourcePoolSiteAllocation = (
   }
   const previousUnits = existing?.units ?? 0;
   const siteAllocationHistory = previousUnits === input.units ? state.resources.siteAllocationHistory : [...state.resources.siteAllocationHistory, {
-    id: `site-allocation:${pool.id}:${site.id}:${occurredAt}`,
+    id: `site-allocation:${pool.id}:${site.id}:${occurredAt}:${state.resources.siteAllocationHistory.length + 1}`,
     resourcePoolId: pool.id, examSiteId: site.id, previousUnits, nextUnits: input.units, occurredAt,
   }];
   return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, siteAllocations: allocations, siteAllocationHistory } });

@@ -122,7 +122,7 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
     const site = regional.examSites.find((item) => item.id === change.examSiteId);
     if (!pool || pool.kind === 'personnel' || !site || Date.parse(change.occurredAt) < Date.parse(pool.createdAt) ||
         Date.parse(change.occurredAt) < Date.parse(site.createdAt) ||
-        change.id !== `site-allocation:${pool.id}:${site.id}:${change.occurredAt}`) return false;
+        !change.id.startsWith(`site-allocation:${pool.id}:${site.id}:`)) return false;
   }
   for (const allocation of siteAllocations) {
     const pool = pools.find((item) => item.id === allocation.resourcePoolId);
