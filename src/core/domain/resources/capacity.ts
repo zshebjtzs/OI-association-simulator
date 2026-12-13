@@ -33,6 +33,37 @@ export const getResourcePoolOperationalCapacity = (
   return Math.max(committedUnits, Math.ceil(configuredCapacity * getResourcePoolMaintenanceFactor(resources, resourcePoolId, time)));
 };
 
+
+export const getResourcePoolSiteAllocationUnits = (resources: ResourcesState, resourcePoolId: string, examSiteId: string): number =>
+  resources.siteAllocations.find((item) => item.resourcePoolId === resourcePoolId && item.examSiteId === examSiteId)?.units ?? 0;
+
+export const getResourcePoolSiteOperationalCapacity = (
+  resources: ResourcesState,
+  resourcePoolId: string,
+  examSiteId: string,
+  time: GameTime,
+  committedUnits = 0,
+): number => {
+  const allocation = getResourcePoolSiteAllocationUnits(resources, resourcePoolId, examSiteId);
+  const factor = getResourcePoolMaintenanceFactor(resources, resourcePoolId, time);
+  return Math.max(committedUnits, Math.floor(allocation * factor));
+};
+
+export const getResourcePoolUnallocatedOperationalCapacity = (
+  resources: ResourcesState,
+  resourcePoolId: string,
+  time: GameTime,
+  committedUnits = 0,
+): number => {
+  const configured = getResourcePoolCapacity(resources, resourcePoolId, time);
+  if (configured === null) return 0;
+  const allocated = resources.siteAllocations
+    .filter((item) => item.resourcePoolId === resourcePoolId)
+    .reduce((sum, item) => sum + item.units, 0);
+  const factor = getResourcePoolMaintenanceFactor(resources, resourcePoolId, time);
+  return Math.max(committedUnits, Math.floor(Math.max(0, configured - allocated) * factor));
+};
+
 export const getConfiguredResourceKindCapacity = (resources: ResourcesState, kind: ResourceKind, time: GameTime): number =>
   resources.pools.filter((pool) => pool.kind === kind)
     .reduce((total, pool) => total + (getResourcePoolCapacity(resources, pool.id, time) ?? 0), 0);
