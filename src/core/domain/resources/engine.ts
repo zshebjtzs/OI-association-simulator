@@ -152,11 +152,11 @@ export const setResourcePoolSiteAllocation = (
 
   const relevantMonths = new Map<string, GameTime>();
   relevantMonths.set('base', state.time);
-  for (const override of state.resources.capacityOverrides.filter((item) => item.resourcePoolId === pool.id)) {
+  for (const override of state.resources.capacityOverrides.filter((item) => item.resourcePoolId === pool.id && item.year * 12 + item.month >= state.time.year * 12 + state.time.month)) {
     relevantMonths.set(`${override.year}-${override.month}`, { year: override.year, month: override.month });
   }
   for (const contest of state.contests.instances) {
-    if (state.resources.reservations.some((item) => item.resourcePoolId === pool.id && item.contestInstanceId === contest.id && item.status !== 'released')) {
+    if (contest.status === 'planned' && state.resources.reservations.some((item) => item.resourcePoolId === pool.id && item.contestInstanceId === contest.id && item.status === 'reserved')) {
       relevantMonths.set(`${contest.scheduledAt.year}-${contest.scheduledAt.month}`, contest.scheduledAt);
     }
   }
@@ -165,16 +165,16 @@ export const setResourcePoolSiteAllocation = (
     const allocated = allocations.filter((item) => item.resourcePoolId === pool.id).reduce((sum, item) => sum + item.units, 0);
     if (capacity === null || allocated > capacity) return err({ code: 'insufficient-capacity', message: 'Site allocations exceed the resource pool capacity for at least one configured month.' });
     const globalUsed = state.resources.reservations.filter((item) => {
-      if (item.resourcePoolId !== pool.id || item.examSiteId !== null || item.status === 'released') return false;
+      if (item.resourcePoolId !== pool.id || item.examSiteId !== null || item.status !== 'reserved') return false;
       const contest = state.contests.instances.find((candidate) => candidate.id === item.contestInstanceId);
-      return contest?.scheduledAt.year === time.year && contest.scheduledAt.month === time.month;
+      return contest?.status === 'planned' && contest.scheduledAt.year === time.year && contest.scheduledAt.month === time.month;
     }).reduce((sum, item) => sum + item.units, 0);
     if (globalUsed > capacity - allocated) return err({ code: 'insufficient-capacity', message: 'The new site allocation would consume capacity already committed by global contest reservations.' });
     for (const allocation of allocations.filter((item) => item.resourcePoolId === pool.id)) {
       const used = state.resources.reservations.filter((item) => {
-        if (item.resourcePoolId !== pool.id || item.examSiteId !== allocation.examSiteId || item.status === 'released') return false;
+        if (item.resourcePoolId !== pool.id || item.examSiteId !== allocation.examSiteId || item.status !== 'reserved') return false;
         const contest = state.contests.instances.find((candidate) => candidate.id === item.contestInstanceId);
-        return contest?.scheduledAt.year === time.year && contest.scheduledAt.month === time.month;
+        return contest?.status === 'planned' && contest.scheduledAt.year === time.year && contest.scheduledAt.month === time.month;
       }).reduce((sum, item) => sum + item.units, 0);
       if (used > allocation.units) return err({ code: 'insufficient-capacity', message: 'A site allocation cannot be reduced below its existing monthly reservations.' });
     }
