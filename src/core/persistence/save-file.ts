@@ -885,39 +885,6 @@ const hasConsistentParticipantRegistrations = (gameState: GameState): boolean =>
 
 
 
-export const hasConsistentSiteReadinessSnapshots = (gameState: GameState): boolean =>
-  gameState.contests.reports.every((report) => {
-    const snapshots = report.siteReadinessSnapshot;
-    if (snapshots.length === 0) return true;
-    const assignments = gameState.resources.regional.contestAssignments.filter(
-      (item) => item.contestInstanceId === report.contestInstanceId,
-    );
-    if (snapshots.length !== assignments.length) return false;
-    return snapshots.every((snapshot) => {
-      const assignment = assignments.find((item) => item.id === snapshot.assignmentId);
-      return assignment !== undefined &&
-        snapshot.examSiteId === assignment.examSiteId &&
-        snapshot.provinceId === assignment.provinceId &&
-        snapshot.provinceName === assignment.provinceName &&
-        snapshot.cityId === assignment.cityId &&
-        snapshot.cityName === assignment.cityName &&
-        snapshot.hostSchoolName === assignment.hostSchoolName &&
-        snapshot.role === assignment.role &&
-        snapshot.supportedStage === assignment.supportedStage &&
-        snapshot.expectedParticipants === assignment.expectedParticipants &&
-        snapshot.allocatedCapacity === assignment.allocatedCapacity &&
-        snapshot.siteCapacitySnapshot === assignment.siteCapacitySnapshot &&
-        snapshot.siteAvailableCapacitySnapshot === assignment.siteAvailableCapacitySnapshot &&
-        snapshot.siteOperationalConditionSnapshot === assignment.siteOperationalConditionSnapshot &&
-        snapshot.staffingReadinessSnapshot === assignment.staffingReadinessSnapshot &&
-        snapshot.partnershipStatusSnapshot === assignment.partnershipStatusSnapshot &&
-        snapshot.networkReliabilitySnapshot === assignment.networkReliabilitySnapshot &&
-        snapshot.equipmentReliabilitySnapshot === assignment.equipmentReliabilitySnapshot &&
-        snapshot.staffingCoverage.requiredUnits === assignment.requiredStaffingUnits &&
-        snapshot.equipmentCoverage.requiredUnits === assignment.requiredEquipmentUnits &&
-        snapshot.venueCoverage.requiredUnits === assignment.requiredVenueUnits;
-    });
-  });
 
 export const isValidGameState = (value: unknown): value is GameState => {
   if (
@@ -978,8 +945,7 @@ export const isValidGameState = (value: unknown): value is GameState => {
     hasConsistentOrganizationExperience(gameState) &&
     hasConsistentExternalInfluence(gameState) &&
     hasConsistentFinance(gameState) &&
-    hasConsistentPersonnelStaffing(gameState) &&
-    hasConsistentSiteReadinessSnapshots(gameState);
+    hasConsistentPersonnelStaffing(gameState);
 };
 
 const isValidSaveEnvelope = (value: unknown, version: number): value is Record<string, unknown> =>
