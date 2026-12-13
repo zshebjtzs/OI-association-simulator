@@ -5,6 +5,7 @@ import { executeRegionalCommand } from '../core/application/commands/regional-co
 import { executeContestCommand } from '../core/application/commands/contest-command';
 import { executeResourceCommand } from '../core/application/commands/resource-command';
 import { getContestSitePlan } from '../core/domain/resources/regional-engine';
+import { getResourcePoolCapacity } from '../core/domain/resources/capacity';
 import { getRegionalNetworkOverview } from '../core/application/queries/regional-query';
 import type { ProvincialOrganization, RegionalContestStage } from '../core/domain/resources/regional-types';
 import type { ContestPersonnelRole } from '../core/domain/organization/types';
@@ -89,10 +90,11 @@ const assignmentRows = computed(() => networkOverview.value.assignments);
 const physicalResourcePools = computed(() => props.game.resources.pools.filter((pool) => pool.kind === 'equipment' || pool.kind === 'venue'));
 const siteResourceRows = computed(() => networkOverview.value.siteResources);
 const resourcePoolSummaries = computed(() => physicalResourcePools.value.map((pool) => {
+  const currentCapacity = getResourcePoolCapacity(props.game.resources, pool.id, props.game.time) ?? 0;
   const allocatedUnits = props.game.resources.siteAllocations.filter((item) => item.resourcePoolId === pool.id).reduce((sum, item) => sum + item.units, 0);
   const globalReservedUnits = props.game.resources.reservations.filter((item) => item.resourcePoolId === pool.id && item.examSiteId === null && item.status !== 'released' && props.game.contests.instances.find((contest) => contest.id === item.contestInstanceId)?.scheduledAt.year === props.game.time.year && props.game.contests.instances.find((contest) => contest.id === item.contestInstanceId)?.scheduledAt.month === props.game.time.month).reduce((sum, item) => sum + item.units, 0);
   const siteReservedUnits = props.game.resources.reservations.filter((item) => item.resourcePoolId === pool.id && item.examSiteId !== null && item.status !== 'released' && props.game.contests.instances.find((contest) => contest.id === item.contestInstanceId)?.scheduledAt.year === props.game.time.year && props.game.contests.instances.find((contest) => contest.id === item.contestInstanceId)?.scheduledAt.month === props.game.time.month).reduce((sum, item) => sum + item.units, 0);
-  return { ...pool, allocatedUnits, publicUnits: Math.max(0, pool.capacityUnits - allocatedUnits), globalReservedUnits, siteReservedUnits };
+  return { ...pool, currentCapacity, allocatedUnits, publicUnits: Math.max(0, currentCapacity - allocatedUnits), globalReservedUnits, siteReservedUnits };
 }));
 const currentMaintenance = computed(() => networkOverview.value.currentMaintenance);
 watch(physicalResourcePools, (items) => { if (!items.some((item) => item.id === selectedResourcePoolId.value)) selectedResourcePoolId.value = items[0]?.id ?? ''; if (!items.some((item) => item.id === selectedReservationPoolId.value)) selectedReservationPoolId.value = items[0]?.id ?? ''; }, { immediate: true });
@@ -388,7 +390,7 @@ function toggleSite(siteIdValue: string): void {
       <p v-else class="empty">需要先建立考点和设备/场地资源池，才能建立映射。人员池不参与该映射。</p>
       <div v-if="resourcePoolSummaries.length" class="assignment-list">
         <div v-for="pool in resourcePoolSummaries" :key="pool.id" class="assignment-row">
-          <div><strong>{{ pool.name }} · {{ pool.kind === 'equipment' ? '设备池' : '场地池' }}</strong><small>总容量 {{ pool.capacityUnits }} · 考点已分配 {{ pool.allocatedUnits }} · 公共剩余 {{ pool.publicUnits }}</small><small>本月站点预留 {{ pool.siteReservedUnits }} · 公共预留 {{ pool.globalReservedUnits }} · 维护单价 {{ pool.monthlyMaintenanceCostPerUnit }} / 单位</small></div>
+          <div><strong>{{ pool.name }} · {{ pool.kind === 'equipment' ? '设备池' : '场地池' }}</strong><small>本月配置容量 {{ pool.currentCapacity }} · 考点已分配 {{ pool.allocatedUnits }} · 公共剩余 {{ pool.publicUnits }}</small><small>本月站点预留 {{ pool.siteReservedUnits }} · 公共预留 {{ pool.globalReservedUnits }} · 维护单价 {{ pool.monthlyMaintenanceCostPerUnit }} / 单位</small></div>
         </div>
       </div>
       <div v-if="siteResourceRows.length" class="assignment-list">
