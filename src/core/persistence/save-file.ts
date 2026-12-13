@@ -1263,7 +1263,7 @@ const isValidGameStateV27 = (value: unknown): boolean => {
     },
     nationalTeam: createInitialNationalTeamState(),
   };
-  return isValidGameState(upgradeV29GameState(legacyState));
+  return isValidGameState(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(legacyState))));
 };
 
 const isValidSaveFileV27 = (value: unknown): boolean =>
