@@ -50,7 +50,7 @@ const isResourceMaintenanceSiteCost = (value: unknown): value is ResourceMainten
   isNonEmptyString(value.resourcePoolId) && isNonEmptyString(value.examSiteId) &&
   typeof value.capacityUnits === 'number' && Number.isSafeInteger(value.capacityUnits) && value.capacityUnits >= 0 &&
   typeof value.costPerUnit === 'number' && Number.isSafeInteger(value.costPerUnit) && value.costPerUnit >= 0 &&
-  typeof value.amount === 'number' && Number.isSafeInteger(value.amount) && value.amount === value.capacityUnits * value.costPerUnit;
+  typeof value.amount === 'number' && Number.isSafeInteger(value.amount) && Number.isSafeInteger(value.capacityUnits * value.costPerUnit) && value.amount === value.capacityUnits * value.costPerUnit;
 
 const isResourcePoolSiteAllocation = (value: unknown): value is ResourcePoolSiteAllocation =>
   isRecord(value) && hasExactKeys(value, ['resourcePoolId', 'examSiteId', 'units', 'createdAt', 'updatedAt']) &&
@@ -98,6 +98,7 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
   const siteAllocations = value.siteAllocations as readonly ResourcePoolSiteAllocation[];
   const overrides = value.capacityOverrides as readonly ResourceCapacityOverride[];
   const assessments = value.maintenanceAssessments as readonly ResourceMaintenanceAssessment[];
+  const regional = (value as unknown as ResourcesState).regional;
   if (new Set(pools.map((pool) => pool.id)).size !== pools.length ||
       new Set(reservations.map((item) => item.id)).size !== reservations.length ||
       new Set(reservations.map((item) => `${item.resourcePoolId}:${item.contestInstanceId}:${item.examSiteId ?? 'global'}`)).size !== reservations.length ||
@@ -108,7 +109,7 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
 
   for (const allocation of siteAllocations) {
     const pool = pools.find((item) => item.id === allocation.resourcePoolId);
-    const site = (value.regional as ResourcesState['regional']).examSites.find((item) => item.id === allocation.examSiteId);
+    const site = regional.examSites.find((item) => item.id === allocation.examSiteId);
     if (!pool || pool.kind === 'personnel' || !site || Date.parse(allocation.createdAt) < Date.parse(pool.createdAt) ||
         Date.parse(allocation.createdAt) < Date.parse(site.createdAt)) return false;
   }
@@ -146,8 +147,8 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
         (reservation.status === 'fulfilled' && contest.status !== 'completed' && contest.status !== 'degraded') ||
         (reservation.status === 'fulfilled' && contest.status === 'not-held')) return false;
     if (reservation.examSiteId !== null) {
-      if (pool.kind === 'personnel' || !value.regional.examSites.some((site) => site.id === reservation.examSiteId) ||
-          !value.regional.contestAssignments.some((assignment) => assignment.contestInstanceId === contest.id && assignment.examSiteId === reservation.examSiteId)) return false;
+      if (pool.kind === 'personnel' || !regional.examSites.some((site) => site.id === reservation.examSiteId) ||
+          !regional.contestAssignments.some((assignment) => assignment.contestInstanceId === contest.id && assignment.examSiteId === reservation.examSiteId)) return false;
       if (contest.status === 'planned' && !siteAllocations.some((allocation) => allocation.resourcePoolId === pool.id && allocation.examSiteId === reservation.examSiteId)) return false;
     }
     const key = `${pool.id}:${contest.scheduledAt.year}-${contest.scheduledAt.month}`;
