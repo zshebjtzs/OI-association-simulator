@@ -21,10 +21,19 @@ export interface ResourceCapacityOverride {
   readonly updatedAt: string;
 }
 
+export interface ResourcePoolSiteAllocation {
+  readonly resourcePoolId: string;
+  readonly examSiteId: string;
+  readonly units: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
 export interface ResourceReservation {
   readonly id: string;
   readonly resourcePoolId: string;
   readonly contestInstanceId: string;
+  readonly examSiteId: string | null;
   readonly units: number;
   readonly reservedAt: string;
   readonly status: ResourceReservationStatus;
@@ -38,11 +47,21 @@ export interface ResourceMaintenancePoolCost {
   readonly amount: number;
 }
 
+export interface ResourceMaintenanceSiteCost {
+  readonly resourcePoolId: string;
+  readonly examSiteId: string;
+  readonly capacityUnits: number;
+  readonly costPerUnit: number;
+  readonly amount: number;
+}
+
 export interface ResourceMaintenanceAssessment {
   readonly id: string;
   readonly year: number;
   readonly month: number;
   readonly poolBreakdown: readonly ResourceMaintenancePoolCost[];
+  /** Accounting attribution snapshot; included in poolBreakdown, never an additional charge. */
+  readonly siteBreakdown: readonly ResourceMaintenanceSiteCost[];
   readonly totalDue: number;
   readonly paidAmount: number;
   readonly shortfall: number;
@@ -56,6 +75,7 @@ export interface ResourcesState {
   readonly personnelSupplyMode: 'manual' | 'organization';
   readonly pools: readonly ResourcePool[];
   readonly reservations: readonly ResourceReservation[];
+  readonly siteAllocations: readonly ResourcePoolSiteAllocation[];
   readonly capacityOverrides: readonly ResourceCapacityOverride[];
   readonly maintenanceAssessments: readonly ResourceMaintenanceAssessment[];
   readonly regional: RegionalNetworkState;
@@ -65,6 +85,7 @@ export const createInitialResourcesState = (): ResourcesState => ({
   personnelSupplyMode: 'manual',
   pools: [],
   reservations: [],
+  siteAllocations: [],
   capacityOverrides: [],
   maintenanceAssessments: [],
   regional: createInitialRegionalNetworkState(),
