@@ -1358,11 +1358,12 @@ describe('contest lifecycle', () => {
       void resourceUsage;
       return legacyReport;
     });
-    const { maintenanceAssessments, pools, regional, ...legacyResources } = executed.resources;
+    const { maintenanceAssessments, pools, regional, siteAllocations, siteAllocationHistory, ...legacyResourceBase } = executed.resources;
     void maintenanceAssessments;
     void regional;
     void siteAllocations;
     void siteAllocationHistory;
+    const legacyResources = { ...legacyResourceBase, reservations: legacyResourceBase.reservations.map(({ examSiteId: _examSiteId, ...reservation }) => { void _examSiteId; return reservation; }) };
     const legacyPools = pools.map(({ monthlyMaintenanceCostPerUnit, ...pool }) => { void monthlyMaintenanceCostPerUnit; return pool; });
     const { tutorial, participants, nationalTeam, ...executedWithoutTutorial } = executed;
     void tutorial;
