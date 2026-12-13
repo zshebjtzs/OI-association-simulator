@@ -597,17 +597,25 @@ const hasNoPersistedEventHistory = (value: Record<string, unknown>): boolean => 
     events.processedTriggerKeys.length === 0;
 };
 
+const isValidGameStateWithoutResourceLedger = (value: Record<string, unknown>): boolean => {
+  const resources = isPlainRecord(value.resources) ? value.resources : {};
+  const regional = isPlainRecord(resources.regional) ? resources.regional : createInitialRegionalNetworkState();
+  return isValidGameState({
+    ...value,
+    resources: {
+      personnelSupplyMode: 'manual', pools: [], reservations: [], siteAllocations: [],
+      siteAllocationHistory: [], capacityOverrides: [], maintenanceAssessments: [], regional,
+    },
+  });
+};
+
 const isValidLegacyGameState = (value: Record<string, unknown>): boolean => {
   if (!isPlainRecord(value.resources) || Object.hasOwn(value.resources, 'regional')) return false;
   const resources = value.resources;
   if (!Array.isArray(resources.pools) || !Array.isArray(resources.reservations) ||
       !Array.isArray(resources.capacityOverrides) || !Array.isArray(resources.maintenanceAssessments)) return false;
   const contests = value.contests as Record<string, unknown>;
-  // This is an intermediate v20 validator. The original resource records are
-  // validated by the version-specific migration chain and again after migration;
-  // use an empty current resource root here so v32-only fields are not required
-  // before their migration steps have run.
-  return isValidGameState({
+  return isValidGameStateWithoutResourceLedger({
     ...value,
     contests: {
       ...contests,
@@ -615,11 +623,6 @@ const isValidLegacyGameState = (value: Record<string, unknown>): boolean => {
         ...instance,
         staffingAssignments: (instance.staffingAssignments as Record<string, unknown>[]).map((assignment) => ({ ...assignment, examSiteId: null })),
       })),
-    },
-    resources: {
-      personnelSupplyMode: 'manual', pools: [], reservations: [], siteAllocations: [],
-      siteAllocationHistory: [], capacityOverrides: [], maintenanceAssessments: [],
-      regional: createInitialRegionalNetworkState(),
     },
     nationalTeam: createInitialNationalTeamState(),
   });
@@ -1250,7 +1253,7 @@ const isValidGameStateV26 = (value: unknown): boolean => {
     },
     nationalTeam: createInitialNationalTeamState(),
   };
-  return isValidGameState(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(legacyState))));
+  return isValidGameStateWithoutResourceLedger(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(legacyState))));
 };
 
 const isValidSaveFileV26 = (value: unknown): boolean =>
@@ -1307,7 +1310,7 @@ const isValidGameStateV28 = (value: unknown): boolean =>
     'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
     'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
   ]) &&
-  isValidGameState(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState({ ...value, nationalTeam: createInitialNationalTeamState() }))));
+  isValidGameStateWithoutResourceLedger(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState({ ...value, nationalTeam: createInitialNationalTeamState() }))));
 
 const isValidSaveFileV28 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 28) &&
@@ -1420,7 +1423,7 @@ const isValidGameStateV31 = (value: unknown): boolean => {
       !isPlainRecord(value.resources.regional) ||
       !Array.isArray(value.resources.regional.contestAssignments) ||
       (value.resources.regional.contestAssignments as unknown[]).some((item) => !isPlainRecord(item) || Object.hasOwn(item, 'requiredEquipmentUnits') || Object.hasOwn(item, 'requiredVenueUnits'))) return false;
-  return isValidGameState(upgradeV31GameState(value));
+  return isValidGameStateWithoutResourceLedger(upgradeV31GameState(value));
 };
 
 const isValidSaveFileV31 = (value: unknown): boolean =>
@@ -1436,7 +1439,7 @@ const isValidGameStateV30 = (value: unknown): boolean => {
       !isPlainRecord(value.contests) || !Array.isArray(value.contests.instances) ||
       (value.contests.instances as unknown[]).some((instance) => !isPlainRecord(instance) || !Array.isArray(instance.staffingAssignments) ||
         (instance.staffingAssignments as unknown[]).some((assignment) => !isPlainRecord(assignment) || Object.hasOwn(assignment, 'examSiteId')))) return false;
-  return isValidGameState(upgradeV31GameState(upgradeV30GameState(value)));
+  return isValidGameStateWithoutResourceLedger(upgradeV31GameState(upgradeV30GameState(value)));
 };
 
 const isValidSaveFileV30 = (value: unknown): boolean =>
@@ -1447,7 +1450,7 @@ const isValidGameStateV29 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.resources) ||
       !isPlainRecord(value.resources.regional) ||
       !hasExactKeys(value.resources.regional, ['provinces', 'examSites', 'contestAssignments'])) return false;
-  return isValidGameState(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(value))));
+  return isValidGameStateWithoutResourceLedger(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(value))));
 };
 
 const isValidSaveFileV29 = (value: unknown): boolean =>
