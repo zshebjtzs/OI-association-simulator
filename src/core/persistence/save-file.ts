@@ -1,7 +1,6 @@
 import { err, ok, type Result } from '../shared/result';
 import type { GameState } from '../domain/game-state';
 import { createInitialFinanceState } from '../domain/finance/types';
-import { createInitialRegionalNetworkState } from '../domain/resources/regional-types';
 import { isValidFinanceState } from '../domain/finance/validation';
 import { isValidResourceState } from '../domain/resources/validation';
 import { getPersonnelCapacityForMonth } from '../domain/organization/personnel-capacity';
