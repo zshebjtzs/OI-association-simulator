@@ -382,12 +382,14 @@ function toggleSite(siteIdValue: string): void {
                     <span>正常完成 {{ getSiteHostingHistory(site.id)?.summary.completedContestCount ?? 0 }} 场</span>
                     <span>降级完成 {{ getSiteHostingHistory(site.id)?.summary.degradedContestCount ?? 0 }} 场</span>
                     <span>未能举办 {{ getSiteHostingHistory(site.id)?.summary.notHeldContestCount ?? 0 }} 场</span>
+                    <span>需复盘 {{ getSiteHostingHistory(site.id)?.summary.anomalyContestCount ?? 0 }} 场（降级 / 未举办）</span>
                     <span>筹备预计参赛 {{ getSiteHostingHistory(site.id)?.summary.plannedExpectedParticipants ?? 0 }} 人次</span>
                   </div>
                   <div class="history-coverage">
                     <span>人员保障：{{ getSiteHostingHistory(site.id)?.summary.staffingCoverage.assignedUnits ?? 0 }} / {{ getSiteHostingHistory(site.id)?.summary.staffingCoverage.requiredUnits ?? 0 }} 单位，缺口 {{ getSiteHostingHistory(site.id)?.summary.staffingCoverage.shortfallUnits ?? 0 }}</span>
-                    <span>设备保障：{{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.reservedUnits ?? 0 }} / {{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.requiredUnits ?? 0 }} 预留，缺口 {{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.shortfallUnits ?? 0 }}</span>
-                    <span>场地保障：{{ getSiteHostingHistory(site.id)?.summary.venueCoverage.reservedUnits ?? 0 }} / {{ getSiteHostingHistory(site.id)?.summary.venueCoverage.requiredUnits ?? 0 }} 预留，缺口 {{ getSiteHostingHistory(site.id)?.summary.venueCoverage.shortfallUnits ?? 0 }}</span>
+                    <span>设备保障：需求 {{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.requiredUnits ?? 0 }} · 映射 {{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.allocatedUnits ?? 0 }} · 可用 {{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.availableUnits ?? 0 }} · 预留 {{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.reservedUnits ?? 0 }} · 缺口 {{ getSiteHostingHistory(site.id)?.summary.equipmentCoverage.shortfallUnits ?? 0 }}</span>
+                    <span>场地保障：需求 {{ getSiteHostingHistory(site.id)?.summary.venueCoverage.requiredUnits ?? 0 }} · 映射 {{ getSiteHostingHistory(site.id)?.summary.venueCoverage.allocatedUnits ?? 0 }} · 可用 {{ getSiteHostingHistory(site.id)?.summary.venueCoverage.availableUnits ?? 0 }} · 预留 {{ getSiteHostingHistory(site.id)?.summary.venueCoverage.reservedUnits ?? 0 }} · 缺口 {{ getSiteHostingHistory(site.id)?.summary.venueCoverage.shortfallUnits ?? 0 }}</span>
+                    <small>“需复盘”仅统计降级完成与未能举办，不等同于实际事故数量。</small>
                   </div>
                   <div class="history-entry-list">
                     <article v-for="entry in getSiteHostingHistory(site.id)?.entries.slice(0, 5) ?? []" :key="entry.reportId" class="history-entry">
@@ -395,7 +397,8 @@ function toggleSite(siteIdValue: string): void {
                         <div><strong>{{ entry.contestName }}</strong><small>{{ entry.scheduledAt.year }} 年 {{ entry.scheduledAt.month }} 月 · 预计 {{ entry.expectedParticipants }} 人</small></div>
                         <span :class="['history-status', entry.status]">{{ entry.status === 'completed' ? '正常完成' : entry.status === 'degraded' ? '降级完成' : '未能举办' }}</span>
                       </div>
-                      <p>筹备快照 · 人员 {{ entry.preparationSnapshot.staffingCoverage.assignedUnits }}/{{ entry.preparationSnapshot.staffingCoverage.requiredUnits }} · 设备预留 {{ entry.preparationSnapshot.equipmentCoverage.reservedUnits }}/{{ entry.preparationSnapshot.equipmentCoverage.requiredUnits }} · 场地预留 {{ entry.preparationSnapshot.venueCoverage.reservedUnits }}/{{ entry.preparationSnapshot.venueCoverage.requiredUnits }}</p>
+                      <p>筹备快照 · 运营 {{ entry.preparationSnapshot.siteOperationalConditionSnapshot }} · 合作 {{ entry.preparationSnapshot.partnershipStatusSnapshot }} · 可用机位 {{ entry.preparationSnapshot.siteAvailableCapacitySnapshot }}/{{ entry.preparationSnapshot.siteCapacitySnapshot }} · 网络 {{ entry.preparationSnapshot.networkReliabilitySnapshot }}/100 · 设备可靠性 {{ entry.preparationSnapshot.equipmentReliabilitySnapshot }}/100</p>
+                      <p>人员 {{ entry.preparationSnapshot.staffingCoverage.assignedUnits }}/{{ entry.preparationSnapshot.staffingCoverage.requiredUnits }} · 设备映射 {{ entry.preparationSnapshot.equipmentCoverage.allocatedUnits }} / 可用 {{ entry.preparationSnapshot.equipmentCoverage.availableUnits }} / 预留 {{ entry.preparationSnapshot.equipmentCoverage.reservedUnits }}（需求 {{ entry.preparationSnapshot.equipmentCoverage.requiredUnits }}） · 场地映射 {{ entry.preparationSnapshot.venueCoverage.allocatedUnits }} / 可用 {{ entry.preparationSnapshot.venueCoverage.availableUnits }} / 预留 {{ entry.preparationSnapshot.venueCoverage.reservedUnits }}（需求 {{ entry.preparationSnapshot.venueCoverage.requiredUnits }}）</p>
                       <button class="history-report-link" @click="emit('open-report', entry.reportId)">查看赛事报告 →</button>
                     </article>
                   </div>
