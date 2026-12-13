@@ -2,7 +2,7 @@ import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
 import type { ContestSiteAssignment, ExamSite, ExamSiteRole, RegionalContestStage, SiteOperationalCondition, SiteStaffingReadiness, SitePartnershipStatus } from './regional-types';
 import { getRegionalContestStage, REGIONAL_CONTEST_STAGES } from './regional-types';
-import { getResourcePoolSiteAllocationUnits, getResourcePoolSiteOperationalCapacity } from './capacity';
+import { getResourcePoolSiteOperationalCapacity } from './capacity';
 
 export type RegionalError =
   | { readonly code: 'invalid-input'; readonly message: string }
