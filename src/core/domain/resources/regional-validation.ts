@@ -32,13 +32,13 @@ const isSite = (value: unknown): value is ExamSite =>
   timestamp(value.createdAt) && timestamp(value.updatedAt) && Date.parse(value.updatedAt) >= Date.parse(value.createdAt);
 
 const isAssignment = (value: unknown): value is ContestSiteAssignment =>
-  isRecord(value) && hasExactKeys(value, ['id', 'contestInstanceId', 'examSiteId', 'provinceId', 'provinceName', 'commissionerName', 'cityId', 'cityName', 'hostSchoolName', 'supportedStage', 'expectedParticipants', 'allocatedCapacity', 'siteCapacitySnapshot', 'networkReliabilitySnapshot', 'equipmentReliabilitySnapshot', 'siteAvailableCapacitySnapshot', 'siteOperationalConditionSnapshot', 'staffingReadinessSnapshot', 'partnershipStatusSnapshot', 'role', 'assignedAt']) &&
+  isRecord(value) && hasExactKeys(value, ['id', 'contestInstanceId', 'examSiteId', 'provinceId', 'provinceName', 'commissionerName', 'cityId', 'cityName', 'hostSchoolName', 'supportedStage', 'expectedParticipants', 'allocatedCapacity', 'requiredStaffingUnits', 'siteCapacitySnapshot', 'networkReliabilitySnapshot', 'equipmentReliabilitySnapshot', 'siteAvailableCapacitySnapshot', 'siteOperationalConditionSnapshot', 'staffingReadinessSnapshot', 'partnershipStatusSnapshot', 'role', 'assignedAt']) &&
   nonEmpty(value.id) && nonEmpty(value.contestInstanceId) && nonEmpty(value.examSiteId) &&
   nonEmpty(value.provinceId) && nonEmpty(value.provinceName) && nonEmpty(value.commissionerName) &&
   nonEmpty(value.cityId) && nonEmpty(value.cityName) && nonEmpty(value.hostSchoolName) &&
   REGIONAL_CONTEST_STAGES.includes(value.supportedStage as (typeof REGIONAL_CONTEST_STAGES)[number]) &&
   integer(value.expectedParticipants, 0, 1_000_000) && integer(value.allocatedCapacity, 1, 1_000_000) &&
-  value.expectedParticipants <= value.allocatedCapacity && integer(value.siteCapacitySnapshot, 1, 1_000_000) &&
+  value.expectedParticipants <= value.allocatedCapacity && integer(value.requiredStaffingUnits, 0, 1_000_000) && integer(value.siteCapacitySnapshot, 1, 1_000_000) &&
   value.allocatedCapacity <= value.siteCapacitySnapshot &&
   integer(value.networkReliabilitySnapshot, 0, 100) && integer(value.equipmentReliabilitySnapshot, 0, 100) &&
   integer(value.siteAvailableCapacitySnapshot, 0, 1_000_000) && value.allocatedCapacity <= value.siteAvailableCapacitySnapshot &&
@@ -116,6 +116,7 @@ export const isValidRegionalNetworkState = (value: unknown, contests: ContestSta
   }
 
   for (const contest of contests.instances) {
+    if (contest.staffingAssignments.some((staffing) => staffing.examSiteId !== null && !assignments.some((assignment) => assignment.contestInstanceId === contest.id && assignment.examSiteId === staffing.examSiteId))) return false;
     const stage = getRegionalContestStage(contest.definitionId);
     if (stage === null) continue;
     const related = assignments.filter((item) => item.contestInstanceId === contest.id);
