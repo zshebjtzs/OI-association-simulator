@@ -1313,9 +1313,12 @@ describe('contest lifecycle', () => {
     const scheduled = createContest(startProblemSetting(createProblemSetting(createState())), false);
     const { personnelContestRoleProfiles, ...legacyOrganization } = scheduled.organization;
     void personnelContestRoleProfiles;
-    const { maintenanceAssessments, regional, ...legacyResources } = scheduled.resources;
+    const { maintenanceAssessments, regional, siteAllocations, siteAllocationHistory, ...legacyResourceBase } = scheduled.resources;
     void maintenanceAssessments;
     void regional;
+    void siteAllocations;
+    void siteAllocationHistory;
+    const legacyResources = { ...legacyResourceBase, reservations: legacyResourceBase.reservations.map(({ examSiteId: _examSiteId, ...reservation }) => { void _examSiteId; return reservation; }) };
     const legacyInstances = scheduled.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
