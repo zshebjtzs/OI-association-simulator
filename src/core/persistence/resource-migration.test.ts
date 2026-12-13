@@ -46,11 +46,13 @@ describe('resource ledger save migration', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const { capacityOverrides, personnelSupplyMode, maintenanceAssessments, regional, ...legacyResources } = created.value.resources;
+    const { capacityOverrides, personnelSupplyMode, maintenanceAssessments, regional, siteAllocations, siteAllocationHistory, ...legacyResources } = created.value.resources;
     void capacityOverrides;
     void personnelSupplyMode;
     void maintenanceAssessments;
     void regional;
+    void siteAllocations;
+    void siteAllocationHistory;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = created.value.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -126,10 +128,12 @@ describe('resource ledger save migration', () => {
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
     void personnelContestRoleProfiles;
-    const { personnelSupplyMode, maintenanceAssessments, regional, ...legacyResources } = created.value.resources;
+    const { personnelSupplyMode, maintenanceAssessments, regional, siteAllocations, siteAllocationHistory, ...legacyResources } = created.value.resources;
     void personnelSupplyMode;
     void maintenanceAssessments;
     void regional;
+    void siteAllocations;
+    void siteAllocationHistory;
     const { tutorial, participants, nationalTeam, ...createdWithoutTutorial } = created.value;
     void tutorial;
     void participants;

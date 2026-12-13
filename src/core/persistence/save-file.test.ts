@@ -31,9 +31,21 @@ const withoutNationalTeam = <T extends { readonly nationalTeam: unknown }>(state
 };
 
 const legacyResourcesOf = (state: ReturnType<typeof createState>) => {
-  const { regional, ...resources } = state.resources;
+  const { regional, siteAllocations, siteAllocationHistory, ...resources } = state.resources;
   void regional;
-  return resources;
+  void siteAllocations;
+  void siteAllocationHistory;
+  return {
+    ...resources,
+    reservations: resources.reservations.map(({ examSiteId: _examSiteId, ...reservation }) => {
+      void _examSiteId;
+      return reservation;
+    }),
+    maintenanceAssessments: resources.maintenanceAssessments.map(({ siteBreakdown: _siteBreakdown, ...assessment }) => {
+      void _siteBreakdown;
+      return assessment;
+    }),
+  };
 };
 
 describe('versioned save file', () => {
@@ -202,7 +214,7 @@ describe('versioned save file', () => {
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 29,
       savedAt: '2026-12-06T00:03:00.000Z',
-      gameState: { ...state, resources: { ...state.resources, regional: legacyRegional } },
+      gameState: { ...state, resources: { ...legacyResourcesOf(state), regional: legacyRegional } },
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
@@ -217,9 +229,8 @@ describe('versioned save file', () => {
 
   it('migrates version twenty-six saves with an empty regional network and no invented sites', () => {
     const state = createState();
-    const { regional, ...legacyResources } = state.resources;
+    const legacyResources = legacyResourcesOf(state);
     const { provincialRegistrations, ...legacyParticipantState } = state.participants;
-    void regional;
     void provincialRegistrations;
     const legacyParticipants = {
       ...legacyParticipantState,

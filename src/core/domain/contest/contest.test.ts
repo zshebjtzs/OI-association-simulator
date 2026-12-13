@@ -194,6 +194,23 @@ const prepareNoip = (shouldVerify = true, projectRules = rules, reserveResources
   return verified.value;
 };
 
+const stripSiteResourceSchema = (resources: GameState['resources']) => {
+  const { siteAllocations, siteAllocationHistory, ...legacy } = resources;
+  void siteAllocations;
+  void siteAllocationHistory;
+  return {
+    ...legacy,
+    reservations: legacy.reservations.map(({ examSiteId: _examSiteId, ...reservation }) => { void _examSiteId; return reservation; }),
+    maintenanceAssessments: legacy.maintenanceAssessments.map(({ siteBreakdown: _siteBreakdown, ...assessment }) => { void _siteBreakdown; return assessment; }),
+    regional: {
+      ...legacy.regional,
+      contestAssignments: legacy.regional.contestAssignments.map(({ requiredEquipmentUnits: _equipment, requiredVenueUnits: _venue, ...assignment }) => {
+        void _equipment; void _venue; return assignment;
+      }),
+    },
+  };
+};
+
 describe('contest lifecycle', () => {
   it('creates a NOIP season instance using the fixed OI calendar', () => {
     const state = createContest(startProblemSetting(createProblemSetting(createState())));
@@ -1121,11 +1138,13 @@ describe('contest lifecycle', () => {
       void operatingCostRules;
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
-    const { capacityOverrides, personnelSupplyMode, maintenanceAssessments, regional, ...legacyResources } = scheduled.resources;
+    const { capacityOverrides, personnelSupplyMode, maintenanceAssessments, regional, siteAllocations, siteAllocationHistory, ...legacyResources } = scheduled.resources;
     void capacityOverrides;
     void personnelSupplyMode;
     void maintenanceAssessments;
     void regional;
+    void siteAllocations;
+    void siteAllocationHistory;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = scheduled.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -1221,9 +1240,11 @@ describe('contest lifecycle', () => {
     });
     const { personnelContestRoleProfiles, ...legacyOrganization } = executed.organization;
     void personnelContestRoleProfiles;
-    const { maintenanceAssessments, pools, regional, ...legacyResources } = executed.resources;
+    const { maintenanceAssessments, pools, regional, siteAllocations, siteAllocationHistory, ...legacyResources } = executed.resources;
     void maintenanceAssessments;
     void regional;
+    void siteAllocations;
+    void siteAllocationHistory;
     const legacyPools = pools.map(({ monthlyMaintenanceCostPerUnit, ...pool }) => { void monthlyMaintenanceCostPerUnit; return pool; });
     const { tutorial, participants, nationalTeam, ...executedWithoutTutorial } = executed;
     void tutorial;
@@ -1355,6 +1376,8 @@ describe('contest lifecycle', () => {
     const { maintenanceAssessments, pools, regional, ...legacyResources } = executed.resources;
     void maintenanceAssessments;
     void regional;
+    void siteAllocations;
+    void siteAllocationHistory;
     const legacyPools = pools.map(({ monthlyMaintenanceCostPerUnit, ...pool }) => { void monthlyMaintenanceCostPerUnit; return pool; });
     const { tutorial, participants, nationalTeam, ...executedWithoutTutorial } = executed;
     void tutorial;
