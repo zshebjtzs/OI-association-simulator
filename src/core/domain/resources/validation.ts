@@ -176,26 +176,28 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
       usageByPoolMonth.set(key, used);
     }
   }
-  const scopedUsage = new Map<string, number>();
+  const scopedUsage = new Map<string, { poolId: string; year: number; month: number; examSiteId: string | null; used: number }>();
   for (const reservation of reservations) {
     if (reservation.status === 'released') continue;
     const contest = contests.instances.find((item) => item.id === reservation.contestInstanceId);
     const pool = pools.find((item) => item.id === reservation.resourcePoolId);
     if (!contest || !pool || contest.status !== 'planned') continue;
-    const key = `${pool.id}:${contest.scheduledAt.year}-${contest.scheduledAt.month}:${reservation.examSiteId ?? 'global'}`;
-    scopedUsage.set(key, (scopedUsage.get(key) ?? 0) + reservation.units);
+    const key = JSON.stringify([pool.id, contest.scheduledAt.year, contest.scheduledAt.month, reservation.examSiteId]);
+    const existing = scopedUsage.get(key);
+    scopedUsage.set(key, {
+      poolId: pool.id, year: contest.scheduledAt.year, month: contest.scheduledAt.month,
+      examSiteId: reservation.examSiteId, used: (existing?.used ?? 0) + reservation.units,
+    });
   }
-  for (const [key, used] of scopedUsage) {
-    const [poolId, yearMonth, scope] = key.split(':');
-    const [year, month] = yearMonth.split('-').map(Number);
-    const pool = pools.find((item) => item.id === poolId);
+  for (const item of scopedUsage.values()) {
+    const pool = pools.find((candidate) => candidate.id === item.poolId);
     if (!pool) return false;
-    const capacity = getResourcePoolCapacity(value as unknown as ResourcesState, pool.id, { year, month });
+    const capacity = getResourcePoolCapacity(value as unknown as ResourcesState, pool.id, { year: item.year, month: item.month });
     if (capacity === null) return false;
-    const allocationUnits = scope === 'global'
-      ? Math.max(0, capacity - siteAllocations.filter((item) => item.resourcePoolId === pool.id).reduce((sum, item) => sum + item.units, 0))
-      : siteAllocations.find((item) => item.resourcePoolId === pool.id && item.examSiteId === scope)?.units ?? 0;
-    if (used > allocationUnits) return false;
+    const allocationUnits = item.examSiteId === null
+      ? Math.max(0, capacity - siteAllocations.filter((allocation) => allocation.resourcePoolId === pool.id).reduce((sum, allocation) => sum + allocation.units, 0))
+      : siteAllocations.find((allocation) => allocation.resourcePoolId === pool.id && allocation.examSiteId === item.examSiteId)?.units ?? 0;
+    if (item.used > allocationUnits) return false;
   }
   for (const assessment of assessments) {
     for (const item of assessment.siteBreakdown) {
