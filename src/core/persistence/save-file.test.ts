@@ -675,7 +675,7 @@ describe('versioned save file', () => {
     const legacyRegional = { provinces: [], examSites: [], contestAssignments: [] };
     const legacyState = {
       ...((({ nationalTeam: _nationalTeam, ...legacyState }) => { void _nationalTeam; return legacyState; })(base)),
-      resources: { ...base.resources, regional: legacyRegional },
+      resources: { ...legacyResourcesOf(base), regional: legacyRegional },
       participants: {
         participants: [{
           id: 'legacy-participant',
@@ -705,7 +705,7 @@ describe('versioned save file', () => {
 
   it('migrates version twenty-eight saves by adding an empty national-team workflow without inventing history', () => {
     const base = createState();
-    const legacyState = { ...base, resources: { ...base.resources, regional: { provinces: [], examSites: [], contestAssignments: [] } } } as Record<string, unknown>;
+    const legacyState = { ...base, resources: { ...legacyResourcesOf(base), regional: { provinces: [], examSites: [], contestAssignments: [] } } } as Record<string, unknown>;
     delete legacyState.nationalTeam;
     const migrated = deserializeSaveFile(JSON.stringify({
       schemaVersion: 28,
@@ -733,7 +733,7 @@ describe('versioned save file', () => {
         })),
       },
       resources: {
-        ...state.resources,
+        ...legacyResourcesOf(state),
         regional: {
           ...state.resources.regional,
           contestAssignments: state.resources.regional.contestAssignments.map(({ requiredStaffingUnits: _required, ...assignment }) => {

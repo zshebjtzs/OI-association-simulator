@@ -1337,6 +1337,7 @@ describe('contest lifecycle', () => {
         contests: { ...scheduled.contests, instances: legacyInstances },
       },
     }));
+    if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
     expect(migrated.value.schemaVersion).toBe(32);
