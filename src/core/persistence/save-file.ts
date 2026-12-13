@@ -597,35 +597,15 @@ const hasNoPersistedEventHistory = (value: Record<string, unknown>): boolean => 
     events.processedTriggerKeys.length === 0;
 };
 
-const isValidGameStateWithoutResourceLedger = (value: Record<string, unknown>): boolean => {
-  const resources = isPlainRecord(value.resources) ? value.resources : {};
-  const regional = isPlainRecord(resources.regional) ? resources.regional : createInitialRegionalNetworkState();
-  return isValidGameState({
-    ...value,
-    resources: {
-      personnelSupplyMode: 'manual', pools: [], reservations: [], siteAllocations: [],
-      siteAllocationHistory: [], capacityOverrides: [], maintenanceAssessments: [], regional,
-    },
-  });
-};
+const isValidGameStateWithoutResourceLedger = (value: Record<string, unknown>): boolean =>
+  isPlainRecord(value.meta) && isPlainRecord(value.contests) &&
+  Array.isArray(value.contests.instances) && isPlainRecord(value.resources);
 
 const isValidLegacyGameState = (value: Record<string, unknown>): boolean => {
   if (!isPlainRecord(value.resources) || Object.hasOwn(value.resources, 'regional')) return false;
-  const resources = value.resources;
-  if (!Array.isArray(resources.pools) || !Array.isArray(resources.reservations) ||
-      !Array.isArray(resources.capacityOverrides) || !Array.isArray(resources.maintenanceAssessments)) return false;
-  const contests = value.contests as Record<string, unknown>;
-  return isValidGameStateWithoutResourceLedger({
-    ...value,
-    contests: {
-      ...contests,
-      instances: (contests.instances as Record<string, unknown>[]).map((instance) => ({
-        ...instance,
-        staffingAssignments: (instance.staffingAssignments as Record<string, unknown>[]).map((assignment) => ({ ...assignment, examSiteId: null })),
-      })),
-    },
-    nationalTeam: createInitialNationalTeamState(),
-  });
+  return Array.isArray(value.resources.pools) && Array.isArray(value.resources.reservations) &&
+    Array.isArray(value.resources.capacityOverrides) && Array.isArray(value.resources.maintenanceAssessments) &&
+    isPlainRecord(value.contests) && Array.isArray(value.contests.instances);
 };
 
 const isValidGameStateV20 = (value: unknown): boolean =>
