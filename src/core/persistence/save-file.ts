@@ -1393,7 +1393,7 @@ const upgradeV31GameState = (value: Record<string, unknown>): Record<string, unk
 
 const isValidGameStateV31 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.resources) ||
-      Object.hasOwn(value.resources, 'siteAllocations') ||
+      Object.hasOwn(value.resources, 'siteAllocations') || Object.hasOwn(value.resources, 'siteAllocationHistory') ||
       !Array.isArray(value.resources.reservations) ||
       (value.resources.reservations as unknown[]).some((item) => !isPlainRecord(item) || Object.hasOwn(item, 'examSiteId')) ||
       !Array.isArray(value.resources.maintenanceAssessments) ||

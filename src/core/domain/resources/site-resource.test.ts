@@ -96,6 +96,7 @@ describe('site equipment and venue resources', () => {
     expect(siteB.ok).toBe(true);
     if (!siteB.ok) return;
     state = siteB.value;
+    expect(state.resources.siteAllocationHistory).toHaveLength(2);
 
     expect(allocate(state, 'site-b', 5)).toMatchObject({ ok: false, error: { code: 'insufficient-capacity' } });
     const siteAReservation = executeResourceCommand(state, {
