@@ -197,7 +197,13 @@ describe('contest personnel staffing', () => {
     const capacity = setCapacity(roles.value, 'member-a', 3);
     expect(capacity.ok).toBe(true);
     if (!capacity.ok) return;
-    state = capacity.value;
+    const rolesB = setRoles(capacity.value, 'member-b', ['judge']);
+    expect(rolesB.ok).toBe(true);
+    if (!rolesB.ok) return;
+    const capacityB = setCapacity(rolesB.value, 'member-b', 3);
+    expect(capacityB.ok).toBe(true);
+    if (!capacityB.ok) return;
+    state = capacityB.value;
     const province = executeRegionalCommand(state, {
       type: 'regional.create-province', id: 'province-a', name: '示例省',
       commissionerName: '省特派员 A', occurredAt: '2026-12-06T01:02:00.000Z',
@@ -245,7 +251,17 @@ describe('contest personnel staffing', () => {
     expect(assign(first.value, 'contest-sites', 'member-b', 'judge', 1, 6, 'missing-site')).toMatchObject({
       ok: false, error: { code: 'site-assignment-not-found' },
     });
-    expect(isValidRegionalNetworkState(first.value.resources.regional, first.value.contests)).toBe(true);
+    const globalStaffing = assign(first.value, 'contest-sites', 'member-b', 'judge', 1, 6);
+    expect(globalStaffing.ok).toBe(true);
+    if (!globalStaffing.ok) return;
+    expect(getContestSitePlan(globalStaffing.value, 'contest-sites')?.staffingCoverage[1]).toMatchObject({
+      examSiteId: 'site-b', assignedUnits: 0, shortfall: 2,
+    });
+    const siteBStaffing = assign(globalStaffing.value, 'contest-sites', 'member-b', 'judge', 2, 7, 'site-b');
+    expect(siteBStaffing.ok).toBe(true);
+    if (!siteBStaffing.ok) return;
+    expect(getContestSitePlan(siteBStaffing.value, 'contest-sites')?.sufficient).toBe(true);
+    expect(isValidRegionalNetworkState(siteBStaffing.value.resources.regional, siteBStaffing.value.contests)).toBe(true);
   });
 
   it('requires site-specific staff to be removed before deleting a site assignment', () => {
