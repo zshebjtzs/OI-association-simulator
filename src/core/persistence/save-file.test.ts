@@ -624,9 +624,12 @@ describe('versioned save file', () => {
     const state = createState();
     const { personnelContestRoleProfiles, ...legacyOrganization } = state.organization;
     void personnelContestRoleProfiles;
-    const { maintenanceAssessments, regional, ...legacyResources } = state.resources;
+    const { maintenanceAssessments, regional, siteAllocations, siteAllocationHistory, ...legacyResourceBase } = state.resources;
     void maintenanceAssessments;
     void regional;
+    void siteAllocations;
+    void siteAllocationHistory;
+    const legacyResources = { ...legacyResourceBase, reservations: legacyResourceBase.reservations.map(({ examSiteId: _examSiteId, ...reservation }) => { void _examSiteId; return reservation; }) };
     const { tutorial, participants, nationalTeam, ...stateWithoutTutorial } = state;
     void tutorial;
     void participants;
