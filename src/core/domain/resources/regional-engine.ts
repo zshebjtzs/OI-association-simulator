@@ -178,7 +178,7 @@ export const updateExamSitePartnership = (
 
 export const assignExamSiteToContest = (
   state: GameState,
-  input: { assignmentId: string; contestInstanceId: string; examSiteId: string; expectedParticipants: number; allocatedCapacity: number; requiredStaffingUnits?: number; role: ExamSiteRole },
+  input: { assignmentId: string; contestInstanceId: string; examSiteId: string; expectedParticipants: number; allocatedCapacity: number; requiredStaffingUnits?: number; requiredEquipmentUnits?: number; requiredVenueUnits?: number; role: ExamSiteRole },
   occurredAt: string,
 ): Result<GameState, RegionalError> => {
   if (state.timeline.phase !== 'free') return err({ code: 'invalid-input', message: '赛事考点分配只能在自由经营阶段进行。' });
@@ -186,6 +186,8 @@ export const assignExamSiteToContest = (
       !Number.isSafeInteger(input.expectedParticipants) || input.expectedParticipants < 0 ||
       !Number.isSafeInteger(input.allocatedCapacity) || input.allocatedCapacity <= 0 || input.expectedParticipants > input.allocatedCapacity ||
       !Number.isSafeInteger(input.requiredStaffingUnits ?? 0) || (input.requiredStaffingUnits ?? 0) < 0 ||
+      !Number.isSafeInteger(input.requiredEquipmentUnits ?? 0) || (input.requiredEquipmentUnits ?? 0) < 0 ||
+      !Number.isSafeInteger(input.requiredVenueUnits ?? 0) || (input.requiredVenueUnits ?? 0) < 0 ||
       (input.role !== 'primary' && input.role !== 'additional') || !iso(occurredAt)) return err({ code: 'invalid-input', message: '赛事考点分配参数无效。' });
   const contest = state.contests.instances.find((item) => item.id === input.contestInstanceId);
   if (!contest) return err({ code: 'contest-not-found', message: '赛事实例不存在。' });
@@ -232,7 +234,9 @@ export const assignExamSiteToContest = (
     provinceId: province.id, provinceName: province.name, commissionerName: province.commissionerName,
     cityId: site.cityId, cityName: site.cityName, hostSchoolName: site.hostSchoolName, supportedStage: stage,
     expectedParticipants: input.expectedParticipants, allocatedCapacity: input.allocatedCapacity,
-    requiredStaffingUnits: input.requiredStaffingUnits ?? 0, siteCapacitySnapshot: site.operationalCapacity,
+    requiredStaffingUnits: input.requiredStaffingUnits ?? 0,
+    requiredEquipmentUnits: input.requiredEquipmentUnits ?? 0, requiredVenueUnits: input.requiredVenueUnits ?? 0,
+    siteCapacitySnapshot: site.operationalCapacity,
     networkReliabilitySnapshot: site.networkReliability, equipmentReliabilitySnapshot: site.equipmentReliability,
     siteAvailableCapacitySnapshot: operations.availableCapacity, siteOperationalConditionSnapshot: operations.condition,
     staffingReadinessSnapshot: operations.staffingReadiness, partnershipStatusSnapshot: partnership?.status ?? 'unconfirmed',
