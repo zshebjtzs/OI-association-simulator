@@ -443,6 +443,46 @@ const isParticipationResult = (value: unknown): value is ContestParticipationRes
   return value.source !== 'historical-unavailable' || (expected === 0 && minimum === 0 && maximum === 0 && registered === null);
 };
 
+const isSiteReadinessCoverage = (value: unknown, staffing: boolean): boolean => {
+  if (!isRecord(value)) return false;
+  const keys = staffing
+    ? ['requiredUnits', 'assignedUnits', 'shortfall']
+    : ['requiredUnits', 'allocatedUnits', 'availableUnits', 'reservedUnits', 'shortfall'];
+  if (!hasExactKeys(value, keys)) return false;
+  const counts = keys.map((key) => value[key]);
+  if (!counts.every((item) => typeof item === 'number' && Number.isSafeInteger(item) && item >= 0 && item <= 1_000_000)) return false;
+  const required = value.requiredUnits as number;
+  const reserved = (staffing ? value.assignedUnits : value.reservedUnits) as number;
+  const shortfall = value.shortfall as number;
+  if (shortfall !== Math.max(0, required - reserved)) return false;
+  return staffing || ((value.availableUnits as number) <= (value.allocatedUnits as number) &&
+    (value.reservedUnits as number) <= (value.availableUnits as number));
+};
+
+const isSiteReadinessSnapshot = (value: unknown): boolean =>
+  isRecord(value) &&
+  hasExactKeys(value, [
+    'assignmentId', 'examSiteId', 'provinceId', 'provinceName', 'cityId', 'cityName',
+    'hostSchoolName', 'role', 'supportedStage', 'expectedParticipants', 'allocatedCapacity',
+    'siteCapacitySnapshot', 'siteAvailableCapacitySnapshot', 'siteOperationalConditionSnapshot',
+    'staffingReadinessSnapshot', 'partnershipStatusSnapshot', 'networkReliabilitySnapshot',
+    'equipmentReliabilitySnapshot', 'staffingCoverage', 'equipmentCoverage', 'venueCoverage',
+  ]) &&
+  ['assignmentId', 'examSiteId', 'provinceId', 'provinceName', 'cityId', 'cityName', 'hostSchoolName'].every((key) => isNonEmptyString(value[key])) &&
+  ['primary', 'additional'].includes(String(value.role)) &&
+  ['csp-preliminary', 'csp-semifinal', 'noip', 'provincial-selection', 'noi', 'noi-summer-camp'].includes(String(value.supportedStage)) &&
+  ['expectedParticipants', 'allocatedCapacity', 'siteCapacitySnapshot', 'siteAvailableCapacitySnapshot'].every((key) =>
+    typeof value[key] === 'number' && Number.isSafeInteger(value[key]) && (value[key] as number) >= 0 && (value[key] as number) <= 1_000_000) &&
+  (value.siteAvailableCapacitySnapshot as number) <= (value.siteCapacitySnapshot as number) &&
+  ['unassessed', 'ready', 'restricted', 'suspended'].includes(String(value.siteOperationalConditionSnapshot)) &&
+  ['unknown', 'adequate', 'shortfall'].includes(String(value.staffingReadinessSnapshot)) &&
+  ['active', 'paused', 'unconfirmed'].includes(String(value.partnershipStatusSnapshot)) &&
+  ['networkReliabilitySnapshot', 'equipmentReliabilitySnapshot'].every((key) =>
+    typeof value[key] === 'number' && Number.isSafeInteger(value[key]) && (value[key] as number) >= 0 && (value[key] as number) <= 100) &&
+  isSiteReadinessCoverage(value.staffingCoverage, true) &&
+  isSiteReadinessCoverage(value.equipmentCoverage, false) &&
+  isSiteReadinessCoverage(value.venueCoverage, false);
+
 const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   if (
     !isRecord(value) ||
@@ -457,6 +497,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
       'performance',
       'participation',
       'resourceUsage',
+      'siteReadinessSnapshot',
       'qualityAssessment',
       'riskAssessment',
       'experienceImpact',
@@ -474,6 +515,9 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
     (value.problemSettingSnapshot !== null && !isProblemSettingSnapshot(value.problemSettingSnapshot)) ||
     !isParticipationResult(value.participation) ||
     (value.resourceUsage !== null && !isResourceUsageAssessment(value.resourceUsage)) ||
+    !isDenseArray(value.siteReadinessSnapshot) || !value.siteReadinessSnapshot.every(isSiteReadinessSnapshot) ||
+    new Set((value.siteReadinessSnapshot as readonly Record<string, unknown>[]).map((item) => item.assignmentId)).size !== value.siteReadinessSnapshot.length ||
+    new Set((value.siteReadinessSnapshot as readonly Record<string, unknown>[]).map((item) => item.examSiteId)).size !== value.siteReadinessSnapshot.length ||
     !isRecord(value.performance) ||
     !hasExactKeys(value.performance, ['status', 'scheduledAt', 'completedAt', 'issueCodes']) ||
     !['completed', 'degraded', 'not-held'].includes(String(value.performance.status)) ||
