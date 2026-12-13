@@ -596,11 +596,12 @@ const hasNoPersistedEventHistory = (value: Record<string, unknown>): boolean => 
     events.processedTriggerKeys.length === 0;
 };
 
-const isValidGameStateWithoutResourceLedger = (value: Record<string, unknown>): boolean =>
+// Historical schema validators check their own version-specific fields. The complete GameState validator runs after the sequential upgrades have reached v32.
+const hasMigrationCoreShape = (value: Record<string, unknown>): boolean =>
   isPlainRecord(value.meta) && isPlainRecord(value.contests) &&
   Array.isArray(value.contests.instances) && isPlainRecord(value.resources);
 
-const isValidLegacyGameState = (value: Record<string, unknown>): boolean => {
+const hasLegacyMigrationShape = (value: Record<string, unknown>): boolean => {
   if (!isPlainRecord(value.resources) || Object.hasOwn(value.resources, 'regional')) return false;
   return Array.isArray(value.resources.pools) && Array.isArray(value.resources.reservations) &&
     Array.isArray(value.resources.capacityOverrides) && Array.isArray(value.resources.maintenanceAssessments) &&
@@ -612,7 +613,7 @@ const isValidGameStateV20 = (value: unknown): boolean =>
   !Object.hasOwn(value, 'tutorial') &&
   !Object.hasOwn(value, 'participants') &&
   hasNoPersistedEventHistory(value) &&
-  isValidLegacyGameState({ ...value, events: createInitialEventState(), tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
+  hasLegacyMigrationShape({ ...value, events: createInitialEventState(), tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
 
 const isValidGameStateV19 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.resources) ||
@@ -1063,7 +1064,7 @@ const upgradeV20GameState = (value: Record<string, unknown>): Record<string, unk
 const isValidGameStateV21 = (value: unknown): boolean =>
   isPlainRecord(value) &&
   hasExactGameStateKeys(value, ['meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization', 'competition', 'contests', 'rng', 'events']) &&
-  isValidLegacyGameState({ ...value, tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
+  hasLegacyMigrationShape({ ...value, tutorial: createLegacyTutorialState(), participants: createInitialParticipantState() });
 
 const isValidSaveFileV21 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 21) &&
@@ -1080,7 +1081,7 @@ const isValidGameStateV22 = (value: unknown): boolean =>
     'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
     'competition', 'contests', 'rng', 'events', 'tutorial',
   ]) &&
-  isValidLegacyGameState({ ...value, participants: createInitialParticipantState() });
+  hasLegacyMigrationShape({ ...value, participants: createInitialParticipantState() });
 
 const isValidSaveFileV22 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 22) &&
@@ -1105,7 +1106,7 @@ const isValidGameStateV23 = (value: unknown): boolean =>
   !Object.hasOwn(value.participants, 'stageRegistrations') &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'registrationId')) &&
-  isValidLegacyGameState({
+  hasLegacyMigrationShape({
     ...value,
     participants: {
       ...value.participants,
@@ -1142,7 +1143,7 @@ const isValidGameStateV24 = (value: unknown): boolean =>
   hasExactKeys(value.participants, ['participants', 'results', 'registrations']) &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'registrationId')) &&
-  isValidLegacyGameState({
+  hasLegacyMigrationShape({
     ...value,
     participants: {
       ...value.participants,
@@ -1183,7 +1184,7 @@ const isValidGameStateV25 = (value: unknown): boolean =>
   hasExactKeys(value.participants, ['participants', 'results', 'registrations', 'stageRegistrations']) &&
   Array.isArray(value.participants.results) &&
   value.participants.results.every((result) => isPlainRecord(result) && !Object.hasOwn(result, 'contestInstanceId')) &&
-  isValidLegacyGameState({
+  hasLegacyMigrationShape({
     ...value,
     participants: {
       ...value.participants,
@@ -1232,7 +1233,7 @@ const isValidGameStateV26 = (value: unknown): boolean => {
     },
     nationalTeam: createInitialNationalTeamState(),
   };
-  return isValidGameStateWithoutResourceLedger(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(legacyState))));
+  return hasMigrationCoreShape(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(legacyState))));
 };
 
 const isValidSaveFileV26 = (value: unknown): boolean =>
@@ -1264,7 +1265,7 @@ const isValidGameStateV27 = (value: unknown): boolean => {
     },
     nationalTeam: createInitialNationalTeamState(),
   };
-  return isValidGameStateWithoutResourceLedger(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(legacyState))));
+  return hasMigrationCoreShape(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(legacyState))));
 };
 
 const isValidSaveFileV27 = (value: unknown): boolean =>
@@ -1289,7 +1290,7 @@ const isValidGameStateV28 = (value: unknown): boolean =>
     'meta', 'time', 'timeline', 'association', 'finance', 'resources', 'organization',
     'competition', 'contests', 'rng', 'events', 'tutorial', 'participants',
   ]) &&
-  isValidGameStateWithoutResourceLedger(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState({ ...value, nationalTeam: createInitialNationalTeamState() }))));
+  hasMigrationCoreShape(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState({ ...value, nationalTeam: createInitialNationalTeamState() }))));
 
 const isValidSaveFileV28 = (value: unknown): boolean =>
   isValidSaveEnvelope(value, 28) &&
@@ -1402,7 +1403,7 @@ const isValidGameStateV31 = (value: unknown): boolean => {
       !isPlainRecord(value.resources.regional) ||
       !Array.isArray(value.resources.regional.contestAssignments) ||
       (value.resources.regional.contestAssignments as unknown[]).some((item) => !isPlainRecord(item) || Object.hasOwn(item, 'requiredEquipmentUnits') || Object.hasOwn(item, 'requiredVenueUnits'))) return false;
-  return isValidGameStateWithoutResourceLedger(upgradeV31GameState(value));
+  return hasMigrationCoreShape(upgradeV31GameState(value));
 };
 
 const isValidSaveFileV31 = (value: unknown): boolean =>
@@ -1418,7 +1419,7 @@ const isValidGameStateV30 = (value: unknown): boolean => {
       !isPlainRecord(value.contests) || !Array.isArray(value.contests.instances) ||
       (value.contests.instances as unknown[]).some((instance) => !isPlainRecord(instance) || !Array.isArray(instance.staffingAssignments) ||
         (instance.staffingAssignments as unknown[]).some((assignment) => !isPlainRecord(assignment) || Object.hasOwn(assignment, 'examSiteId')))) return false;
-  return isValidGameStateWithoutResourceLedger(upgradeV31GameState(upgradeV30GameState(value)));
+  return hasMigrationCoreShape(upgradeV31GameState(upgradeV30GameState(value)));
 };
 
 const isValidSaveFileV30 = (value: unknown): boolean =>
@@ -1429,7 +1430,7 @@ const isValidGameStateV29 = (value: unknown): boolean => {
   if (!isPlainRecord(value) || !isPlainRecord(value.resources) ||
       !isPlainRecord(value.resources.regional) ||
       !hasExactKeys(value.resources.regional, ['provinces', 'examSites', 'contestAssignments'])) return false;
-  return isValidGameStateWithoutResourceLedger(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(value))));
+  return hasMigrationCoreShape(upgradeV31GameState(upgradeV30GameState(upgradeV29GameState(value))));
 };
 
 const isValidSaveFileV29 = (value: unknown): boolean =>

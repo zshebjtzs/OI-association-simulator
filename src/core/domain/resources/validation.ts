@@ -83,8 +83,12 @@ const isResourceMaintenanceAssessment = (value: unknown): value is ResourceMaint
   return value.id === `resource-maintenance:${value.year}-${String(value.month).padStart(2, '0')}` &&
     new Set(breakdown.map((item) => item.resourcePoolId)).size === breakdown.length &&
     new Set(siteBreakdown.map((item) => JSON.stringify([item.resourcePoolId, item.examSiteId]))).size === siteBreakdown.length &&
-    siteBreakdown.every((item) => breakdown.some((pool) => pool.resourcePoolId === item.resourcePoolId && item.amount <= pool.amount)) &&
-    breakdown.every((pool) => siteBreakdown.filter((item) => item.resourcePoolId === pool.resourcePoolId).reduce((sum, item) => sum + item.amount, 0) <= pool.amount) &&
+    siteBreakdown.every((item) => breakdown.some((pool) => pool.resourcePoolId === item.resourcePoolId && item.costPerUnit === pool.costPerUnit)) &&
+    breakdown.every((pool) => {
+      const attributed = siteBreakdown.filter((item) => item.resourcePoolId === pool.resourcePoolId);
+      return attributed.reduce((sum, item) => sum + item.capacityUnits, 0) <= pool.capacityUnits &&
+        attributed.reduce((sum, item) => sum + item.amount, 0) <= pool.amount;
+    }) &&
     Number.isSafeInteger(total) && total === value.totalDue && value.paidAmount <= value.totalDue &&
     value.shortfall === value.totalDue - value.paidAmount && value.status === expectedStatus &&
     value.capacityFactor === expectedFactor && value.transactionId === (value.paidAmount > 0 ? value.id : null);
