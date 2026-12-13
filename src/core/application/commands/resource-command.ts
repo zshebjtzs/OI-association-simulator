@@ -7,6 +7,7 @@ import {
   setMonthlyResourceCapacity,
   setPersonnelSupplyMode,
   setResourceMaintenanceRate,
+  setResourcePoolSiteAllocation,
   type ResourceError,
 } from '../../domain/resources/engine';
 import type { ResourceKind } from '../../domain/resources/types';
@@ -70,15 +71,29 @@ export const executeResourceCommand = (state: GameState, input: unknown): Result
     return setMonthlyResourceCapacity(state, { resourcePoolId: input.resourcePoolId, effectiveAt: input.effectiveAt as GameTime, capacityUnits: input.capacityUnits }, input.occurredAt);
   }
 
+  if (input.type === 'resource.set-site-allocation') {
+    if (!hasExactKeys(input, ['type', 'resourcePoolId', 'examSiteId', 'units', 'occurredAt']) ||
+        typeof input.resourcePoolId !== 'string' || typeof input.examSiteId !== 'string' ||
+        typeof input.units !== 'number' || typeof input.occurredAt !== 'string') {
+      return err({ code: 'invalid-command', message: 'resource.set-site-allocation requires resourcePoolId, examSiteId, units, and occurredAt.' });
+    }
+    return setResourcePoolSiteAllocation(state, {
+      resourcePoolId: input.resourcePoolId, examSiteId: input.examSiteId, units: input.units,
+    }, input.occurredAt);
+  }
+
   if (input.type === 'resource.reserve-for-contest') {
-    if (!hasExactKeys(input, ['type', 'reservationId', 'resourcePoolId', 'contestInstanceId', 'units', 'occurredAt']) ||
+    if (!(hasExactKeys(input, ['type', 'reservationId', 'resourcePoolId', 'contestInstanceId', 'units', 'occurredAt']) ||
+          hasExactKeys(input, ['type', 'reservationId', 'resourcePoolId', 'contestInstanceId', 'examSiteId', 'units', 'occurredAt'])) ||
         typeof input.reservationId !== 'string' || typeof input.resourcePoolId !== 'string' ||
-        typeof input.contestInstanceId !== 'string' || typeof input.units !== 'number' || typeof input.occurredAt !== 'string') {
-      return err({ code: 'invalid-command', message: 'resource.reserve-for-contest requires reservationId, resourcePoolId, contestInstanceId, units, and occurredAt.' });
+        typeof input.contestInstanceId !== 'string' ||
+        (input.examSiteId !== undefined && input.examSiteId !== null && typeof input.examSiteId !== 'string') ||
+        typeof input.units !== 'number' || typeof input.occurredAt !== 'string') {
+      return err({ code: 'invalid-command', message: 'resource.reserve-for-contest requires reservationId, resourcePoolId, contestInstanceId, optional examSiteId, units, and occurredAt.' });
     }
     return reserveResourceForContest(state, {
       reservationId: input.reservationId, resourcePoolId: input.resourcePoolId,
-      contestInstanceId: input.contestInstanceId, units: input.units,
+      contestInstanceId: input.contestInstanceId, examSiteId: input.examSiteId as string | null | undefined, units: input.units,
     }, input.occurredAt);
   }
 

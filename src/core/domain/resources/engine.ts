@@ -2,9 +2,9 @@ import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
 import { isValidGameTime, type GameTime } from '../shared/game-time';
 import type { ResourceKind, ResourcesState } from './types';
-import { getPersonnelResourceCapacity, getPersonnelResourceReservedUnits, hasPersonnelResourceSupplyShortfall, getResourcePoolCapacity, getResourcePoolOperationalCapacity } from './capacity';
+import { getPersonnelResourceCapacity, getPersonnelResourceReservedUnits, hasPersonnelResourceSupplyShortfall, getResourcePoolCapacity, getResourcePoolOperationalCapacity, getResourcePoolSiteOperationalCapacity, getResourcePoolUnallocatedOperationalCapacity } from './capacity';
 import { calculateCashBalance } from '../finance/ledger';
-import type { ResourceMaintenanceAssessment, ResourceMaintenancePoolCost } from './types';
+import type { ResourceMaintenanceAssessment, ResourceMaintenancePoolCost, ResourceMaintenanceSiteCost } from './types';
 
 export type ResourceError =
   | { readonly code: 'invalid-timestamp'; readonly message: string }
@@ -24,7 +24,10 @@ export type ResourceError =
   | { readonly code: 'reservation-not-releasable'; readonly message: string }
   | { readonly code: 'invalid-personnel-supply-mode'; readonly message: string }
   | { readonly code: 'invalid-maintenance-cost'; readonly message: string }
-  | { readonly code: 'maintenance-already-assessed'; readonly message: string };
+  | { readonly code: 'maintenance-already-assessed'; readonly message: string }
+  | { readonly code: 'site-not-found'; readonly message: string }
+  | { readonly code: 'invalid-site-allocation'; readonly message: string }
+  | { readonly code: 'site-allocation-locked'; readonly message: string };
 
 export interface CreateResourcePoolInput {
   readonly id: string;
@@ -44,10 +47,13 @@ export interface SetMonthlyResourceCapacityInput {
   readonly capacityUnits: number;
 }
 
+export interface SetResourcePoolSiteAllocationInput { readonly resourcePoolId: string; readonly examSiteId: string; readonly units: number; }
+
 export interface ReserveResourceInput {
   readonly reservationId: string;
   readonly resourcePoolId: string;
   readonly contestInstanceId: string;
+  readonly examSiteId?: string | null;
   readonly units: number;
 }
 
@@ -115,6 +121,72 @@ export const setResourceMaintenanceRate = (state: GameState, input: SetResourceM
   });
 };
 
+export const setResourcePoolSiteAllocation = (
+  state: GameState,
+  input: SetResourcePoolSiteAllocationInput,
+  occurredAt: string,
+): Result<GameState, ResourceError> => {
+  if (!isIsoTimestamp(occurredAt) || Date.parse(occurredAt) < Date.parse(state.meta.updatedAt)) return err({ code: 'invalid-timestamp', message: 'Site resource allocation updates must not predate the latest game update.' });
+  if (typeof input.resourcePoolId !== 'string' || !input.resourcePoolId.trim() ||
+      typeof input.examSiteId !== 'string' || !input.examSiteId.trim() ||
+      !Number.isSafeInteger(input.units) || input.units < 0) return err({ code: 'invalid-site-allocation', message: 'A site allocation requires pool/site IDs and a non-negative integer unit count.' });
+  const pool = state.resources.pools.find((item) => item.id === input.resourcePoolId.trim());
+  if (!pool) return err({ code: 'pool-not-found', message: 'The referenced resource pool does not exist.' });
+  if (pool.kind === 'personnel') return err({ code: 'invalid-site-allocation', message: 'Personnel pools are managed through personnel staffing, not physical site allocation.' });
+  const site = state.resources.regional.examSites.find((item) => item.id === input.examSiteId.trim());
+  if (!site) return err({ code: 'site-not-found', message: 'The referenced exam site does not exist.' });
+  if (Date.parse(occurredAt) < Date.parse(site.createdAt) || Date.parse(occurredAt) < Date.parse(pool.createdAt)) return err({ code: 'invalid-site-allocation', message: 'A site allocation cannot predate its pool or exam site.' });
+
+  const existing = state.resources.siteAllocations.find((item) => item.resourcePoolId === pool.id && item.examSiteId === site.id);
+  const locked = state.resources.reservations.some((reservation) => {
+    if (reservation.resourcePoolId !== pool.id || reservation.examSiteId !== site.id || reservation.status !== 'reserved') return false;
+    return state.contests.instances.find((contest) => contest.id === reservation.contestInstanceId)?.status === 'planned';
+  });
+  if (locked) return err({ code: 'site-allocation-locked', message: 'This site allocation is referenced by a planned contest reservation; release or complete that reservation before changing it.' });
+
+  const allocations = state.resources.siteAllocations.filter((item) => !(item.resourcePoolId === pool.id && item.examSiteId === site.id));
+  if (input.units > 0) allocations.push({
+    resourcePoolId: pool.id, examSiteId: site.id, units: input.units,
+    createdAt: existing?.createdAt ?? occurredAt, updatedAt: occurredAt,
+  });
+
+  const relevantMonths = new Map<string, GameTime>();
+  relevantMonths.set('base', state.time);
+  for (const override of state.resources.capacityOverrides.filter((item) => item.resourcePoolId === pool.id && item.year * 12 + item.month >= state.time.year * 12 + state.time.month)) {
+    relevantMonths.set(`${override.year}-${override.month}`, { year: override.year, month: override.month });
+  }
+  for (const contest of state.contests.instances) {
+    if (contest.status === 'planned' && state.resources.reservations.some((item) => item.resourcePoolId === pool.id && item.contestInstanceId === contest.id && item.status === 'reserved')) {
+      relevantMonths.set(`${contest.scheduledAt.year}-${contest.scheduledAt.month}`, contest.scheduledAt);
+    }
+  }
+  for (const time of relevantMonths.values()) {
+    const capacity = getResourcePoolCapacity(state.resources, pool.id, time);
+    const allocated = allocations.filter((item) => item.resourcePoolId === pool.id).reduce((sum, item) => sum + item.units, 0);
+    if (capacity === null || allocated > capacity) return err({ code: 'insufficient-capacity', message: 'Site allocations exceed the resource pool capacity for at least one configured month.' });
+    const globalUsed = state.resources.reservations.filter((item) => {
+      if (item.resourcePoolId !== pool.id || item.examSiteId !== null || item.status !== 'reserved') return false;
+      const contest = state.contests.instances.find((candidate) => candidate.id === item.contestInstanceId);
+      return contest?.status === 'planned' && contest.scheduledAt.year === time.year && contest.scheduledAt.month === time.month;
+    }).reduce((sum, item) => sum + item.units, 0);
+    if (globalUsed > capacity - allocated) return err({ code: 'insufficient-capacity', message: 'The new site allocation would consume capacity already committed by global contest reservations.' });
+    for (const allocation of allocations.filter((item) => item.resourcePoolId === pool.id)) {
+      const used = state.resources.reservations.filter((item) => {
+        if (item.resourcePoolId !== pool.id || item.examSiteId !== allocation.examSiteId || item.status !== 'reserved') return false;
+        const contest = state.contests.instances.find((candidate) => candidate.id === item.contestInstanceId);
+        return contest?.status === 'planned' && contest.scheduledAt.year === time.year && contest.scheduledAt.month === time.month;
+      }).reduce((sum, item) => sum + item.units, 0);
+      if (used > allocation.units) return err({ code: 'insufficient-capacity', message: 'A site allocation cannot be reduced below its existing monthly reservations.' });
+    }
+  }
+  const previousUnits = existing?.units ?? 0;
+  const siteAllocationHistory = previousUnits === input.units ? state.resources.siteAllocationHistory : [...state.resources.siteAllocationHistory, {
+    id: `site-allocation:${JSON.stringify([pool.id, site.id, occurredAt, state.resources.siteAllocationHistory.length + 1])}`,
+    resourcePoolId: pool.id, examSiteId: site.id, previousUnits, nextUnits: input.units, occurredAt,
+  }];
+  return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, siteAllocations: allocations, siteAllocationHistory } });
+};
+
 export const assessMonthlyResourceMaintenance = (state: GameState, targetTime: GameTime, occurredAt: string): Result<GameState, ResourceError> => {
   if (state.timeline.phase !== 'free') return err({ code: 'invalid-timestamp', message: 'Maintenance is assessed before monthly resolution starts.' });
   if (!isIsoTimestamp(occurredAt) || Date.parse(occurredAt) < Date.parse(state.meta.updatedAt)) return err({ code: 'invalid-timestamp', message: 'Maintenance assessment timestamp must not predate the latest game update.' });
@@ -130,6 +202,13 @@ export const assessMonthlyResourceMaintenance = (state: GameState, targetTime: G
     if (!Number.isSafeInteger(amount)) return err({ code: 'invalid-maintenance-cost', message: 'A resource pool maintenance cost exceeds the safe integer range.' });
     poolBreakdown.push({ resourcePoolId: pool.id, capacityUnits, costPerUnit: pool.monthlyMaintenanceCostPerUnit, amount });
   }
+  const siteBreakdown: ResourceMaintenanceSiteCost[] = poolBreakdown.flatMap((poolCost) => state.resources.siteAllocations
+    .filter((allocation) => allocation.resourcePoolId === poolCost.resourcePoolId)
+    .map((allocation) => ({
+      resourcePoolId: poolCost.resourcePoolId, examSiteId: allocation.examSiteId,
+      capacityUnits: allocation.units, costPerUnit: poolCost.costPerUnit,
+      amount: allocation.units * poolCost.costPerUnit,
+    })));
   const totalDue = poolBreakdown.reduce((sum, item) => sum + item.amount, 0);
   if (!Number.isSafeInteger(totalDue)) return err({ code: 'invalid-maintenance-cost', message: 'Total monthly resource maintenance cost exceeds the safe integer range.' });
   const availableCash = calculateCashBalance(state.finance);
@@ -141,7 +220,7 @@ export const assessMonthlyResourceMaintenance = (state: GameState, targetTime: G
   const id = `resource-maintenance:${targetTime.year}-${String(targetTime.month).padStart(2, '0')}`;
   const status: ResourceMaintenanceAssessment['status'] = shortfall === 0 ? 'maintained' : paidAmount === 0 ? 'deferred' : 'partial';
   const assessment: ResourceMaintenanceAssessment = {
-    id, year: targetTime.year, month: targetTime.month, poolBreakdown, totalDue, paidAmount, shortfall,
+    id, year: targetTime.year, month: targetTime.month, poolBreakdown, siteBreakdown, totalDue, paidAmount, shortfall,
     status, capacityFactor, transactionId: paidAmount > 0 ? id : null, assessedAt: occurredAt,
   };
   if (state.finance.transactions.some((item) => item.id === id)) return err({ code: 'maintenance-already-assessed', message: 'A maintenance transaction already exists for this month.' });
@@ -202,6 +281,9 @@ export const setMonthlyResourceCapacity = (
     return err({ code: 'capacity-change-time-reversed', message: 'A monthly capacity update cannot move its recorded timestamp backwards.' });
   }
 
+  const allocatedUnits = state.resources.siteAllocations.filter((item) => item.resourcePoolId === pool.id).reduce((sum, item) => sum + item.units, 0);
+  if (allocatedUnits > input.capacityUnits) return err({ code: 'insufficient-capacity', message: 'The new monthly capacity is lower than the units already allocated to exam sites.' });
+
   const usedUnits = state.resources.reservations
     .filter((reservation) => {
       if (reservation.resourcePoolId !== pool.id || reservation.status === 'released') return false;
@@ -210,8 +292,13 @@ export const setMonthlyResourceCapacity = (
         contest.scheduledAt.month === input.effectiveAt.month;
     })
     .reduce((total, reservation) => total + reservation.units, 0);
-  if (input.capacityUnits < usedUnits) {
-    return err({ code: 'insufficient-capacity', message: 'The new monthly capacity is lower than the capacity already reserved or fulfilled for that month.' });
+  const globalUsedUnits = state.resources.reservations.filter((reservation) => {
+    if (reservation.resourcePoolId !== pool.id || reservation.examSiteId !== null || reservation.status === 'released') return false;
+    const contest = state.contests.instances.find((item) => item.id === reservation.contestInstanceId);
+    return contest?.scheduledAt.year === input.effectiveAt.year && contest.scheduledAt.month === input.effectiveAt.month;
+  }).reduce((sum, reservation) => sum + reservation.units, 0);
+  if (input.capacityUnits < usedUnits || globalUsedUnits > input.capacityUnits - allocatedUnits) {
+    return err({ code: 'insufficient-capacity', message: 'The new monthly capacity would invalidate existing site allocations or contest reservations.' });
   }
 
   const override = {
@@ -249,6 +336,7 @@ export const reserveResourceForContest = (
     typeof input.reservationId !== 'string' || input.reservationId.trim().length === 0 ||
     typeof input.resourcePoolId !== 'string' || input.resourcePoolId.trim().length === 0 ||
     typeof input.contestInstanceId !== 'string' || input.contestInstanceId.trim().length === 0 ||
+    (input.examSiteId !== undefined && input.examSiteId !== null && (typeof input.examSiteId !== 'string' || input.examSiteId.trim().length === 0)) ||
     !Number.isSafeInteger(input.units) || input.units <= 0
   ) {
     return err({ code: 'invalid-reservation', message: 'A reservation requires valid IDs and a positive safe-integer unit count.' });
@@ -268,28 +356,39 @@ export const reserveResourceForContest = (
   if (monthIndex(contest.scheduledAt) < monthIndex(state.time)) {
     return err({ code: 'contest-date-passed', message: 'The contest is scheduled before the current game month.' });
   }
+  const examSiteId = input.examSiteId?.trim() ?? null;
   if (
     state.resources.reservations.some((item) =>
       item.id === input.reservationId.trim() ||
-      (item.resourcePoolId === pool.id && item.contestInstanceId === contest.id),
+      (item.resourcePoolId === pool.id && item.contestInstanceId === contest.id && item.examSiteId === examSiteId),
     )
   ) {
     return err({ code: 'duplicate-reservation', message: 'A reservation ID or resource-pool/contest pair already exists.' });
   }
 
-  const usedUnits = state.resources.reservations
-    .filter((item) => {
-      if (item.resourcePoolId !== pool.id || item.status === 'released') return false;
-      const reservedContest = state.contests.instances.find((candidate) => candidate.id === item.contestInstanceId);
-      return reservedContest !== undefined &&
-        reservedContest.scheduledAt.year === contest.scheduledAt.year &&
-        reservedContest.scheduledAt.month === contest.scheduledAt.month;
-    })
-    .reduce((sum, item) => sum + item.units, 0);
+  if (examSiteId !== null) {
+    if (pool.kind === 'personnel') return err({ code: 'invalid-reservation', message: 'Personnel reservations remain organization-wide; site-level staffing uses M3.17 assignments.' });
+    const assigned = state.resources.regional.contestAssignments.some((item) => item.contestInstanceId === contest.id && item.examSiteId === examSiteId);
+    const allocation = state.resources.siteAllocations.find((item) => item.resourcePoolId === pool.id && item.examSiteId === examSiteId);
+    if (!assigned || !allocation) return err({ code: 'invalid-reservation', message: 'A site-scoped reservation requires both an assigned contest site and an explicit pool-to-site allocation.' });
+  }
 
-  const capacityUnits = getResourcePoolOperationalCapacity(state.resources, pool.id, contest.scheduledAt, usedUnits);
-  if (capacityUnits === null || !Number.isSafeInteger(usedUnits + input.units) || usedUnits + input.units > capacityUnits) {
-    return err({ code: 'insufficient-capacity', message: 'The requested reservation exceeds this pool’s capacity for the contest month.' });
+  const reservationsInMonth = state.resources.reservations.filter((item) => {
+    if (item.resourcePoolId !== pool.id || item.status === 'released') return false;
+    const reservedContest = state.contests.instances.find((candidate) => candidate.id === item.contestInstanceId);
+    return reservedContest !== undefined && reservedContest.scheduledAt.year === contest.scheduledAt.year && reservedContest.scheduledAt.month === contest.scheduledAt.month;
+  });
+  const usedUnits = reservationsInMonth.reduce((sum, item) => sum + item.units, 0);
+  const scopedUsedUnits = reservationsInMonth.filter((item) => item.examSiteId === examSiteId).reduce((sum, item) => sum + item.units, 0);
+  const scopedCapacity = examSiteId === null
+    ? getResourcePoolUnallocatedOperationalCapacity(state.resources, pool.id, contest.scheduledAt, scopedUsedUnits)
+    : getResourcePoolSiteOperationalCapacity(state.resources, pool.id, examSiteId, contest.scheduledAt, scopedUsedUnits);
+  const totalCapacity = getResourcePoolOperationalCapacity(state.resources, pool.id, contest.scheduledAt, usedUnits);
+  if (!Number.isSafeInteger(scopedUsedUnits + input.units) || scopedUsedUnits + input.units > scopedCapacity ||
+      totalCapacity === null || !Number.isSafeInteger(usedUnits + input.units) || usedUnits + input.units > totalCapacity) {
+    return err({ code: 'insufficient-capacity', message: examSiteId === null
+      ? 'The requested global reservation exceeds the pool capacity not allocated to exam sites.'
+      : 'The requested site reservation exceeds the capacity allocated to this exam site for the contest month.' });
   }
 
   if (pool.kind === 'personnel' && state.resources.personnelSupplyMode === 'organization' &&
@@ -305,6 +404,7 @@ export const reserveResourceForContest = (
         id: input.reservationId.trim(),
         resourcePoolId: pool.id,
         contestInstanceId: contest.id,
+        examSiteId,
         units: input.units,
         reservedAt: occurredAt,
         status: 'reserved',

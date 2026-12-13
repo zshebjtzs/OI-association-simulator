@@ -50,12 +50,16 @@ export const executeRegionalCommand = (state: GameState, input: unknown): Result
   }
   if (input.type === 'regional.assign-site' &&
       (hasKeys(input, ['type', 'assignmentId', 'contestInstanceId', 'examSiteId', 'expectedParticipants', 'allocatedCapacity', 'role', 'occurredAt']) ||
-       hasKeys(input, ['type', 'assignmentId', 'contestInstanceId', 'examSiteId', 'expectedParticipants', 'allocatedCapacity', 'requiredStaffingUnits', 'role', 'occurredAt'])) &&
+       hasKeys(input, ['type', 'assignmentId', 'contestInstanceId', 'examSiteId', 'expectedParticipants', 'allocatedCapacity', 'requiredStaffingUnits', 'role', 'occurredAt']) ||
+       hasKeys(input, ['type', 'assignmentId', 'contestInstanceId', 'examSiteId', 'expectedParticipants', 'allocatedCapacity', 'requiredStaffingUnits', 'requiredEquipmentUnits', 'requiredVenueUnits', 'role', 'occurredAt'])) &&
       typeof input.assignmentId === 'string' && typeof input.contestInstanceId === 'string' && typeof input.examSiteId === 'string' &&
       typeof input.expectedParticipants === 'number' && typeof input.allocatedCapacity === 'number' &&
       (input.requiredStaffingUnits === undefined || typeof input.requiredStaffingUnits === 'number') &&
+      (input.requiredEquipmentUnits === undefined || typeof input.requiredEquipmentUnits === 'number') &&
+      (input.requiredVenueUnits === undefined || typeof input.requiredVenueUnits === 'number') &&
       (input.role === 'primary' || input.role === 'additional') && typeof input.occurredAt === 'string') {
-    return assignExamSiteToContest(state, { assignmentId: input.assignmentId, contestInstanceId: input.contestInstanceId, examSiteId: input.examSiteId, expectedParticipants: input.expectedParticipants, allocatedCapacity: input.allocatedCapacity, requiredStaffingUnits: input.requiredStaffingUnits as number | undefined, role: input.role as ExamSiteRole }, input.occurredAt);
+    return assignExamSiteToContest(state, { assignmentId: input.assignmentId, contestInstanceId: input.contestInstanceId, examSiteId: input.examSiteId, expectedParticipants: input.expectedParticipants, allocatedCapacity: input.allocatedCapacity, requiredStaffingUnits: input.requiredStaffingUnits as number | undefined, requiredEquipmentUnits: input.requiredEquipmentUnits as number | undefined,
+      requiredVenueUnits: input.requiredVenueUnits as number | undefined, role: input.role as ExamSiteRole }, input.occurredAt);
   }
   if (input.type === 'regional.remove-site-assignment' && hasKeys(input, ['type', 'contestInstanceId', 'examSiteId', 'occurredAt']) &&
       typeof input.contestInstanceId === 'string' && typeof input.examSiteId === 'string' && typeof input.occurredAt === 'string') {

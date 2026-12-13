@@ -32,8 +32,8 @@ describe('resource ledger save migration', () => {
 
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(31);
-    expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], capacityOverrides: [], maintenanceAssessments: [], regional: { provinces: [], examSites: [], contestAssignments: [], siteOperations: [], partnerships: [], operationHistory: [] } });
+    expect(migrated.value.schemaVersion).toBe(32);
+    expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], siteAllocations: [], siteAllocationHistory: [], capacityOverrides: [], maintenanceAssessments: [], regional: { provinces: [], examSites: [], contestAssignments: [], siteOperations: [], partnerships: [], operationHistory: [] } });
   });
   it('migrates v12 saves by adding an empty requirement list to historical contest snapshots', () => {
     const created = createNewGame({
@@ -46,11 +46,13 @@ describe('resource ledger save migration', () => {
     expect(created.ok).toBe(true);
     if (!created.ok) return;
 
-    const { capacityOverrides, personnelSupplyMode, maintenanceAssessments, regional, ...legacyResources } = created.value.resources;
+    const { capacityOverrides, personnelSupplyMode, maintenanceAssessments, regional, siteAllocations, siteAllocationHistory, ...legacyResources } = created.value.resources;
     void capacityOverrides;
     void personnelSupplyMode;
     void maintenanceAssessments;
     void regional;
+    void siteAllocations;
+    void siteAllocationHistory;
     const { personnelServiceProfiles, personnelAvailabilityOverrides, personnelContestRoleProfiles, ...legacyOrganization } = created.value.organization;
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
@@ -67,8 +69,8 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(31);
-    expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], capacityOverrides: [], maintenanceAssessments: [], regional: { provinces: [], examSites: [], contestAssignments: [], siteOperations: [], partnerships: [], operationHistory: [] } });
+    expect(migrated.value.schemaVersion).toBe(32);
+    expect(migrated.value.gameState.resources).toEqual({ personnelSupplyMode: 'manual', pools: [], reservations: [], siteAllocations: [], siteAllocationHistory: [], capacityOverrides: [], maintenanceAssessments: [], regional: { provinces: [], examSites: [], contestAssignments: [], siteOperations: [], partnerships: [], operationHistory: [] } });
   });
 
   it('migrates v13 resource pools without changing historical capacity or reservations', () => {
@@ -105,9 +107,9 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(31);
+    expect(migrated.value.schemaVersion).toBe(32);
     expect(migrated.value.gameState.resources).toEqual({
-      personnelSupplyMode: 'manual', pools: [{ ...pool, monthlyMaintenanceCostPerUnit: 0 }], reservations: [], capacityOverrides: [], maintenanceAssessments: [], regional: { provinces: [], examSites: [], contestAssignments: [], siteOperations: [], partnerships: [], operationHistory: [] },
+      personnelSupplyMode: 'manual', pools: [{ ...pool, monthlyMaintenanceCostPerUnit: 0 }], reservations: [], siteAllocations: [], siteAllocationHistory: [], capacityOverrides: [], maintenanceAssessments: [], regional: { provinces: [], examSites: [], contestAssignments: [], siteOperations: [], partnerships: [], operationHistory: [] },
     });
   });
 
@@ -126,10 +128,12 @@ describe('resource ledger save migration', () => {
     void personnelServiceProfiles;
     void personnelAvailabilityOverrides;
     void personnelContestRoleProfiles;
-    const { personnelSupplyMode, maintenanceAssessments, regional, ...legacyResources } = created.value.resources;
+    const { personnelSupplyMode, maintenanceAssessments, regional, siteAllocations, siteAllocationHistory, ...legacyResources } = created.value.resources;
     void personnelSupplyMode;
     void maintenanceAssessments;
     void regional;
+    void siteAllocations;
+    void siteAllocationHistory;
     const { tutorial, participants, nationalTeam, ...createdWithoutTutorial } = created.value;
     void tutorial;
     void participants;
@@ -142,7 +146,7 @@ describe('resource ledger save migration', () => {
     });
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(31);
+    expect(migrated.value.schemaVersion).toBe(32);
     expect(migrated.value.gameState.organization.personnel).toEqual([
       { id: 'legacy-member', name: '历史成员', problemSettingSkill: 88, stability: 76 },
     ]);

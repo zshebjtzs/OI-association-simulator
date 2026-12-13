@@ -76,6 +76,8 @@ export interface ContestSiteAssignment {
   readonly expectedParticipants: number;
   readonly allocatedCapacity: number;
   readonly requiredStaffingUnits: number;
+  readonly requiredEquipmentUnits: number;
+  readonly requiredVenueUnits: number;
   readonly siteCapacitySnapshot: number;
   readonly networkReliabilitySnapshot: number;
   readonly equipmentReliabilitySnapshot: number;

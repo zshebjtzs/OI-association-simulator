@@ -3,7 +3,9 @@ import { computed, ref, watch } from 'vue';
 import type { GameState } from '../core/domain/game-state';
 import { executeRegionalCommand } from '../core/application/commands/regional-command';
 import { executeContestCommand } from '../core/application/commands/contest-command';
+import { executeResourceCommand } from '../core/application/commands/resource-command';
 import { getContestSitePlan } from '../core/domain/resources/regional-engine';
+import { getResourcePoolCapacity } from '../core/domain/resources/capacity';
 import { getRegionalNetworkOverview } from '../core/application/queries/regional-query';
 import type { ProvincialOrganization, RegionalContestStage } from '../core/domain/resources/regional-types';
 import type { ContestPersonnelRole } from '../core/domain/organization/types';
@@ -29,6 +31,14 @@ const allocatedCapacity = ref(100);
 const expectedParticipants = ref(80);
 const assignmentRole = ref<'primary' | 'additional'>('primary');
 const requiredStaffingUnits = ref(1);
+const requiredEquipmentUnits = ref(0);
+const requiredVenueUnits = ref(0);
+const selectedResourceSiteId = ref('');
+const selectedResourcePoolId = ref('');
+const resourceAllocationUnits = ref(1);
+const selectedReservationSiteId = ref('');
+const selectedReservationPoolId = ref('');
+const resourceReservationUnits = ref(1);
 const selectedStaffingSiteId = ref('');
 const selectedStaffingPersonnelId = ref('');
 const selectedStaffingRole = ref<ContestPersonnelRole>('judge');
@@ -77,13 +87,29 @@ const availableSites = computed(() => {
 watch(availableSites, (items) => { if (!items.some((item) => item.id === selectedSiteId.value)) selectedSiteId.value = items[0]?.id ?? ''; }, { immediate: true });
 const networkOverview = computed(() => getRegionalNetworkOverview(props.game));
 const assignmentRows = computed(() => networkOverview.value.assignments);
+const physicalResourcePools = computed(() => props.game.resources.pools.filter((pool) => pool.kind === 'equipment' || pool.kind === 'venue'));
+const siteResourceRows = computed(() => networkOverview.value.siteResources);
+const resourcePoolSummaries = computed(() => physicalResourcePools.value.map((pool) => {
+  const currentCapacity = getResourcePoolCapacity(props.game.resources, pool.id, props.game.time) ?? 0;
+  const allocatedUnits = props.game.resources.siteAllocations.filter((item) => item.resourcePoolId === pool.id).reduce((sum, item) => sum + item.units, 0);
+  const globalReservedUnits = props.game.resources.reservations.filter((item) => item.resourcePoolId === pool.id && item.examSiteId === null && item.status !== 'released' && props.game.contests.instances.find((contest) => contest.id === item.contestInstanceId)?.scheduledAt.year === props.game.time.year && props.game.contests.instances.find((contest) => contest.id === item.contestInstanceId)?.scheduledAt.month === props.game.time.month).reduce((sum, item) => sum + item.units, 0);
+  const siteReservedUnits = props.game.resources.reservations.filter((item) => item.resourcePoolId === pool.id && item.examSiteId !== null && item.status !== 'released' && props.game.contests.instances.find((contest) => contest.id === item.contestInstanceId)?.scheduledAt.year === props.game.time.year && props.game.contests.instances.find((contest) => contest.id === item.contestInstanceId)?.scheduledAt.month === props.game.time.month).reduce((sum, item) => sum + item.units, 0);
+  return { ...pool, currentCapacity, allocatedUnits, publicUnits: Math.max(0, currentCapacity - allocatedUnits), globalReservedUnits, siteReservedUnits };
+}));
+const currentMaintenance = computed(() => networkOverview.value.currentMaintenance);
+watch(physicalResourcePools, (items) => { if (!items.some((item) => item.id === selectedResourcePoolId.value)) selectedResourcePoolId.value = items[0]?.id ?? ''; if (!items.some((item) => item.id === selectedReservationPoolId.value)) selectedReservationPoolId.value = items[0]?.id ?? ''; }, { immediate: true });
+watch(() => props.game.resources.regional.examSites, (items) => { if (!items.some((item) => item.id === selectedResourceSiteId.value)) selectedResourceSiteId.value = items[0]?.id ?? ''; }, { immediate: true });
 const plan = computed(() => selectedContest.value ? getContestSitePlan(props.game, selectedContest.value.id) : null);
 const selectedContestSiteAssignments = computed(() => selectedContest.value
   ? props.game.resources.regional.contestAssignments.filter((item) => item.contestInstanceId === selectedContest.value?.id)
   : []);
 watch(selectedContestSiteAssignments, (items) => {
   if (!items.some((item) => item.examSiteId === selectedStaffingSiteId.value)) selectedStaffingSiteId.value = items[0]?.examSiteId ?? '';
+  if (!items.some((item) => item.examSiteId === selectedReservationSiteId.value)) selectedReservationSiteId.value = items[0]?.examSiteId ?? '';
 }, { immediate: true });
+const selectedContestResourceReservations = computed(() => selectedContest.value
+  ? props.game.resources.reservations.filter((item) => item.contestInstanceId === selectedContest.value?.id && item.examSiteId !== null)
+  : []);
 const selectedContestStaffing = computed(() => selectedContest.value?.staffingAssignments.map((assignment) => ({
   ...assignment,
   personnelName: props.game.organization.personnel.find((person) => person.id === assignment.personnelId)?.name ?? '未知成员',
@@ -154,9 +180,50 @@ function assignSite(): void {
     type: 'regional.assign-site', assignmentId: `site-assignment:${selectedContest.value.id}:${selectedSiteId.value}`,
     contestInstanceId: selectedContest.value.id, examSiteId: selectedSiteId.value,
     expectedParticipants: expectedParticipants.value, allocatedCapacity: allocatedCapacity.value,
-    requiredStaffingUnits: requiredStaffingUnits.value, role: assignmentRole.value,
+    requiredStaffingUnits: requiredStaffingUnits.value, requiredEquipmentUnits: requiredEquipmentUnits.value,
+    requiredVenueUnits: requiredVenueUnits.value, role: assignmentRole.value,
     occurredAt: new Date().toISOString(),
   }, '考点已分配至赛事。');
+}
+
+function saveSiteResourceAllocation(): void {
+  if (!selectedResourceSiteId.value || !selectedResourcePoolId.value) return;
+  const result = executeResourceCommand(props.game, {
+    type: 'resource.set-site-allocation', resourcePoolId: selectedResourcePoolId.value,
+    examSiteId: selectedResourceSiteId.value, units: resourceAllocationUnits.value,
+    occurredAt: new Date().toISOString(),
+  });
+  if (!result.ok) { feedback.value = result.error.message; error.value = true; return; }
+  feedback.value = resourceAllocationUnits.value === 0 ? '考点资源分配已解除。' : '考点资源分配已更新。';
+  error.value = false;
+  emit('commit', result.value, feedback.value);
+}
+
+function reserveSiteResource(): void {
+  if (!selectedContest.value || !selectedReservationSiteId.value || !selectedReservationPoolId.value) return;
+  const pool = physicalResourcePools.value.find((item) => item.id === selectedReservationPoolId.value);
+  if (!pool) return;
+  const result = executeResourceCommand(props.game, {
+    type: 'resource.reserve-for-contest',
+    reservationId: `site-reservation:${selectedContest.value.id}:${selectedReservationSiteId.value}:${pool.id}`,
+    resourcePoolId: pool.id, contestInstanceId: selectedContest.value.id,
+    examSiteId: selectedReservationSiteId.value, units: resourceReservationUnits.value,
+    occurredAt: new Date().toISOString(),
+  });
+  if (!result.ok) { feedback.value = result.error.message; error.value = true; return; }
+  feedback.value = '考点设备/场地资源已预留。';
+  error.value = false;
+  emit('commit', result.value, feedback.value);
+}
+
+function releaseSiteResourceReservation(reservationId: string): void {
+  const result = executeResourceCommand(props.game, {
+    type: 'resource.release-reservation', reservationId, occurredAt: new Date().toISOString(),
+  });
+  if (!result.ok) { feedback.value = result.error.message; error.value = true; return; }
+  feedback.value = '考点资源预留已释放。';
+  error.value = false;
+  emit('commit', result.value, feedback.value);
 }
 
 function assignStaffing(): void {
@@ -243,7 +310,7 @@ function toggleSite(siteIdValue: string): void {
   <section class="regional-workspace">
     <header class="heading">
       <div><span class="eyebrow">PROVINCIAL ORGANIZATION / EXAM SITE NETWORK</span><h1>省级组织与考点网络</h1><p>建立省级组织、维护长期合作考点，并为具体赛事实例分配机位容量。</p></div>
-      <span class="schema">SAVE V31</span>
+      <span class="schema">SAVE V32</span>
     </header>
 
     <p v-if="feedback" :class="['feedback', { error }]">{{ feedback }}</p>
@@ -310,20 +377,56 @@ function toggleSite(siteIdValue: string): void {
     </article>
 
     <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">SITE RESOURCE MAPPING</span><h2>考点设备 / 场地资源池分配</h2></div><span class="index">{{ siteResourceRows.length }} 条映射</span></div>
+      <p class="footnote">只映射设备与场地资源池；分配单位是抽象资源容量，不代表电脑、座位或机位数量。每个资源池的考点分配总量与未分配公共容量共同受资源池月度容量约束。</p>
+      <div class="allocation-form" v-if="game.resources.regional.examSites.length && physicalResourcePools.length">
+        <div class="two">
+          <label>考点<select v-model="selectedResourceSiteId"><option v-for="site in game.resources.regional.examSites" :key="site.id" :value="site.id">{{ site.cityName }} · {{ site.hostSchoolName }}</option></select></label>
+          <label>资源池<select v-model="selectedResourcePoolId"><option v-for="pool in physicalResourcePools" :key="pool.id" :value="pool.id">{{ pool.kind === 'equipment' ? '设备' : '场地' }} · {{ pool.name }}（总容量 {{ pool.capacityUnits }}）</option></select></label>
+        </div>
+        <label>分配抽象单位<input v-model.number="resourceAllocationUnits" type="number" min="0" step="1" /></label>
+        <button class="primary" :disabled="!selectedResourceSiteId || !selectedResourcePoolId || resourceAllocationUnits < 0" @click="saveSiteResourceAllocation">保存资源分配（0 表示解除）</button>
+      </div>
+      <p v-else class="empty">需要先建立考点和设备/场地资源池，才能建立映射。人员池不参与该映射。</p>
+      <div v-if="resourcePoolSummaries.length" class="assignment-list">
+        <div v-for="pool in resourcePoolSummaries" :key="pool.id" class="assignment-row">
+          <div><strong>{{ pool.name }} · {{ pool.kind === 'equipment' ? '设备池' : '场地池' }}</strong><small>本月配置容量 {{ pool.currentCapacity }} · 考点已分配 {{ pool.allocatedUnits }} · 公共剩余 {{ pool.publicUnits }}</small><small>本月站点预留 {{ pool.siteReservedUnits }} · 公共预留 {{ pool.globalReservedUnits }} · 维护单价 {{ pool.monthlyMaintenanceCostPerUnit }} / 单位</small></div>
+        </div>
+      </div>
+      <div v-if="siteResourceRows.length" class="assignment-list">
+        <div v-for="item in siteResourceRows" :key="item.resourcePoolId + ':' + item.examSiteId" class="assignment-row">
+          <div><strong>{{ game.resources.regional.examSites.find((site) => site.id === item.examSiteId)?.hostSchoolName ?? item.examSiteId }} · {{ item.poolName }}</strong><small>{{ item.kind === 'equipment' ? '设备池' : '场地池' }} · 分配 {{ item.units }} 单位 · 本月维护后可用 {{ item.operationalUnits }} 单位</small><small>按当前分配估算维护成本：{{ item.monthlyMaintenanceAttribution }} / 月（单价 {{ item.costPerUnit }}）</small></div>
+        </div>
+      </div>
+      <p v-else class="empty">尚无考点资源映射。未分配部分仍保留为资源池公共容量。</p>
+      <div v-if="networkOverview.siteAllocationHistory.length" class="assignment-list">
+        <div v-for="change in networkOverview.siteAllocationHistory" :key="change.id" class="assignment-row">
+          <div><strong>{{ game.resources.pools.find((pool) => pool.id === change.resourcePoolId)?.name ?? change.resourcePoolId }} · {{ game.resources.regional.examSites.find((site) => site.id === change.examSiteId)?.hostSchoolName ?? change.examSiteId }}</strong><small>{{ change.occurredAt }} · {{ change.previousUnits }} → {{ change.nextUnits }} 单位</small></div>
+        </div>
+      </div>
+      <div v-if="currentMaintenance" class="plan-status">
+        <strong>本月维护评估：{{ currentMaintenance.status === 'maintained' ? '已足额维护' : currentMaintenance.status === 'partial' ? '部分支付' : '未支付' }}</strong>
+        <span>总应付 {{ currentMaintenance.totalDue }} · 实付 {{ currentMaintenance.paidAmount }} · 缺口 {{ currentMaintenance.shortfall }} · 全局容量系数 {{ Math.round(currentMaintenance.capacityFactor * 100) }}%</span>
+        <span v-for="item in currentMaintenance.siteBreakdown" :key="item.resourcePoolId + ':' + item.examSiteId">{{ game.resources.regional.examSites.find((site) => site.id === item.examSiteId)?.hostSchoolName ?? item.examSiteId }}：维护成本归属 {{ item.amount }}</span>
+        <span>站点归属是同一维护账单的成本分析，不会额外扣款；当前维护系数仍为全局系数。</span>
+      </div>
+    </article>
+
+    <article class="panel">
       <div class="panel-heading"><div><span class="eyebrow">CONTEST SITE ALLOCATION</span><h2>赛事考点分配</h2></div><span class="index">{{ assignmentRows.length }} 条分配 · {{ networkOverview.unassignedPlannedContests.length }} 场待完善</span></div>
       <div v-if="plannedContests.length" class="allocation-form">
         <label>待筹备赛事<select v-model="selectedContestId"><option v-for="contest in plannedContests" :key="contest.id" :value="contest.id">{{ contest.definitionSnapshot.name }} · {{ contest.scheduledAt.year }} 年 {{ contest.scheduledAt.month }} 月</option></select></label>
-        <div v-if="selectedContest && plan" class="plan-status"><strong>地区预计人数：{{ plan.expectedParticipants }} / {{ plan.requiredParticipants }}</strong><span>机位容量：{{ plan.allocatedCapacity }} / {{ plan.requiredCapacity }}</span><span>{{ plan.sufficient ? '机位、人员保障与省级主考点规则已满足' : plan.reasons.join('；') }}</span><span v-for="coverage in plan.staffingCoverage" :key="coverage.examSiteId">{{ coverage.hostSchoolName }}：人员保障 {{ coverage.assignedUnits }} / {{ coverage.requiredUnits }} 单位，缺口 {{ coverage.shortfall }}</span></div>
+        <div v-if="selectedContest && plan" class="plan-status"><strong>地区预计人数：{{ plan.expectedParticipants }} / {{ plan.requiredParticipants }}</strong><span>机位容量：{{ plan.allocatedCapacity }} / {{ plan.requiredCapacity }}</span><span>{{ plan.sufficient ? '机位、人员、设备/场地保障与省级主考点规则已满足' : plan.reasons.join('；') }}</span><span v-for="coverage in plan.staffingCoverage" :key="coverage.examSiteId">{{ coverage.hostSchoolName }}：人员保障 {{ coverage.assignedUnits }} / {{ coverage.requiredUnits }} 单位，缺口 {{ coverage.shortfall }}</span><span v-for="coverage in plan.resourceCoverage" :key="coverage.examSiteId + ':' + coverage.kind">{{ coverage.hostSchoolName }}：{{ coverage.kind === 'equipment' ? '设备' : '场地' }}预留 {{ coverage.reservedUnits }} / {{ coverage.requiredUnits }} 单位；映射 {{ coverage.allocatedUnits }}，维护后容量 {{ coverage.availableUnits }}，缺口 {{ coverage.shortfall }}</span></div>
         <div class="two"><label>可用考点<select v-model="selectedSiteId"><option value="" disabled>选择考点</option><option v-for="site in availableSites" :key="site.id" :value="site.id">{{ game.resources.regional.provinces.find((item) => item.id === site.provinceId)?.name }} · {{ site.cityName }} · {{ site.hostSchoolName }}（{{ site.operationalCapacity }}）</option></select></label><label>地区预计参赛人数<input v-model.number="expectedParticipants" type="number" min="0" step="1" /></label>
         <label>分配机位<input v-model.number="allocatedCapacity" type="number" min="1" step="1" /></label>
-        <label>所需现场保障单位<input v-model.number="requiredStaffingUnits" type="number" min="0" step="1" /></label></div>
+        <label>所需现场保障单位<input v-model.number="requiredStaffingUnits" type="number" min="0" step="1" /></label><label>所需设备资源单位<input v-model.number="requiredEquipmentUnits" type="number" min="0" step="1" /></label><label>所需场地资源单位<input v-model.number="requiredVenueUnits" type="number" min="0" step="1" /></label></div>
         <label>考点角色<select v-model="assignmentRole"><option value="primary">主考点</option><option value="additional">附加考点</option></select></label>
         <button class="primary" :disabled="!selectedContest || !selectedSiteId || allocatedCapacity <= 0 || expectedParticipants < 0 || expectedParticipants > allocatedCapacity" @click="assignSite">分配考点</button>
       </div>
       <p v-else class="empty">当前没有待分配考点的 CSP-J/S 或 NOIP 筹备实例。</p>
       <div v-if="assignmentRows.length" class="assignment-list">
         <div v-for="assignment in assignmentRows" :key="assignment.id" class="assignment-row">
-          <div><strong>{{ assignment.contestName }}</strong><small>{{ assignment.provinceName }} · {{ assignment.cityName }} · {{ assignment.hostSchoolName }}</small><small>{{ assignment.role === 'primary' ? '主考点' : '附加考点' }} · 预计 {{ assignment.expectedParticipants }} 人 · {{ assignment.allocatedCapacity }} 机位</small><small>现场人员 {{ assignment.staffing.assignedUnits }} / {{ assignment.staffing.requiredUnits }} 单位 · 缺口 {{ assignment.staffing.shortfall }}</small></div>
+          <div><strong>{{ assignment.contestName }}</strong><small>{{ assignment.provinceName }} · {{ assignment.cityName }} · {{ assignment.hostSchoolName }}</small><small>{{ assignment.role === 'primary' ? '主考点' : '附加考点' }} · 预计 {{ assignment.expectedParticipants }} 人 · {{ assignment.allocatedCapacity }} 机位</small><small>现场人员 {{ assignment.staffing.assignedUnits }} / {{ assignment.staffing.requiredUnits }} 单位 · 缺口 {{ assignment.staffing.shortfall }}</small><small v-for="coverage in assignment.resourceCoverage" :key="coverage.kind">{{ coverage.kind === 'equipment' ? '设备' : '场地' }}资源：{{ coverage.reservedUnits }} / {{ coverage.requiredUnits }} 单位</small></div>
           <button v-if="game.contests.instances.find((item) => item.id === assignment.contestInstanceId)?.status === 'planned'" class="secondary" @click="removeAssignment(assignment.contestInstanceId, assignment.examSiteId)">移除分配</button>
           <span v-else class="status locked">历史快照</span>
         </div>
@@ -349,6 +452,27 @@ function toggleSite(siteIdValue: string): void {
       </div>
       <p v-else class="empty">尚无人员排班。赛事创建时的统筹人员排班也会显示在此。</p>
     </article>
+    <article class="panel">
+      <div class="panel-heading"><div><span class="eyebrow">SITE RESOURCE RESERVATIONS</span><h2>赛事考点设备 / 场地预留</h2></div><span class="index">{{ selectedContestResourceReservations.length }} 条站点预留</span></div>
+      <p class="footnote">赛事总资源需求仍按原有资源类别汇总。站点预留会计入同一赛事总资源覆盖，同时受对应考点分配额度限制；赛事统筹预留只能使用未分配给考点的公共容量。</p>
+      <div v-if="selectedContest && selectedContestSiteAssignments.length && physicalResourcePools.length" class="allocation-form">
+        <div class="two">
+          <label>赛事考点<select v-model="selectedReservationSiteId"><option v-for="assignment in selectedContestSiteAssignments" :key="assignment.examSiteId" :value="assignment.examSiteId">{{ assignment.hostSchoolName }}</option></select></label>
+          <label>资源池<select v-model="selectedReservationPoolId"><option v-for="pool in physicalResourcePools" :key="pool.id" :value="pool.id">{{ pool.kind === 'equipment' ? '设备' : '场地' }} · {{ pool.name }}</option></select></label>
+        </div>
+        <label>预留单位<input v-model.number="resourceReservationUnits" type="number" min="1" step="1" /></label>
+        <button class="primary" :disabled="!selectedReservationSiteId || !selectedReservationPoolId || resourceReservationUnits < 1" @click="reserveSiteResource">为所选考点预留资源</button>
+      </div>
+      <p v-else class="empty">请先选择待筹备赛事、分配考点，并建立对应资源池的考点容量映射。</p>
+      <div v-if="selectedContestResourceReservations.length" class="assignment-list">
+        <div v-for="reservation in selectedContestResourceReservations" :key="reservation.id" class="assignment-row">
+          <div><strong>{{ game.resources.pools.find((pool) => pool.id === reservation.resourcePoolId)?.name ?? reservation.resourcePoolId }}</strong><small>{{ game.resources.regional.examSites.find((site) => site.id === reservation.examSiteId)?.hostSchoolName ?? reservation.examSiteId }} · {{ reservation.units }} 单位 · {{ reservation.status === 'reserved' ? '已预留' : reservation.status === 'fulfilled' ? '已履约' : '已释放' }}</small></div>
+          <button v-if="selectedContest?.status === 'planned' && reservation.status === 'reserved' " class="secondary" @click="releaseSiteResourceReservation(reservation.id)">释放</button>
+        </div>
+      </div>
+      <p v-else class="empty">当前赛事尚无考点级设备/场地预留。</p>
+    </article>
+
     <article class="panel">
       <div class="panel-heading"><div><span class="eyebrow">REGIONAL OPERATION LOG</span><h2>近期运营与合作记录</h2></div><span class="index">{{ networkOverview.operationHistory.length }} 条记录</span></div>
       <div v-if="networkOverview.operationHistory.length" class="assignment-list">

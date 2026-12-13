@@ -2,6 +2,7 @@ import { err, ok, type Result } from '../../shared/result';
 import type { GameState } from '../game-state';
 import type { ContestSiteAssignment, ExamSite, ExamSiteRole, RegionalContestStage, SiteOperationalCondition, SiteStaffingReadiness, SitePartnershipStatus } from './regional-types';
 import { getRegionalContestStage, REGIONAL_CONTEST_STAGES } from './regional-types';
+import { getResourcePoolSiteOperationalCapacity } from './capacity';
 
 export type RegionalError =
   | { readonly code: 'invalid-input'; readonly message: string }
@@ -17,7 +18,8 @@ export type RegionalError =
   | { readonly code: 'contest-locked'; readonly message: string }
   | { readonly code: 'province-has-sites'; readonly message: string }
   | { readonly code: 'site-has-planned-assignments'; readonly message: string }
-  | { readonly code: 'site-has-staffing-assignments'; readonly message: string };
+  | { readonly code: 'site-has-staffing-assignments'; readonly message: string }
+  | { readonly code: 'site-has-resource-reservations'; readonly message: string };
 
 const iso = (value: string): boolean => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
 const safeName = (value: string): boolean => typeof value === 'string' && value.trim().length > 0;
@@ -178,7 +180,7 @@ export const updateExamSitePartnership = (
 
 export const assignExamSiteToContest = (
   state: GameState,
-  input: { assignmentId: string; contestInstanceId: string; examSiteId: string; expectedParticipants: number; allocatedCapacity: number; requiredStaffingUnits?: number; role: ExamSiteRole },
+  input: { assignmentId: string; contestInstanceId: string; examSiteId: string; expectedParticipants: number; allocatedCapacity: number; requiredStaffingUnits?: number; requiredEquipmentUnits?: number; requiredVenueUnits?: number; role: ExamSiteRole },
   occurredAt: string,
 ): Result<GameState, RegionalError> => {
   if (state.timeline.phase !== 'free') return err({ code: 'invalid-input', message: '赛事考点分配只能在自由经营阶段进行。' });
@@ -186,6 +188,8 @@ export const assignExamSiteToContest = (
       !Number.isSafeInteger(input.expectedParticipants) || input.expectedParticipants < 0 ||
       !Number.isSafeInteger(input.allocatedCapacity) || input.allocatedCapacity <= 0 || input.expectedParticipants > input.allocatedCapacity ||
       !Number.isSafeInteger(input.requiredStaffingUnits ?? 0) || (input.requiredStaffingUnits ?? 0) < 0 ||
+      !Number.isSafeInteger(input.requiredEquipmentUnits ?? 0) || (input.requiredEquipmentUnits ?? 0) < 0 ||
+      !Number.isSafeInteger(input.requiredVenueUnits ?? 0) || (input.requiredVenueUnits ?? 0) < 0 ||
       (input.role !== 'primary' && input.role !== 'additional') || !iso(occurredAt)) return err({ code: 'invalid-input', message: '赛事考点分配参数无效。' });
   const contest = state.contests.instances.find((item) => item.id === input.contestInstanceId);
   if (!contest) return err({ code: 'contest-not-found', message: '赛事实例不存在。' });
@@ -232,7 +236,9 @@ export const assignExamSiteToContest = (
     provinceId: province.id, provinceName: province.name, commissionerName: province.commissionerName,
     cityId: site.cityId, cityName: site.cityName, hostSchoolName: site.hostSchoolName, supportedStage: stage,
     expectedParticipants: input.expectedParticipants, allocatedCapacity: input.allocatedCapacity,
-    requiredStaffingUnits: input.requiredStaffingUnits ?? 0, siteCapacitySnapshot: site.operationalCapacity,
+    requiredStaffingUnits: input.requiredStaffingUnits ?? 0,
+    requiredEquipmentUnits: input.requiredEquipmentUnits ?? 0, requiredVenueUnits: input.requiredVenueUnits ?? 0,
+    siteCapacitySnapshot: site.operationalCapacity,
     networkReliabilitySnapshot: site.networkReliability, equipmentReliabilitySnapshot: site.equipmentReliability,
     siteAvailableCapacitySnapshot: operations.availableCapacity, siteOperationalConditionSnapshot: operations.condition,
     staffingReadinessSnapshot: operations.staffingReadiness, partnershipStatusSnapshot: partnership?.status ?? 'unconfirmed',
@@ -257,6 +263,7 @@ export const removeExamSiteAssignment = (
   const assignment = state.resources.regional.contestAssignments.find((item) => item.contestInstanceId === contestInstanceId && item.examSiteId === examSiteId);
   if (!assignment) return err({ code: 'site-not-found', message: '该赛事没有此考点分配。' });
   if (contest.staffingAssignments.some((item) => item.examSiteId === examSiteId)) return err({ code: 'site-has-staffing-assignments', message: '请先移除该考点的人员排班，再移除考点分配。' });
+  if (state.resources.reservations.some((item) => item.contestInstanceId === contestInstanceId && item.examSiteId === examSiteId && item.status === 'reserved')) return err({ code: 'site-has-resource-reservations', message: '请先释放该考点的设备/场地资源预留，再移除考点分配。' });
   if (assignment.role === 'primary' && state.resources.regional.contestAssignments.some((item) => item.contestInstanceId === contestInstanceId && item.provinceId === assignment.provinceId && item.role === 'additional')) return err({ code: 'assignment-conflict', message: '请先移除该省份的附加考点，再移除主考点。' });
   return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: { ...state.resources.regional, contestAssignments: state.resources.regional.contestAssignments.filter((item) => item.id !== assignment.id) } } });
 };
@@ -269,6 +276,7 @@ export interface ContestSitePlan {
   readonly allocatedCapacity: number;
   readonly requiredCapacity: number;
   readonly staffingCoverage: readonly { readonly examSiteId: string; readonly hostSchoolName: string; readonly requiredUnits: number; readonly assignedUnits: number; readonly shortfall: number }[];
+  readonly resourceCoverage: readonly { readonly examSiteId: string; readonly hostSchoolName: string; readonly kind: 'equipment' | 'venue'; readonly requiredUnits: number; readonly allocatedUnits: number; readonly availableUnits: number; readonly reservedUnits: number; readonly shortfall: number }[];
   readonly sufficient: boolean;
   readonly reasons: readonly string[];
 }
@@ -287,6 +295,25 @@ export const getContestSitePlan = (state: GameState, contestInstanceId: string):
     const assignedUnits = contest.staffingAssignments.filter((item) => item.examSiteId === assignment.examSiteId).reduce((sum, item) => sum + item.units, 0);
     return { examSiteId: assignment.examSiteId, hostSchoolName: assignment.hostSchoolName, requiredUnits: assignment.requiredStaffingUnits, assignedUnits, shortfall: Math.max(0, assignment.requiredStaffingUnits - assignedUnits) };
   });
+  const resourceCoverage = assignments.flatMap((assignment) => (['equipment', 'venue'] as const).map((kind) => {
+    const requiredUnits = kind === 'equipment' ? assignment.requiredEquipmentUnits : assignment.requiredVenueUnits;
+    const allocations = state.resources.siteAllocations.filter((item) => item.examSiteId === assignment.examSiteId &&
+      state.resources.pools.find((pool) => pool.id === item.resourcePoolId)?.kind === kind);
+    const allocatedUnits = allocations.reduce((sum, item) => sum + item.units, 0);
+    const availableUnits = allocations.reduce((sum, allocation) => sum + getResourcePoolSiteOperationalCapacity(
+      state.resources, allocation.resourcePoolId, assignment.examSiteId, contest.scheduledAt,
+      state.resources.reservations.filter((reservation) => reservation.resourcePoolId === allocation.resourcePoolId &&
+        reservation.examSiteId === assignment.examSiteId && reservation.status !== 'released' &&
+        state.contests.instances.find((candidate) => candidate.id === reservation.contestInstanceId)?.scheduledAt.year === contest.scheduledAt.year &&
+        state.contests.instances.find((candidate) => candidate.id === reservation.contestInstanceId)?.scheduledAt.month === contest.scheduledAt.month,
+      ).reduce((total, reservation) => total + reservation.units, 0),
+    ), 0);
+    const reservedUnits = state.resources.reservations.filter((reservation) => reservation.examSiteId === assignment.examSiteId &&
+      reservation.status !== 'released' && state.resources.pools.find((pool) => pool.id === reservation.resourcePoolId)?.kind === kind &&
+      state.contests.instances.find((candidate) => candidate.id === reservation.contestInstanceId)?.id === contest.id)
+      .reduce((sum, reservation) => sum + reservation.units, 0);
+    return { examSiteId: assignment.examSiteId, hostSchoolName: assignment.hostSchoolName, kind, requiredUnits, allocatedUnits, availableUnits, reservedUnits, shortfall: Math.max(0, requiredUnits - reservedUnits) };
+  }));
   const reasons: string[] = [];
   if (assignments.length === 0) reasons.push('尚未分配考点。');
   for (const assignment of assignments) {
@@ -298,6 +325,11 @@ export const getContestSitePlan = (state: GameState, contestInstanceId: string):
   if (expectedParticipants !== requiredParticipants) reasons.push(`地区预计参赛人数合计 ${expectedParticipants}，必须与赛事总需求预测 ${requiredParticipants} 一致。`);
   if (allocatedCapacity < requiredCapacity) reasons.push(`考点容量合计 ${allocatedCapacity}，低于最大需求 ${requiredCapacity}。`);
   for (const coverage of staffingCoverage) if (coverage.shortfall > 0) reasons.push(`${coverage.hostSchoolName} 的考务人员保障缺少 ${coverage.shortfall} 服务单位。`);
+  for (const coverage of resourceCoverage) {
+    if (coverage.allocatedUnits < coverage.requiredUnits) reasons.push(`${coverage.hostSchoolName} 的${coverage.kind === 'equipment' ? '评测设备' : '场地'}资源映射不足：已分配 ${coverage.allocatedUnits} / 需求 ${coverage.requiredUnits} 单位。`);
+    if (coverage.shortfall > 0) reasons.push(`${coverage.hostSchoolName} 的${coverage.kind === 'equipment' ? '评测设备' : '场地'}预留缺少 ${coverage.shortfall} 单位。`);
+    if (coverage.reservedUnits > coverage.availableUnits) reasons.push(`${coverage.hostSchoolName} 的${coverage.kind === 'equipment' ? '评测设备' : '场地'}预留超过维护影响后的可用资源容量。`);
+  }
   const provinceIds = new Set(assignments.map((item) => item.provinceId));
   const requiredProvinceId = contest.definitionId.startsWith('provincial-selection-')
     ? contest.definitionId.slice('provincial-selection-'.length)
@@ -309,5 +341,5 @@ export const getContestSitePlan = (state: GameState, contestInstanceId: string):
     const primaryCount = assignments.filter((item) => item.provinceId === provinceId && item.role === 'primary').length;
     if (primaryCount !== 1) reasons.push(`省份 ${provinceId} 必须且只能设置一个主考点。`);
   }
-  return { stage, assignments, expectedParticipants, requiredParticipants, allocatedCapacity, requiredCapacity, staffingCoverage, sufficient: reasons.length === 0, reasons };
+  return { stage, assignments, expectedParticipants, requiredParticipants, allocatedCapacity, requiredCapacity, staffingCoverage, resourceCoverage, sufficient: reasons.length === 0, reasons };
 };
