@@ -1,4 +1,5 @@
 import type { GameTime } from '../shared/game-time';
+import type { RegionalContestStage } from '../resources/regional-types';
 import type {
   DefectSeverity,
   DefectStatus,
@@ -255,7 +256,7 @@ export interface ContestSiteReadinessSnapshot {
   readonly cityName: string;
   readonly hostSchoolName: string;
   readonly role: 'primary' | 'additional';
-  readonly supportedStage: string;
+  readonly supportedStage: RegionalContestStage;
   readonly expectedParticipants: number;
   readonly allocatedCapacity: number;
   readonly siteCapacitySnapshot: number;

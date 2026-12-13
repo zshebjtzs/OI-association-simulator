@@ -473,6 +473,8 @@ const isSiteReadinessSnapshot = (value: unknown): boolean =>
   ['csp-preliminary', 'csp-semifinal', 'noip', 'provincial-selection', 'noi', 'noi-summer-camp'].includes(String(value.supportedStage)) &&
   ['expectedParticipants', 'allocatedCapacity', 'siteCapacitySnapshot', 'siteAvailableCapacitySnapshot'].every((key) =>
     typeof value[key] === 'number' && Number.isSafeInteger(value[key]) && (value[key] as number) >= 0 && (value[key] as number) <= 1_000_000) &&
+  (value.expectedParticipants as number) <= (value.allocatedCapacity as number) &&
+  (value.allocatedCapacity as number) <= (value.siteAvailableCapacitySnapshot as number) &&
   (value.siteAvailableCapacitySnapshot as number) <= (value.siteCapacitySnapshot as number) &&
   ['unassessed', 'ready', 'restricted', 'suspended'].includes(String(value.siteOperationalConditionSnapshot)) &&
   ['unknown', 'adequate', 'shortfall'].includes(String(value.staffingReadinessSnapshot)) &&
