@@ -600,7 +600,13 @@ const hasNoPersistedEventHistory = (value: Record<string, unknown>): boolean => 
 const isValidLegacyGameState = (value: Record<string, unknown>): boolean => {
   if (!isPlainRecord(value.resources) || Object.hasOwn(value.resources, 'regional')) return false;
   const resources = value.resources;
+  if (!Array.isArray(resources.pools) || !Array.isArray(resources.reservations) ||
+      !Array.isArray(resources.capacityOverrides) || !Array.isArray(resources.maintenanceAssessments)) return false;
   const contests = value.contests as Record<string, unknown>;
+  // This is an intermediate v20 validator. The original resource records are
+  // validated by the version-specific migration chain and again after migration;
+  // use an empty current resource root here so v32-only fields are not required
+  // before their migration steps have run.
   return isValidGameState({
     ...value,
     contests: {
@@ -611,11 +617,8 @@ const isValidLegacyGameState = (value: Record<string, unknown>): boolean => {
       })),
     },
     resources: {
-      ...resources,
-      reservations: (resources.reservations as Record<string, unknown>[]).map((reservation) => ({ ...reservation, examSiteId: null })),
-      siteAllocations: [],
-      siteAllocationHistory: [],
-      maintenanceAssessments: (resources.maintenanceAssessments as Record<string, unknown>[]).map((assessment) => ({ ...assessment, siteBreakdown: [] })),
+      personnelSupplyMode: 'manual', pools: [], reservations: [], siteAllocations: [],
+      siteAllocationHistory: [], capacityOverrides: [], maintenanceAssessments: [],
       regional: createInitialRegionalNetworkState(),
     },
     nationalTeam: createInitialNationalTeamState(),
