@@ -223,8 +223,8 @@ export const isValidContestDefinition = (value: unknown): value is ContestDefini
 };
 
 const isContestStaffingAssignment = (value: unknown): boolean =>
-  isRecord(value) && hasExactKeys(value, ['personnelId', 'role', 'units', 'assignedAt']) &&
-  isNonEmptyString(value.personnelId) && CONTEST_PERSONNEL_ROLES.includes(value.role as (typeof CONTEST_PERSONNEL_ROLES)[number]) &&
+  isRecord(value) && hasExactKeys(value, ['personnelId', 'examSiteId', 'role', 'units', 'assignedAt']) &&
+  isNonEmptyString(value.personnelId) && (value.examSiteId === null || isNonEmptyString(value.examSiteId)) && CONTEST_PERSONNEL_ROLES.includes(value.role as (typeof CONTEST_PERSONNEL_ROLES)[number]) &&
   typeof value.units === 'number' && Number.isSafeInteger(value.units) && value.units > 0 && isIsoTimestamp(value.assignedAt);
 
 const isContestInstance = (value: unknown): value is ContestInstance => {
@@ -256,7 +256,7 @@ const isContestInstance = (value: unknown): value is ContestInstance => {
     !isGameTime(value.scheduledAt) ||
     !isNonEmptyString(value.problemSettingProjectId) ||
     !isDenseArray(value.staffingAssignments) || !value.staffingAssignments.every(isContestStaffingAssignment) ||
-    new Set(value.staffingAssignments.map((item) => JSON.stringify([(item as { personnelId: string }).personnelId, (item as { role: string }).role]))).size !== value.staffingAssignments.length ||
+    new Set(value.staffingAssignments.map((item) => JSON.stringify([(item as { personnelId: string }).personnelId, (item as { role: string }).role, (item as { examSiteId: string | null }).examSiteId]))).size !== value.staffingAssignments.length ||
     !['planned', 'completed', 'degraded', 'not-held'].includes(String(value.status)) ||
     (value.resultReportId !== null && !isNonEmptyString(value.resultReportId))
   ) {

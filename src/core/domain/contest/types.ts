@@ -92,6 +92,8 @@ export interface ContestResourceUsageAssessment {
 
 export interface ContestStaffingAssignment {
   readonly personnelId: string;
+  /** null means contest-wide coordination, not coverage for a specific exam site. */
+  readonly examSiteId: string | null;
   readonly role: import('../organization/types').ContestPersonnelRole;
   readonly units: number;
   readonly assignedAt: string;
