@@ -596,7 +596,7 @@ const isContestReport = (value: unknown): value is ContestPostmortemReport => {
   ) return false;
   return (
     (status === 'not-held' && !hasAssessment && !hasSnapshot &&
-      (value.problemSettingStatus !== 'ready' || value.performance.issueCodes.includes('resources-not-ready')) &&
+      (value.problemSettingStatus !== 'ready' || value.performance.issueCodes.includes('resources-not-ready') || value.performance.issueCodes.includes('exam-sites-not-ready')) &&
       value.riskAssessment === null && value.experienceImpact === null) ||
     ((status === 'completed' || status === 'degraded') && hasAssessment && hasSnapshot &&
       value.problemSettingStatus === 'ready')
@@ -684,13 +684,14 @@ export const isValidContestStateV5 = (value: unknown): boolean => {
   const reports = value.reports.map((report) => {
     if (!isRecord(report)) return report;
     if (report.riskAssessment === null || !isRecord(report.riskAssessment)) {
-      return { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, resourceUsage: historicalResourceUsage, externalImpact: null, financialSettlementId: null };
+      return { ...report, participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null }, resourceUsage: historicalResourceUsage, siteReadinessSnapshot: [], externalImpact: null, financialSettlementId: null };
     }
     return {
       ...report,
       riskAssessment: { ...report.riskAssessment, applicableExperienceUnits: 0, experienceRiskMultiplier: 1 },
       participation: { source: 'historical-unavailable', expectedDemand: 0, minimumDemand: 0, maximumDemand: 0, registeredParticipants: null },
       resourceUsage: historicalResourceUsage,
+      siteReadinessSnapshot: [],
       externalImpact: null,
       financialSettlementId: null,
     };
