@@ -101,6 +101,11 @@ describe('site equipment and venue resources', () => {
     expect(state.resources.siteAllocationHistory).toHaveLength(2);
 
     expect(allocate(state, 'site-b', 5)).toMatchObject({ ok: false, error: { code: 'insufficient-capacity' } });
+    expect(getContestSitePlan(state, 'noip-a')?.resourceCoverage).toEqual(expect.arrayContaining([
+      expect.objectContaining({ examSiteId: 'site-a', kind: 'equipment', requiredUnits: 1, reservedUnits: 0, shortfall: 1 }),
+    ]));
+    expect(getContestSitePlan(state, 'noip-a')?.sufficient).toBe(false);
+
     const siteAReservation = executeResourceCommand(state, {
       type: 'resource.reserve-for-contest', reservationId: 'site-a-equipment',
       resourcePoolId: 'equipment-pool', contestInstanceId: 'noip-a',
@@ -126,6 +131,9 @@ describe('site equipment and venue resources', () => {
       units: 1, occurredAt: '2026-12-06T01:08:00.000Z',
     })).toMatchObject({ ok: false, error: { code: 'insufficient-capacity' } });
 
+    expect(executeRegionalCommand(siteBReservation.value, {
+      type: 'regional.remove-site-assignment', contestInstanceId: 'noip-a', examSiteId: 'site-a', occurredAt: '2026-12-06T01:09:00.000Z',
+    })).toMatchObject({ ok: false, error: { code: 'site-has-resource-reservations' } });
     const plan = getContestSitePlan(siteBReservation.value, 'noip-a');
     expect(plan?.resourceCoverage).toEqual(expect.arrayContaining([
       expect.objectContaining({ examSiteId: 'site-a', kind: 'equipment', requiredUnits: 1, reservedUnits: 5, shortfall: 0 }),

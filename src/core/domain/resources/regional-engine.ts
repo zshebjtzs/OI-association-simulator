@@ -18,7 +18,8 @@ export type RegionalError =
   | { readonly code: 'contest-locked'; readonly message: string }
   | { readonly code: 'province-has-sites'; readonly message: string }
   | { readonly code: 'site-has-planned-assignments'; readonly message: string }
-  | { readonly code: 'site-has-staffing-assignments'; readonly message: string };
+  | { readonly code: 'site-has-staffing-assignments'; readonly message: string }
+  | { readonly code: 'site-has-resource-reservations'; readonly message: string };
 
 const iso = (value: string): boolean => !Number.isNaN(Date.parse(value)) && new Date(value).toISOString() === value;
 const safeName = (value: string): boolean => typeof value === 'string' && value.trim().length > 0;
@@ -262,6 +263,7 @@ export const removeExamSiteAssignment = (
   const assignment = state.resources.regional.contestAssignments.find((item) => item.contestInstanceId === contestInstanceId && item.examSiteId === examSiteId);
   if (!assignment) return err({ code: 'site-not-found', message: '该赛事没有此考点分配。' });
   if (contest.staffingAssignments.some((item) => item.examSiteId === examSiteId)) return err({ code: 'site-has-staffing-assignments', message: '请先移除该考点的人员排班，再移除考点分配。' });
+  if (state.resources.reservations.some((item) => item.contestInstanceId === contestInstanceId && item.examSiteId === examSiteId && item.status === 'reserved')) return err({ code: 'site-has-resource-reservations', message: '请先释放该考点的设备/场地资源预留，再移除考点分配。' });
   if (assignment.role === 'primary' && state.resources.regional.contestAssignments.some((item) => item.contestInstanceId === contestInstanceId && item.provinceId === assignment.provinceId && item.role === 'additional')) return err({ code: 'assignment-conflict', message: '请先移除该省份的附加考点，再移除主考点。' });
   return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, regional: { ...state.resources.regional, contestAssignments: state.resources.regional.contestAssignments.filter((item) => item.id !== assignment.id) } } });
 };
