@@ -247,7 +247,7 @@ describe('contest lifecycle', () => {
     const usage = calculateContestResourceUsage(
       800,
       { personnel: 6, equipment: 2, venue: 3 },
-      [{ personnelId: 'judge-a', role: 'judge', units: 4, assignedAt: '2026-12-06T01:00:00.000Z' }],
+      [{ personnelId: 'judge-a', examSiteId: null, role: 'judge', units: 4, assignedAt: '2026-12-06T01:00:00.000Z' }],
       {
         fixedCost: 100,
         costPerParticipant: 2,
