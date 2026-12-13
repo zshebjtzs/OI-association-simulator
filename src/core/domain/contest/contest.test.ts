@@ -781,7 +781,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(32);
+    expect(migrated.value.schemaVersion).toBe(33);
     expect(migrated.value.gameState.organization.experienceUnits).toBe(0);
     expect(migrated.value.gameState.organization.experienceHistory).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]).toMatchObject({
@@ -914,11 +914,12 @@ describe('contest lifecycle', () => {
       return { ...legacyInstance, definitionSnapshot: { ...legacyDefinition, experienceRules } };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { externalImpact, financialSettlementId, participation, resourceUsage, ...legacyReport } = report;
+      const { externalImpact, financialSettlementId, participation, resourceUsage, siteReadinessSnapshot, ...legacyReport } = report;
       void externalImpact;
       void financialSettlementId;
       void participation;
       void resourceUsage;
+      void siteReadinessSnapshot;
       const longTermImpacts = report.longTermImpacts.filter((impact) => impact.category === 'organizational-experience');
       if (report.riskAssessment === null) return { ...legacyReport, longTermImpacts };
       const { applicableExperienceUnits, experienceRiskMultiplier, ...riskAssessment } = report.riskAssessment;
@@ -949,7 +950,7 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(32);
+    expect(migrated.value.schemaVersion).toBe(33);
     expect(migrated.value.gameState.organization.experienceHistory[0]?.definitionId).toBe('noip');
     expect(migrated.value.gameState.contests.reports[0]?.riskAssessment).toMatchObject({
       applicableExperienceUnits: 0, experienceRiskMultiplier: 1,
@@ -1150,16 +1151,17 @@ describe('contest lifecycle', () => {
     const migrated = deserializeSaveFile(JSON.stringify(legacySave));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(32);
+    expect(migrated.value.schemaVersion).toBe(33);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.resourceRequirements).toEqual([]);
   });
 
   it('migrates version ten reports without inventing historical contest settlements', () => {
     const executed = advance(prepareNoip(), 6);
-    const { financialSettlementId, participation, resourceUsage, ...legacyReport } = executed.contests.reports[0]!;
+    const { financialSettlementId, participation, resourceUsage, siteReadinessSnapshot, ...legacyReport } = executed.contests.reports[0]!;
     void financialSettlementId;
     void participation;
     void resourceUsage;
+    void siteReadinessSnapshot;
     const legacyInstances = executed.contests.instances.map((instance) => {
       const { staffingAssignments, ...legacyInstance } = instance;
       void staffingAssignments;
@@ -1190,7 +1192,7 @@ describe('contest lifecycle', () => {
     }));
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
-    expect(migrated.value.schemaVersion).toBe(32);
+    expect(migrated.value.schemaVersion).toBe(33);
     expect(migrated.value.gameState.finance.transactions).toEqual([]);
     expect(migrated.value.gameState.contests.reports[0]?.financialSettlementId).toBeNull();
   });
@@ -1217,9 +1219,10 @@ describe('contest lifecycle', () => {
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { participation, resourceUsage, ...legacyReport } = report;
+      const { participation, resourceUsage, siteReadinessSnapshot, ...legacyReport } = report;
       void participation;
       void resourceUsage;
+      void siteReadinessSnapshot;
       return legacyReport;
     });
     const { personnelContestRoleProfiles, ...legacyOrganization } = executed.organization;
@@ -1343,7 +1346,7 @@ describe('contest lifecycle', () => {
     if (!migrated.ok) throw new Error(migrated.error.message);
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(32);
+    expect(migrated.value.schemaVersion).toBe(33);
     expect(migrated.value.gameState.organization.personnelContestRoleProfiles).toEqual([
       { personnelId: 'setter-a', roles: [] },
     ]);
@@ -1358,8 +1361,9 @@ describe('contest lifecycle', () => {
       return { ...instance, definitionSnapshot: legacyDefinitionSnapshot };
     });
     const legacyReports = executed.contests.reports.map((report) => {
-      const { resourceUsage, ...legacyReport } = report;
+      const { resourceUsage, siteReadinessSnapshot, ...legacyReport } = report;
       void resourceUsage;
+      void siteReadinessSnapshot;
       return legacyReport;
     });
     const { maintenanceAssessments, pools, regional, siteAllocations, siteAllocationHistory, ...legacyResourceBase } = executed.resources;
@@ -1384,7 +1388,7 @@ describe('contest lifecycle', () => {
     }));
     expect(migrated.ok).toBe(true);
     if (!migrated.ok) return;
-    expect(migrated.value.schemaVersion).toBe(32);
+    expect(migrated.value.schemaVersion).toBe(33);
     expect(migrated.value.gameState.contests.instances[0]?.definitionSnapshot.operatingCostRules).toEqual({
       fixedCost: 0,
       costPerParticipant: 0,
@@ -1503,6 +1507,165 @@ describe('contest lifecycle', () => {
     expect(registerParticipantForContest(atDeadline, {
       id: 'registration-late', participantId: 'qualified', contestInstanceId: 'noip-2027',
     }, '2027-11-01T01:00:00.000Z')).toMatchObject({ ok: false, error: { code: 'contest-not-open' } });
+  });
+
+  it('freezes site preparation facts for completed and degraded contests', () => {
+    const completed = advance(prepareNoip(), 6);
+    const completedReport = completed.contests.reports[0];
+    expect(completedReport?.performance.status).toBe('completed');
+    expect(completedReport?.siteReadinessSnapshot).toHaveLength(1);
+    expect(completedReport?.siteReadinessSnapshot[0]).toMatchObject({
+      assignmentId: 'test-noip-assignment',
+      examSiteId: 'test-noip-site',
+      provinceName: '测试省',
+      cityName: '测试市',
+      hostSchoolName: '测试承办学校',
+      role: 'primary',
+      expectedParticipants: 1000,
+      allocatedCapacity: 1200,
+      siteCapacitySnapshot: 1200,
+      siteAvailableCapacitySnapshot: 1200,
+    });
+
+    const degraded = advance(prepareNoip(false), 6);
+    const degradedReport = degraded.contests.reports[0];
+    expect(degradedReport?.performance.status).toBe('degraded');
+    expect(degradedReport?.siteReadinessSnapshot).toEqual(completedReport?.siteReadinessSnapshot);
+    expect(createSaveFile(completed, '2027-11-15T00:00:00.000Z').ok).toBe(true);
+    expect(createSaveFile(degraded, '2027-11-15T00:00:00.000Z').ok).toBe(true);
+  });
+
+  it('keeps preparation snapshots for not-held contests without inventing execution data', () => {
+    const prepared = prepareNoip();
+    const stateWithSiteShortfall: GameState = {
+      ...prepared,
+      resources: {
+        ...prepared.resources,
+        regional: {
+          ...prepared.resources.regional,
+          contestAssignments: prepared.resources.regional.contestAssignments.map((assignment) => ({
+            ...assignment,
+            requiredEquipmentUnits: assignment.contestInstanceId === 'noip-2027' ? 1 : assignment.requiredEquipmentUnits,
+          })),
+        },
+      },
+    };
+
+    const result = advance(stateWithSiteShortfall, 6);
+    const report = result.contests.reports[0];
+    expect(report?.performance.status).toBe('not-held');
+    expect(report?.siteReadinessSnapshot).toHaveLength(1);
+    expect(report?.siteReadinessSnapshot[0]?.equipmentCoverage).toEqual({
+      requiredUnits: 1,
+      allocatedUnits: 0,
+      availableUnits: 0,
+      reservedUnits: 0,
+      shortfall: 1,
+    });
+    expect(report?.participation.registeredParticipants).toBeNull();
+    expect(report?.resourceUsage).toBeNull();
+    expect(report?.qualityAssessment).toBeNull();
+    expect(createSaveFile(result, '2027-11-15T00:00:00.000Z').ok).toBe(true);
+  });
+
+  it('keeps historical site snapshots independent from later operational profile changes', () => {
+    const executed = advance(prepareNoip(), 6);
+    const originalSnapshot = executed.contests.reports[0]?.siteReadinessSnapshot;
+    const changedState: GameState = {
+      ...executed,
+      resources: {
+        ...executed.resources,
+        regional: {
+          ...executed.resources.regional,
+          siteOperations: executed.resources.regional.siteOperations.map((operation) => ({
+            ...operation,
+            condition: 'restricted',
+            availableCapacity: Math.min(operation.availableCapacity, 900),
+            updatedAt: '2027-11-16T00:00:00.000Z',
+          })),
+          partnerships: executed.resources.regional.partnerships.map((partnership) => ({
+            ...partnership,
+            status: 'paused',
+            updatedAt: '2027-11-16T00:00:00.000Z',
+          })),
+        },
+      },
+    };
+
+    expect(changedState.contests.reports[0]?.siteReadinessSnapshot).toEqual(originalSnapshot);
+    expect(createSaveFile(changedState, '2027-11-16T00:00:00.000Z').ok).toBe(true);
+  });
+
+  it('rejects duplicate site identities and impossible capacity relationships in report snapshots', () => {
+    const executed = advance(prepareNoip(), 6);
+    const report = executed.contests.reports[0]!;
+    const snapshot = report.siteReadinessSnapshot[0]!;
+    const duplicateReport = {
+      ...report,
+      siteReadinessSnapshot: [snapshot, { ...snapshot, assignmentId: 'duplicate-assignment' }],
+    };
+    expect(isValidContestState({
+      ...executed.contests,
+      reports: [duplicateReport],
+    })).toBe(false);
+
+    const impossibleReport = {
+      ...report,
+      siteReadinessSnapshot: [{
+        ...snapshot,
+        expectedParticipants: snapshot.allocatedCapacity + 1,
+      }],
+    };
+    expect(isValidContestState({
+      ...executed.contests,
+      reports: [impossibleReport],
+    })).toBe(false);
+  });
+
+
+  it('migrates v32 reports to empty site snapshots without reconstructing historical preparation data', () => {
+    const executed = advance(prepareNoip(), 6);
+    const originalReport = executed.contests.reports[0];
+    expect(originalReport?.siteReadinessSnapshot).toHaveLength(1);
+    const save = createSaveFile(executed, '2027-11-15T00:00:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+
+    const legacy = JSON.parse(serialized.value) as {
+      schemaVersion: number;
+      gameState: { contests: { reports: Record<string, unknown>[] } };
+    };
+    legacy.schemaVersion = 32;
+    legacy.gameState.contests.reports.forEach((report) => {
+      delete report.siteReadinessSnapshot;
+    });
+
+    const migrated = deserializeSaveFile(JSON.stringify(legacy));
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.value.schemaVersion).toBe(33);
+    expect(migrated.value.gameState.resources.regional.contestAssignments).toHaveLength(1);
+    expect(migrated.value.gameState.contests.reports[0]?.siteReadinessSnapshot).toEqual([]);
+  });
+
+  it('round-trips v33 per-site readiness snapshots without changing their frozen facts', () => {
+    const executed = advance(prepareNoip(), 6);
+    const expected = executed.contests.reports[0]?.siteReadinessSnapshot;
+    expect(expected).toHaveLength(1);
+    const save = createSaveFile(executed, '2027-11-15T00:00:00.000Z');
+    expect(save.ok).toBe(true);
+    if (!save.ok) return;
+    const serialized = serializeSaveFile(save.value);
+    expect(serialized.ok).toBe(true);
+    if (!serialized.ok) return;
+    const restored = deserializeSaveFile(serialized.value);
+    expect(restored.ok).toBe(true);
+    if (!restored.ok) return;
+    expect(restored.value.schemaVersion).toBe(33);
+    expect(restored.value.gameState.contests.reports[0]?.siteReadinessSnapshot).toEqual(expected);
   });
 
 });

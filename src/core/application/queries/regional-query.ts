@@ -1,6 +1,154 @@
 import type { GameState } from '../../domain/game-state';
+import type { ContestPostmortemReport, ContestSiteReadinessSnapshot } from '../../domain/contest/types';
 import { getContestSitePlan } from '../../domain/resources/regional-engine';
 import { getResourcePoolSiteOperationalCapacity } from '../../domain/resources/capacity';
+
+
+export interface ExamSiteHostingHistoryEntry {
+  readonly reportId: string;
+  readonly contestInstanceId: string;
+  readonly definitionId: string;
+  readonly contestName: string;
+  readonly generatedAt: string;
+  readonly scheduledAt: ContestPostmortemReport['performance']['scheduledAt'];
+  readonly completedAt: ContestPostmortemReport['performance']['completedAt'];
+  readonly status: ContestPostmortemReport['performance']['status'];
+  readonly hosted: boolean;
+  /** Planned site demand, not actual attendance. */
+  readonly expectedParticipants: number;
+  readonly preparationSnapshot: ContestSiteReadinessSnapshot;
+}
+
+export interface ExamSiteStaffingCoverageSummary {
+  readonly requiredUnits: number;
+  readonly assignedUnits: number;
+  readonly shortfallUnits: number;
+  readonly coverageRate: number | null;
+}
+
+export interface ExamSiteResourceCoverageSummary {
+  readonly requiredUnits: number;
+  readonly allocatedUnits: number;
+  readonly availableUnits: number;
+  readonly reservedUnits: number;
+  readonly shortfallUnits: number;
+  readonly coverageRate: number | null;
+}
+
+export interface ExamSiteHostingHistory {
+  readonly examSiteId: string;
+  readonly siteIdentity: {
+    readonly provinceId: string;
+    readonly provinceName: string;
+    readonly cityId: string;
+    readonly cityName: string;
+    readonly hostSchoolName: string;
+  } | null;
+  readonly entries: readonly ExamSiteHostingHistoryEntry[];
+  readonly summary: {
+    readonly reportCount: number;
+    /** completed + degraded; not-held is deliberately excluded. */
+    readonly hostedContestCount: number;
+    readonly completedContestCount: number;
+    readonly degradedContestCount: number;
+    readonly notHeldContestCount: number;
+    /** degraded + not-held outcomes; this is not an incident count. */
+    readonly anomalyContestCount: number;
+    /** Sum of planned participants from every report snapshot, including not-held. */
+    readonly plannedExpectedParticipants: number;
+    /** Sum of planned participants for completed/degraded reports only. */
+    readonly hostedExpectedParticipants: number;
+    readonly staffingCoverage: ExamSiteStaffingCoverageSummary;
+    readonly equipmentCoverage: ExamSiteResourceCoverageSummary;
+    readonly venueCoverage: ExamSiteResourceCoverageSummary;
+  };
+}
+
+/**
+ * Reads hosting history exclusively from immutable postmortem snapshots.
+ * Later changes to site profiles, assignments, staffing or resource ledgers cannot rewrite this history.
+ */
+export const getExamSiteHostingHistory = (
+  state: GameState,
+  examSiteId: string,
+): ExamSiteHostingHistory => {
+  const entries = state.contests.reports.flatMap((report) => {
+    const preparationSnapshot = report.siteReadinessSnapshot.find((item) => item.examSiteId === examSiteId);
+    if (!preparationSnapshot) return [];
+    const contest = state.contests.instances.find((item) => item.id === report.contestInstanceId);
+    const status = report.performance.status;
+    return [{
+      reportId: report.id,
+      contestInstanceId: report.contestInstanceId,
+      definitionId: report.definitionId,
+      contestName: contest?.definitionSnapshot.name ?? report.definitionId,
+      generatedAt: report.generatedAt,
+      scheduledAt: report.performance.scheduledAt,
+      completedAt: report.performance.completedAt,
+      status,
+      hosted: status === 'completed' || status === 'degraded',
+      expectedParticipants: preparationSnapshot.expectedParticipants,
+      preparationSnapshot,
+    }];
+  }).sort((left, right) =>
+    Date.parse(right.generatedAt) - Date.parse(left.generatedAt) ||
+    left.reportId.localeCompare(right.reportId),
+  );
+
+  const staffingRequired = entries.reduce((sum, item) => sum + item.preparationSnapshot.staffingCoverage.requiredUnits, 0);
+  const staffingAssigned = entries.reduce((sum, item) => sum + item.preparationSnapshot.staffingCoverage.assignedUnits, 0);
+  const resourceSummary = (kind: 'equipmentCoverage' | 'venueCoverage'): ExamSiteResourceCoverageSummary => {
+    const requiredUnits = entries.reduce((sum, item) => sum + item.preparationSnapshot[kind].requiredUnits, 0);
+    const allocatedUnits = entries.reduce((sum, item) => sum + item.preparationSnapshot[kind].allocatedUnits, 0);
+    const availableUnits = entries.reduce((sum, item) => sum + item.preparationSnapshot[kind].availableUnits, 0);
+    const reservedUnits = entries.reduce((sum, item) => sum + item.preparationSnapshot[kind].reservedUnits, 0);
+    const shortfallUnits = entries.reduce((sum, item) => sum + item.preparationSnapshot[kind].shortfall, 0);
+    return {
+      requiredUnits,
+      allocatedUnits,
+      availableUnits,
+      reservedUnits,
+      shortfallUnits,
+      coverageRate: requiredUnits === 0 ? null : reservedUnits / requiredUnits,
+    };
+  };
+  const completedContestCount = entries.filter((item) => item.status === 'completed').length;
+  const degradedContestCount = entries.filter((item) => item.status === 'degraded').length;
+  const notHeldContestCount = entries.filter((item) => item.status === 'not-held').length;
+  const hostedContestCount = completedContestCount + degradedContestCount;
+  const latestSnapshot = entries[0]?.preparationSnapshot ?? null;
+
+  return {
+    examSiteId,
+    siteIdentity: latestSnapshot ? {
+      provinceId: latestSnapshot.provinceId,
+      provinceName: latestSnapshot.provinceName,
+      cityId: latestSnapshot.cityId,
+      cityName: latestSnapshot.cityName,
+      hostSchoolName: latestSnapshot.hostSchoolName,
+    } : null,
+    entries,
+    summary: {
+      reportCount: entries.length,
+      hostedContestCount,
+      completedContestCount,
+      degradedContestCount,
+      notHeldContestCount,
+      anomalyContestCount: degradedContestCount + notHeldContestCount,
+      plannedExpectedParticipants: entries.reduce((sum, item) => sum + item.expectedParticipants, 0),
+      hostedExpectedParticipants: entries.filter((item) => item.hosted).reduce((sum, item) => sum + item.expectedParticipants, 0),
+      staffingCoverage: {
+        requiredUnits: staffingRequired,
+        assignedUnits: staffingAssigned,
+        shortfallUnits: entries.reduce((sum, item) => sum + item.preparationSnapshot.staffingCoverage.shortfall, 0),
+        coverageRate: staffingRequired === 0 ? null : staffingAssigned / staffingRequired,
+      },
+      equipmentCoverage: resourceSummary('equipmentCoverage'),
+      venueCoverage: resourceSummary('venueCoverage'),
+    },
+  };
+};
+
 
 export const getRegionalNetworkOverview = (state: GameState) => ({
   provinces: state.resources.regional.provinces.map((province) => {

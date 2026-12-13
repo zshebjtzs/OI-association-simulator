@@ -1,4 +1,5 @@
 import type { GameTime } from '../shared/game-time';
+import type { RegionalContestStage } from '../resources/regional-types';
 import type {
   DefectSeverity,
   DefectStatus,
@@ -232,6 +233,44 @@ export interface ContestParticipationResult {
   readonly registeredParticipants: number | null;
 }
 
+export interface ContestSiteStaffingCoverageSnapshot {
+  readonly requiredUnits: number;
+  readonly assignedUnits: number;
+  readonly shortfall: number;
+}
+
+export interface ContestSiteResourceCoverageSnapshot {
+  readonly requiredUnits: number;
+  readonly allocatedUnits: number;
+  readonly availableUnits: number;
+  readonly reservedUnits: number;
+  readonly shortfall: number;
+}
+
+export interface ContestSiteReadinessSnapshot {
+  readonly assignmentId: string;
+  readonly examSiteId: string;
+  readonly provinceId: string;
+  readonly provinceName: string;
+  readonly cityId: string;
+  readonly cityName: string;
+  readonly hostSchoolName: string;
+  readonly role: 'primary' | 'additional';
+  readonly supportedStage: RegionalContestStage;
+  readonly expectedParticipants: number;
+  readonly allocatedCapacity: number;
+  readonly siteCapacitySnapshot: number;
+  readonly siteAvailableCapacitySnapshot: number;
+  readonly siteOperationalConditionSnapshot: 'unassessed' | 'ready' | 'restricted' | 'suspended';
+  readonly staffingReadinessSnapshot: 'unknown' | 'adequate' | 'shortfall';
+  readonly partnershipStatusSnapshot: 'active' | 'paused' | 'unconfirmed';
+  readonly networkReliabilitySnapshot: number;
+  readonly equipmentReliabilitySnapshot: number;
+  readonly staffingCoverage: ContestSiteStaffingCoverageSnapshot;
+  readonly equipmentCoverage: ContestSiteResourceCoverageSnapshot;
+  readonly venueCoverage: ContestSiteResourceCoverageSnapshot;
+}
+
 export interface ContestPostmortemReport {
   readonly id: string;
   readonly contestInstanceId: string;
@@ -243,6 +282,7 @@ export interface ContestPostmortemReport {
   readonly performance: ContestPerformance;
   readonly participation: ContestParticipationResult;
   readonly resourceUsage: ContestResourceUsageAssessment | null;
+  readonly siteReadinessSnapshot: readonly ContestSiteReadinessSnapshot[];
   readonly qualityAssessment: ContestQualityAssessment | null;
   readonly riskAssessment: ContestRiskAssessment | null;
   readonly experienceImpact: ContestExperienceImpact | null;

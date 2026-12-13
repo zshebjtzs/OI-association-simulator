@@ -182,6 +182,7 @@ describe('getCurrentPlayerGuidance', () => {
           problemSettingProjectId: 'noip-project-2027',
           problemSettingStatus: 'ready',
           problemSettingSnapshot: null,
+          siteReadinessSnapshot: [],
           performance: {
             status: 'completed',
             scheduledAt: { year: 2027, month: 11 },
