@@ -40,7 +40,11 @@ Every participating province must have exactly one primary site. The player choo
 
 ## Persistence
 
-SaveFile v27 introduced resources.regional. M3.13 advanced the overall save schema to v28 for participant province snapshots and provincial-selection registration provenance. M3.15 advanced it to v29 for national-team workflow records. M3.16 advances it to v30 with per-site operational profiles, partnership state and frozen assignment readiness fields. Migration v29 → v30 marks existing sites `unassessed`, preserves their prior declared-capacity snapshots as the initial available-capacity baseline, and adds no historical partnership or operation records.
+SaveFile v27 introduced resources.regional. M3.13 advanced the overall save schema to v28 for participant province snapshots and provincial-selection registration provenance. M3.15 advanced it to v29 for national-team workflow records. M3.16 advances it to v30 with per-site operational profiles, partnership state and frozen assignment readiness fields. Migration v29 → v30 marks existing sites `unassessed`, preserves their prior declared-capacity snapshots as the initial available-capacity baseline, and adds no historical partnership or operation records. M3.17 advances it to v31 with optional exam-site scope on personnel assignments and explicit per-site service-unit targets. Migration v30 → v31 keeps historical assignments contest-wide and sets historical site targets to zero without inventing staff locations.
+
+## Site-level personnel coverage (M3.17)
+
+Personnel assignments can be contest-wide (`examSiteId = null`) or tied to one of the contest's assigned exam sites. A site assignment has a player-configured required service-unit target; only personnel assignments explicitly linked to that site count toward its coverage. The same person's monthly service capacity is still shared across every contest, role and site. A site allocation cannot be removed while site-specific staffing remains attached. The staffing-readiness assessment remains a separate manual operational signal; it is not a substitute for actual staff assignments.
 
 ## Explicitly deferred
 

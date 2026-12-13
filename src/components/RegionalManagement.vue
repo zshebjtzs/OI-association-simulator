@@ -323,7 +323,7 @@ function toggleSite(siteIdValue: string): void {
       <p v-else class="empty">当前没有待分配考点的 CSP-J/S 或 NOIP 筹备实例。</p>
       <div v-if="assignmentRows.length" class="assignment-list">
         <div v-for="assignment in assignmentRows" :key="assignment.id" class="assignment-row">
-          <div><strong>{{ assignment.contestName }}</strong><small>{{ assignment.provinceName }} · {{ assignment.cityName }} · {{ assignment.hostSchoolName }}</small><small>{{ assignment.role === 'primary' ? '主考点' : '附加考点' }} · 预计 {{ assignment.expectedParticipants }} 人 · {{ assignment.allocatedCapacity }} 机位</small></div>
+          <div><strong>{{ assignment.contestName }}</strong><small>{{ assignment.provinceName }} · {{ assignment.cityName }} · {{ assignment.hostSchoolName }}</small><small>{{ assignment.role === 'primary' ? '主考点' : '附加考点' }} · 预计 {{ assignment.expectedParticipants }} 人 · {{ assignment.allocatedCapacity }} 机位</small><small>现场人员 {{ assignment.staffing.assignedUnits }} / {{ assignment.staffing.requiredUnits }} 单位 · 缺口 {{ assignment.staffing.shortfall }}</small></div>
           <button v-if="game.contests.instances.find((item) => item.id === assignment.contestInstanceId)?.status === 'planned'" class="secondary" @click="removeAssignment(assignment.contestInstanceId, assignment.examSiteId)">移除分配</button>
           <span v-else class="status locked">历史快照</span>
         </div>
