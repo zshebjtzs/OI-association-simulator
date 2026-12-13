@@ -599,9 +599,25 @@ const hasNoPersistedEventHistory = (value: Record<string, unknown>): boolean => 
 
 const isValidLegacyGameState = (value: Record<string, unknown>): boolean => {
   if (!isPlainRecord(value.resources) || Object.hasOwn(value.resources, 'regional')) return false;
+  const resources = value.resources;
+  const contests = value.contests as Record<string, unknown>;
   return isValidGameState({
     ...value,
-    resources: { ...value.resources, regional: createInitialRegionalNetworkState() },
+    contests: {
+      ...contests,
+      instances: (contests.instances as Record<string, unknown>[]).map((instance) => ({
+        ...instance,
+        staffingAssignments: (instance.staffingAssignments as Record<string, unknown>[]).map((assignment) => ({ ...assignment, examSiteId: null })),
+      })),
+    },
+    resources: {
+      ...resources,
+      reservations: (resources.reservations as Record<string, unknown>[]).map((reservation) => ({ ...reservation, examSiteId: null })),
+      siteAllocations: [],
+      siteAllocationHistory: [],
+      maintenanceAssessments: (resources.maintenanceAssessments as Record<string, unknown>[]).map((assessment) => ({ ...assessment, siteBreakdown: [] })),
+      regional: createInitialRegionalNetworkState(),
+    },
     nationalTeam: createInitialNationalTeamState(),
   });
 };
