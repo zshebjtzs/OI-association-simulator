@@ -33,7 +33,7 @@ const createState = (initialFunds = 100): GameState => {
     rngSeed: 20261206, initialFunds,
   });
   if (!result.ok) throw new Error(result.error.message);
-  return { ...result.value, contests: { instances: [contest('noip-a')], reports: [] } };
+  return { ...result.value, contests: { instances: [contest('noip-a'), contest('noip-b')], reports: [] } };
 };
 
 const createSiteNetwork = (initialFunds = 100): GameState => {
@@ -54,18 +54,20 @@ const createSiteNetwork = (initialFunds = 100): GameState => {
     if (!site.ok) throw new Error(site.error.message);
     state = site.value;
   }
-  for (const [siteId, role, participants] of [
-    ['site-a', 'primary', 40], ['site-b', 'additional', 40],
-  ] as const) {
-    const assigned = executeRegionalCommand(state, {
-      type: 'regional.assign-site', assignmentId: `assignment-${siteId}`,
-      contestInstanceId: 'noip-a', examSiteId: siteId,
-      expectedParticipants: participants, allocatedCapacity: 50,
-      requiredStaffingUnits: 0, requiredEquipmentUnits: 1, requiredVenueUnits: 0,
-      role, occurredAt: '2026-12-06T01:02:00.000Z',
-    });
-    if (!assigned.ok) throw new Error(assigned.error.message);
-    state = assigned.value;
+  for (const contestId of ['noip-a', 'noip-b']) {
+    for (const [siteId, role, participants] of [
+      ['site-a', 'primary', 40], ['site-b', 'additional', 40],
+    ] as const) {
+      const assigned = executeRegionalCommand(state, {
+        type: 'regional.assign-site', assignmentId: `assignment-${contestId}-${siteId}`,
+        contestInstanceId: contestId, examSiteId: siteId,
+        expectedParticipants: participants, allocatedCapacity: 50,
+        requiredStaffingUnits: 0, requiredEquipmentUnits: 1, requiredVenueUnits: 0,
+        role, occurredAt: '2026-12-06T01:02:00.000Z',
+      });
+      if (!assigned.ok) throw new Error(assigned.error.message);
+      state = assigned.value;
+    }
   }
   return state;
 };
@@ -115,12 +117,12 @@ describe('site equipment and venue resources', () => {
     if (!siteBReservation.ok) return;
     expect(executeResourceCommand(siteBReservation.value, {
       type: 'resource.reserve-for-contest', reservationId: 'site-a-overflow',
-      resourcePoolId: 'equipment-pool', contestInstanceId: 'noip-a',
+      resourcePoolId: 'equipment-pool', contestInstanceId: 'noip-b',
       examSiteId: 'site-a', units: 2, occurredAt: '2026-12-06T01:07:00.000Z',
     })).toMatchObject({ ok: false, error: { code: 'insufficient-capacity' } });
     expect(executeResourceCommand(siteBReservation.value, {
       type: 'resource.reserve-for-contest', reservationId: 'global-no-capacity',
-      resourcePoolId: 'equipment-pool', contestInstanceId: 'noip-a',
+      resourcePoolId: 'equipment-pool', contestInstanceId: 'noip-b',
       units: 1, occurredAt: '2026-12-06T01:08:00.000Z',
     })).toMatchObject({ ok: false, error: { code: 'insufficient-capacity' } });
 
