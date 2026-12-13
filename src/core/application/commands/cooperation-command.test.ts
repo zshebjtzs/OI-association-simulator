@@ -199,10 +199,11 @@ describe('cooperation opportunity commands', () => {
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const legacyReports = legacyGameState.contests.reports.map((report) => {
-      const { financialSettlementId, participation, resourceUsage, ...legacyReport } = report;
+      const { financialSettlementId, participation, resourceUsage, siteReadinessSnapshot, ...legacyReport } = report;
       void financialSettlementId;
       void participation;
       void resourceUsage;
+      void siteReadinessSnapshot;
       return legacyReport;
     });
     const legacyState = {
@@ -260,10 +261,11 @@ describe('cooperation opportunity commands', () => {
       return { ...legacyInstance, definitionSnapshot: legacyDefinition };
     });
     const legacyReports = legacyGameState.contests.reports.map((report) => {
-      const { financialSettlementId, participation, resourceUsage, ...legacyReport } = report;
+      const { financialSettlementId, participation, resourceUsage, siteReadinessSnapshot, ...legacyReport } = report;
       void financialSettlementId;
       void participation;
       void resourceUsage;
+      void siteReadinessSnapshot;
       return legacyReport;
     });
     const legacyState = {
