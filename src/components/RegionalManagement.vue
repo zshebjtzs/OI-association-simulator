@@ -395,7 +395,7 @@ function toggleSite(siteIdValue: string): void {
       </div>
       <div v-if="siteResourceRows.length" class="assignment-list">
         <div v-for="item in siteResourceRows" :key="item.resourcePoolId + ':' + item.examSiteId" class="assignment-row">
-          <div><strong>{{ game.resources.regional.examSites.find((site) => site.id === item.examSiteId)?.hostSchoolName ?? item.examSiteId }} · {{ item.poolName }}</strong><small>{{ item.kind === 'equipment' ? '设备池' : '场地池' }} · 分配 {{ item.units }} 单位 · 本月维护后可用 {{ item.operationalUnits }} 单位</small><small>维护成本归属：{{ item.monthlyMaintenanceAttribution }} / 月（单价 {{ item.costPerUnit }}）</small></div>
+          <div><strong>{{ game.resources.regional.examSites.find((site) => site.id === item.examSiteId)?.hostSchoolName ?? item.examSiteId }} · {{ item.poolName }}</strong><small>{{ item.kind === 'equipment' ? '设备池' : '场地池' }} · 分配 {{ item.units }} 单位 · 本月维护后可用 {{ item.operationalUnits }} 单位</small><small>按当前分配估算维护成本：{{ item.monthlyMaintenanceAttribution }} / 月（单价 {{ item.costPerUnit }}）</small></div>
         </div>
       </div>
       <p v-else class="empty">尚无考点资源映射。未分配部分仍保留为资源池公共容量。</p>

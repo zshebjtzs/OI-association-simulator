@@ -181,7 +181,7 @@ export const setResourcePoolSiteAllocation = (
   }
   const previousUnits = existing?.units ?? 0;
   const siteAllocationHistory = previousUnits === input.units ? state.resources.siteAllocationHistory : [...state.resources.siteAllocationHistory, {
-    id: `site-allocation:${pool.id}:${site.id}:${occurredAt}:${state.resources.siteAllocationHistory.length + 1}`,
+    id: `site-allocation:${JSON.stringify([pool.id, site.id, occurredAt, state.resources.siteAllocationHistory.length + 1])}`,
     resourcePoolId: pool.id, examSiteId: site.id, previousUnits, nextUnits: input.units, occurredAt,
   }];
   return ok({ ...state, meta: { ...state.meta, updatedAt: occurredAt }, resources: { ...state.resources, siteAllocations: allocations, siteAllocationHistory } });
@@ -356,16 +356,16 @@ export const reserveResourceForContest = (
   if (monthIndex(contest.scheduledAt) < monthIndex(state.time)) {
     return err({ code: 'contest-date-passed', message: 'The contest is scheduled before the current game month.' });
   }
+  const examSiteId = input.examSiteId?.trim() ?? null;
   if (
     state.resources.reservations.some((item) =>
       item.id === input.reservationId.trim() ||
-      (item.resourcePoolId === pool.id && item.contestInstanceId === contest.id && item.examSiteId === (input.examSiteId ?? null)),
+      (item.resourcePoolId === pool.id && item.contestInstanceId === contest.id && item.examSiteId === examSiteId),
     )
   ) {
     return err({ code: 'duplicate-reservation', message: 'A reservation ID or resource-pool/contest pair already exists.' });
   }
 
-  const examSiteId = input.examSiteId?.trim() ?? null;
   if (examSiteId !== null) {
     if (pool.kind === 'personnel') return err({ code: 'invalid-reservation', message: 'Personnel reservations remain organization-wide; site-level staffing uses M3.17 assignments.' });
     const assigned = state.resources.regional.contestAssignments.some((item) => item.contestInstanceId === contest.id && item.examSiteId === examSiteId);

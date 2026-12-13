@@ -82,7 +82,7 @@ const isResourceMaintenanceAssessment = (value: unknown): value is ResourceMaint
   const expectedFactor = value.totalDue === 0 || value.paidAmount === value.totalDue ? 1 : Math.max(0.5, 0.5 + 0.5 * value.paidAmount / value.totalDue);
   return value.id === `resource-maintenance:${value.year}-${String(value.month).padStart(2, '0')}` &&
     new Set(breakdown.map((item) => item.resourcePoolId)).size === breakdown.length &&
-    new Set(siteBreakdown.map((item) => `${item.resourcePoolId}:${item.examSiteId}`)).size === siteBreakdown.length &&
+    new Set(siteBreakdown.map((item) => JSON.stringify([item.resourcePoolId, item.examSiteId]))).size === siteBreakdown.length &&
     siteBreakdown.every((item) => breakdown.some((pool) => pool.resourcePoolId === item.resourcePoolId && item.amount <= pool.amount)) &&
     breakdown.every((pool) => siteBreakdown.filter((item) => item.resourcePoolId === pool.resourcePoolId).reduce((sum, item) => sum + item.amount, 0) <= pool.amount) &&
     Number.isSafeInteger(total) && total === value.totalDue && value.paidAmount <= value.totalDue &&
@@ -110,8 +110,8 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
   const regional = (value as unknown as ResourcesState).regional;
   if (new Set(pools.map((pool) => pool.id)).size !== pools.length ||
       new Set(reservations.map((item) => item.id)).size !== reservations.length ||
-      new Set(reservations.map((item) => `${item.resourcePoolId}:${item.contestInstanceId}:${item.examSiteId ?? 'global'}`)).size !== reservations.length ||
-      new Set(siteAllocations.map((item) => `${item.resourcePoolId}:${item.examSiteId}`)).size !== siteAllocations.length ||
+      new Set(reservations.map((item) => JSON.stringify([item.resourcePoolId, item.contestInstanceId, item.examSiteId]))).size !== reservations.length ||
+      new Set(siteAllocations.map((item) => JSON.stringify([item.resourcePoolId, item.examSiteId]))).size !== siteAllocations.length ||
       new Set(siteAllocationHistory.map((item) => item.id)).size !== siteAllocationHistory.length ||
       new Set(overrides.map((item) => `${item.resourcePoolId}:${item.year}-${item.month}`)).size !== overrides.length ||
       new Set(assessments.map((item) => item.id)).size !== assessments.length ||
@@ -122,7 +122,7 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
     const site = regional.examSites.find((item) => item.id === change.examSiteId);
     if (!pool || pool.kind === 'personnel' || !site || Date.parse(change.occurredAt) < Date.parse(pool.createdAt) ||
         Date.parse(change.occurredAt) < Date.parse(site.createdAt) ||
-        !change.id.startsWith(`site-allocation:${pool.id}:${site.id}:`)) return false;
+        !change.id.startsWith('site-allocation:')) return false;
   }
   for (const allocation of siteAllocations) {
     const pool = pools.find((item) => item.id === allocation.resourcePoolId);
@@ -165,7 +165,7 @@ export const isValidResourceState = (value: unknown, contests: ContestState, org
         (reservation.status === 'fulfilled' && contest.status === 'not-held')) return false;
     if (reservation.examSiteId !== null) {
       if (pool.kind === 'personnel' || !regional.examSites.some((site) => site.id === reservation.examSiteId) ||
-          !regional.contestAssignments.some((assignment) => assignment.contestInstanceId === contest.id && assignment.examSiteId === reservation.examSiteId)) return false;
+          (reservation.status !== 'released' && !regional.contestAssignments.some((assignment) => assignment.contestInstanceId === contest.id && assignment.examSiteId === reservation.examSiteId))) return false;
       if (contest.status === 'planned' && !siteAllocations.some((allocation) => allocation.resourcePoolId === pool.id && allocation.examSiteId === reservation.examSiteId)) return false;
     }
     const key = `${pool.id}:${contest.scheduledAt.year}-${contest.scheduledAt.month}`;
