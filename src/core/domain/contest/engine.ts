@@ -483,6 +483,50 @@ export const executeContestInstance = (
   const regionalStage = getRegionalContestStage(instance.definitionId);
   const sitePlan = regionalStage === null ? null : getContestSitePlan(state, instance.id);
   const sitePlanShortfalls = regionalStage !== null && (!sitePlan || !sitePlan.sufficient);
+  const siteReadinessSnapshot = (sitePlan?.assignments ?? []).map((assignment) => {
+    const staffing = sitePlan?.staffingCoverage.find((item) => item.examSiteId === assignment.examSiteId);
+    const equipment = sitePlan?.resourceCoverage.find((item) => item.examSiteId === assignment.examSiteId && item.kind === 'equipment');
+    const venue = sitePlan?.resourceCoverage.find((item) => item.examSiteId === assignment.examSiteId && item.kind === 'venue');
+    return {
+      assignmentId: assignment.id,
+      examSiteId: assignment.examSiteId,
+      provinceId: assignment.provinceId,
+      provinceName: assignment.provinceName,
+      cityId: assignment.cityId,
+      cityName: assignment.cityName,
+      hostSchoolName: assignment.hostSchoolName,
+      role: assignment.role,
+      supportedStage: assignment.supportedStage,
+      expectedParticipants: assignment.expectedParticipants,
+      allocatedCapacity: assignment.allocatedCapacity,
+      siteCapacitySnapshot: assignment.siteCapacitySnapshot,
+      siteAvailableCapacitySnapshot: assignment.siteAvailableCapacitySnapshot,
+      siteOperationalConditionSnapshot: assignment.siteOperationalConditionSnapshot,
+      staffingReadinessSnapshot: assignment.staffingReadinessSnapshot,
+      partnershipStatusSnapshot: assignment.partnershipStatusSnapshot,
+      networkReliabilitySnapshot: assignment.networkReliabilitySnapshot,
+      equipmentReliabilitySnapshot: assignment.equipmentReliabilitySnapshot,
+      staffingCoverage: {
+        requiredUnits: staffing?.requiredUnits ?? assignment.requiredStaffingUnits,
+        assignedUnits: staffing?.assignedUnits ?? 0,
+        shortfall: staffing?.shortfall ?? assignment.requiredStaffingUnits,
+      },
+      equipmentCoverage: {
+        requiredUnits: equipment?.requiredUnits ?? assignment.requiredEquipmentUnits,
+        allocatedUnits: equipment?.allocatedUnits ?? 0,
+        availableUnits: equipment?.availableUnits ?? 0,
+        reservedUnits: equipment?.reservedUnits ?? 0,
+        shortfall: equipment?.shortfall ?? assignment.requiredEquipmentUnits,
+      },
+      venueCoverage: {
+        requiredUnits: venue?.requiredUnits ?? assignment.requiredVenueUnits,
+        allocatedUnits: venue?.allocatedUnits ?? 0,
+        availableUnits: venue?.availableUnits ?? 0,
+        reservedUnits: venue?.reservedUnits ?? 0,
+        shortfall: venue?.shortfall ?? assignment.requiredVenueUnits,
+      },
+    };
+  });
   const isExecutable = problemSettingReady && resourceShortfalls.length === 0 && !sitePlanShortfalls;
 
   let status: 'completed' | 'degraded' | 'not-held';
@@ -627,6 +671,11 @@ export const executeContestInstance = (
     completedAt: { ...state.time },
     issueCodes,
   } as const;
+  if (siteReadinessSnapshot.length > 0) notes.push({
+    kind: 'fact',
+    text: `本报告冻结了 ${siteReadinessSnapshot.length} 个考点的筹备快照；其中记录的是分配、运营、人员与设备/场地保障事实，不代表逐站点实际到场人数或未记录的事故。`,
+  });
+
   const report: ContestPostmortemReport = {
     id: reportId,
     contestInstanceId: instance.id,
@@ -638,6 +687,7 @@ export const executeContestInstance = (
     performance,
     participation,
     resourceUsage,
+    siteReadinessSnapshot,
     qualityAssessment,
     riskAssessment,
     experienceImpact,
